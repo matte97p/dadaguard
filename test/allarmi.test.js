@@ -426,6 +426,15 @@ test('canaleDaRegole: il tag dadaguard:slack o il nome breve, la prima regola vi
   assert.equal(canaleDaRegole([], { 'dadaguard:slack': 'pipeline-a' }, 'ingest-x'), null)
 })
 
+test('canaleDaRegole: `!` esclude per nome, anche un allarme col tag giusto', () => {
+  const r = regoleCanali('CAAA=pipeline-a,ingest-*,cron-ingest-*,!*-dlq-age,!')
+  assert.equal(r[0].tranne.length, 1)
+  assert.equal(canaleDaRegole(r, {}, 'cron-ingest-corsa-fallita'), 'CAAA')
+  assert.equal(canaleDaRegole(r, {}, 'cron-ingest-dlq-age'), null)
+  assert.equal(canaleDaRegole(r, { 'dadaguard:slack': 'pipeline-a' }, 'cron-ingest-dlq-age'), null)
+  assert.equal(regoleCanali('CAAA=!solo-esclusi-*').length, 0, 'una regola di sole esclusioni non prende niente')
+})
+
 test('gestisci: una regola dei canali vince sul canale della squadra, e il rientro ci torna', async () => {
   const conRegole = { ...cfg, canali: regoleCanali('CPIPE=pipeline-a;CLEGACY=legacy-*') }
   const perTag = finti({ tag: [{ Key: 'team', Value: 'data' }, { Key: 'dadaguard:slack', Value: 'pipeline-a' }] })

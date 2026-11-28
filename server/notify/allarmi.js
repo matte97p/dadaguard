@@ -74,7 +74,8 @@ import { regioneDaUrl } from './eventi.js'
 //   DADAGUARD_ALLARMI_CANALI        canali dedicati a una parte degli allarmi, scritti dal bot:
 //                                   `C0AAA=pipeline-a,ingest-*;C0BBB=pipeline-b,legacy-*`. Un elemento
 //                                   SENZA `*` è il valore del tag `dadaguard:slack` dell'allarme; uno
-//                                   CON `*` è un glob sul nome breve (senza `<org>-<env>-`). Vince la
+//                                   CON `*` è un glob sul nome breve (senza `<org>-<env>-`); uno che
+//                                   inizia con `!` è un glob di nomi che la regola NON prende. Vince la
 //                                   prima regola che prende l'allarme, e vince sulla squadra: serve a
 //                                   dividere il canale di una squadra in più canali. Un allarme che
 //                                   nessuna regola prende va dove andava prima
@@ -221,30 +222,34 @@ export function squadraDaTag(tag = {}) {
 }
 
 // Le regole di DADAGUARD_ALLARMI_CANALI, nell'ordine scritto: `canale=elemento,elemento;…`. Gli
-// elementi senza `*` sono valori del tag `dadaguard:slack`, quelli con `*` glob sul nome breve. Una
-// regola senza canale o senza elementi si scarta. Pura.
+// elementi senza `*` sono valori del tag `dadaguard:slack`, quelli con `*` glob sul nome breve, quelli
+// con `!` davanti glob di nomi esclusi (vincono su tag e glob della stessa regola). Una regola senza
+// canale o senza elementi si scarta. Pura.
 export function regoleCanali(riga = '') {
   return String(riga ?? '')
     .split(';')
     .map((x) => x.split('='))
     .filter(([canale, el]) => canale?.trim() && el?.trim())
     .map(([canale, el]) => {
-      const elementi = el.split(',').map((x) => x.trim()).filter(Boolean)
+      const tutti = el.split(',').map((x) => x.trim()).filter(Boolean)
+      const elementi = tutti.filter((x) => !x.startsWith('!'))
       return {
         canale: canale.trim(),
         slack: elementi.filter((x) => !x.includes('*')).map((x) => x.toLowerCase()),
         glob: elementi.filter((x) => x.includes('*')).map(globNome),
+        tranne: tutti.filter((x) => x.startsWith('!') && x.length > 1).map((x) => globNome(x.slice(1))),
       }
     })
     .filter((r) => r.slack.length || r.glob.length)
 }
 
 // Il canale dedicato di un allarme: la prima regola il cui valore di `dadaguard:slack` è quello del
-// tag, o il cui glob prende il nome breve. `null` se nessuna. Pura.
+// tag, o il cui glob prende il nome breve, e che non lo esclude per nome. `null` se nessuna. Pura.
 export function canaleDaRegole(regole = [], tag = {}, nomeBreve = '') {
   const slack = String(tag[CHIAVI.slack] ?? '').trim().toLowerCase()
   const nome = String(nomeBreve ?? '')
-  return regole.find((r) => (slack && r.slack.includes(slack)) || (nome && r.glob.some((g) => g.test(nome))))?.canale ?? null
+  const escluso = (r) => nome && (r.tranne ?? []).some((g) => g.test(nome))
+  return regole.find((r) => !escluso(r) && ((slack && r.slack.includes(slack)) || (nome && r.glob.some((g) => g.test(nome)))))?.canale ?? null
 }
 
 export { ripulisci }
