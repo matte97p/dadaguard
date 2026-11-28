@@ -20,7 +20,7 @@ import { stripOrgEnv } from '../util/envToken.js'
 import { ripulisci } from '../util/ripulisci.js'
 import { CHIAVI } from '../meta/tags.js'
 import { envTag, postSlack } from './slack.js'
-import { chiamaSlack, quadroConfig, regoleSquadre, squadraDiRegole } from './quadro.js'
+import { chiamaSlack, globNome, quadroConfig, regoleSquadre, squadraDiRegole } from './quadro.js'
 import { regioneDaUrl } from './eventi.js'
 
 // Gli ALLARMI CloudWatch detti da Dadaguard, nel momento in cui cambiano stato.
@@ -56,9 +56,11 @@ import { regioneDaUrl } from './eventi.js'
 // la riga c'è lo stesso, ma il messaggio è nuovo. Se il valle arriva prima del monte, esce da solo:
 // si raggruppa solo quello che si sa già.
 //
-// Dove: il tag `team` (o `dadaguard:team`) dell'allarme, se è `data`, manda nel canale della squadra data; sennò decide la
-// regola delle squadre del quadro (DADAGUARD_QUADRO_SQUADRE) sul nome; tutto il resto nel canale
-// principale. Il rientro va dove è andato l'allarme, perché i tag sono gli stessi.
+// Dove: prima le regole dei canali (DADAGUARD_ALLARMI_CANALI), che prendono un allarme dal valore del
+// suo tag `dadaguard:slack` o dal suo nome breve; poi il tag `team` (o `dadaguard:team`), se è `data`,
+// manda nel canale della squadra data; sennò decide la regola delle squadre del quadro
+// (DADAGUARD_QUADRO_SQUADRE) sul nome; tutto il resto nel canale principale. Il rientro va dove è
+// andato l'allarme, perché tag e nome sono gli stessi.
 //
 // La lingua: `DADAGUARD_ALLARMI_LANG`, inglese di default. Le DESCRIZIONI degli allarmi le scrive chi li
 // crea (nell'IaC), e arrivano così come sono.
@@ -69,6 +71,13 @@ import { regioneDaUrl } from './eventi.js'
 //                                   messaggio ha un thread, e i log ci vanno dentro. Senza, si usa il
 //                                   webhook principale e i log stanno in coda al messaggio, più corti
 //   DADAGUARD_ALLARMI_DATA_CANALE   il canale della squadra data (lo stesso del watchdog)
+//   DADAGUARD_ALLARMI_CANALI        canali dedicati a una parte degli allarmi, scritti dal bot:
+//                                   `C0AAA=pipeline-a,ingest-*;C0BBB=pipeline-b,legacy-*`. Un elemento
+//                                   SENZA `*` è il valore del tag `dadaguard:slack` dell'allarme; uno
+//                                   CON `*` è un glob sul nome breve (senza `<org>-<env>-`). Vince la
+//                                   prima regola che prende l'allarme, e vince sulla squadra: serve a
+//                                   dividere il canale di una squadra in più canali. Un allarme che
+//                                   nessuna regola prende va dove andava prima
 //   DADAGUARD_SLACK_BOT_TOKEN       il bot del quadro, che deve essere nei canali
 //   DADAGUARD_ALLARMI_LANG          `en` (default) o `it`
 
@@ -79,6 +88,7 @@ export function allarmiConfig(env = process.env) {
     coda: env.DADAGUARD_ALLARMI_CODA || null,
     canale: env.DADAGUARD_ALLARMI_CANALE || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
+    canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
     squadre: quadroConfig(env).squadre,
@@ -208,6 +218,33 @@ export function zittito(x, tag = {}) {
 // tradurli. Pura.
 export function squadraDaTag(tag = {}) {
   return String(tag.team ?? tag[CHIAVI.team] ?? '').trim().toLowerCase()
+}
+
+// Le regole di DADAGUARD_ALLARMI_CANALI, nell'ordine scritto: `canale=elemento,elemento;…`. Gli
+// elementi senza `*` sono valori del tag `dadaguard:slack`, quelli con `*` glob sul nome breve. Una
+// regola senza canale o senza elementi si scarta. Pura.
+export function regoleCanali(riga = '') {
+  return String(riga ?? '')
+    .split(';')
+    .map((x) => x.split('='))
+    .filter(([canale, el]) => canale?.trim() && el?.trim())
+    .map(([canale, el]) => {
+      const elementi = el.split(',').map((x) => x.trim()).filter(Boolean)
+      return {
+        canale: canale.trim(),
+        slack: elementi.filter((x) => !x.includes('*')).map((x) => x.toLowerCase()),
+        glob: elementi.filter((x) => x.includes('*')).map(globNome),
+      }
+    })
+    .filter((r) => r.slack.length || r.glob.length)
+}
+
+// Il canale dedicato di un allarme: la prima regola il cui valore di `dadaguard:slack` è quello del
+// tag, o il cui glob prende il nome breve. `null` se nessuna. Pura.
+export function canaleDaRegole(regole = [], tag = {}, nomeBreve = '') {
+  const slack = String(tag[CHIAVI.slack] ?? '').trim().toLowerCase()
+  const nome = String(nomeBreve ?? '')
+  return regole.find((r) => (slack && r.slack.includes(slack)) || (nome && r.glob.some((g) => g.test(nome))))?.canale ?? null
 }
 
 export { ripulisci }
@@ -784,7 +821,16 @@ export async function gestisci(a, cfg, deps = {}) {
   }
 
   const squadra = squadraDaTag(tag) || squadraDiRegole(regoleSquadre(cfg.squadre), [], [stripOrgEnv(a.nome)])
-  const dove = squadra === 'data' && cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.canale && cfg.botToken ? { canale: cfg.canale } : cfg.webhook ? { webhook: cfg.webhook } : null
+  const dedicato = cfg.botToken ? canaleDaRegole(cfg.canali, tag, stripOrgEnv(a.nome)) : null
+  const dove = dedicato
+    ? { canale: dedicato }
+    : squadra === 'data' && cfg.canaleData && cfg.botToken
+      ? { canale: cfg.canaleData }
+      : cfg.canale && cfg.botToken
+        ? { canale: cfg.canale }
+        : cfg.webhook
+          ? { webhook: cfg.webhook }
+          : null
   if (!dove) {
     log.warn('allarmi: nessuna destinazione configurata', { allarme: a.nome })
     return true

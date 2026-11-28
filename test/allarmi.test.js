@@ -27,6 +27,8 @@ import {
   cosaSiRompe,
   causeDichiarate,
   padreAperto,
+  regoleCanali,
+  canaleDaRegole,
 } from '../server/notify/allarmi.js'
 import { makeT } from '../server/i18n.js'
 
@@ -403,6 +405,51 @@ test('gestisci: tag dadaguard:team=data → canale data', async () => {
   const f = finti({ tag: [{ Key: 'dadaguard:team', Value: 'data' }] })
   await gestisci(normalizzaAllarme(evento()), cfg, f.deps)
   assert.equal(f.inviati[0].channel, 'CDATA')
+})
+
+test('regoleCanali: valori del tag senza `*`, glob sul nome con `*`, regole vuote scartate', () => {
+  const r = regoleCanali('CAAA=pipeline-a, ingest-*;CBBB=Legacy-B,old-*; =x;CCCC=')
+  assert.equal(r.length, 2)
+  assert.equal(r[0].canale, 'CAAA')
+  assert.deepEqual(r[0].slack, ['pipeline-a'])
+  assert.equal(r[0].glob[0].test('ingest-coda-ferma'), true)
+  assert.deepEqual(r[1].slack, ['legacy-b'])
+  assert.deepEqual(regoleCanali(undefined), [])
+})
+
+test('canaleDaRegole: il tag dadaguard:slack o il nome breve, la prima regola vince', () => {
+  const r = regoleCanali('CAAA=pipeline-a,ingest-*;CBBB=pipeline-b,*-ingest-*')
+  assert.equal(canaleDaRegole(r, { 'dadaguard:slack': 'Pipeline-B' }, 'qualcosa'), 'CBBB')
+  assert.equal(canaleDaRegole(r, {}, 'ingest-coda-ferma'), 'CAAA')
+  assert.equal(canaleDaRegole(r, {}, 'cron-ingest-corsa-fallita'), 'CBBB')
+  assert.equal(canaleDaRegole(r, { 'dadaguard:slack': 'altro' }, 'worker-memoria'), null)
+  assert.equal(canaleDaRegole([], { 'dadaguard:slack': 'pipeline-a' }, 'ingest-x'), null)
+})
+
+test('gestisci: una regola dei canali vince sul canale della squadra, e il rientro ci torna', async () => {
+  const conRegole = { ...cfg, canali: regoleCanali('CPIPE=pipeline-a;CLEGACY=legacy-*') }
+  const perTag = finti({ tag: [{ Key: 'team', Value: 'data' }, { Key: 'dadaguard:slack', Value: 'pipeline-a' }] })
+  await gestisci(normalizzaAllarme(evento()), conRegole, perTag.deps)
+  assert.equal(perTag.inviati[0].channel, 'CPIPE')
+  const perNome = finti({ tag: [{ Key: 'team', Value: 'data' }] })
+  await gestisci(normalizzaAllarme(evento({ nome: 'acme-production-legacy-consumer-ferma' })), conRegole, perNome.deps)
+  assert.equal(perNome.inviati[0].channel, 'CLEGACY')
+  const rientro = finti({ tag: [{ Key: 'team', Value: 'data' }], storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome: 'acme-production-legacy-consumer-ferma', stato: 'OK', prima: 'ALARM' })), conRegole, rientro.deps)
+  assert.equal(rientro.inviati[0]?.channel, 'CLEGACY')
+})
+
+test('gestisci: nessuna regola prende l allarme → canale della squadra come prima', async () => {
+  const conRegole = { ...cfg, canali: regoleCanali('CPIPE=pipeline-a') }
+  const f = finti({ tag: [{ Key: 'team', Value: 'data' }, { Key: 'dadaguard:slack', Value: 'altro' }] })
+  await gestisci(normalizzaAllarme(evento()), conRegole, f.deps)
+  assert.equal(f.inviati[0].channel, 'CDATA')
+})
+
+test('gestisci: senza bot le regole dei canali non valgono, si usa il webhook', async () => {
+  const f = finti({ tag: [{ Key: 'dadaguard:slack', Value: 'pipeline-a' }] })
+  await gestisci(normalizzaAllarme(evento()), { ...cfg, botToken: null, canali: regoleCanali('CPIPE=pipeline-a') }, f.deps)
+  assert.equal(f.inviati[0].via, 'hook')
 })
 
 test('gestisci: un allarme che comanda lo scaling non si dice, qualunque sia il nome', async () => {
