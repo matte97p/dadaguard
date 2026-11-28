@@ -80,6 +80,9 @@ export function snapshot(services = []) {
       // Il repository dell'immagine (servizi e cron ECS): dice di quale SQUADRA è la risorsa, e quindi
       // in quale canale va l'allarme (vedi route.js).
       repo: s.checks?.version?.build?.repo ?? null,
+      // Il tag `dadaguard:slack` della risorsa: sceglie il canale dedicato fra quelli della squadra
+      // (DADAGUARD_ALLARMI_CANALI, vedi watch.js).
+      slack: s.slack ?? null,
       // esito strutturato del dead-man: 'missed' (mai partita) | 'failed' (partita e caduta) | 'ok'
       outcome: s.checks?.runtime?.outcome ?? null,
       // Il check dichiara il proprio sforamento PROVVISORIO: l'ha visto solo la finestra corta, e
@@ -201,6 +204,7 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
         causeType: obs.causeType,
         outcome: obs.outcome,
         repo: obs.repo ?? null,
+        slack: obs.slack ?? null,
         provisional: obs.provisional === true,
       })
     }

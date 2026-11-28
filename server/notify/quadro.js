@@ -548,7 +548,7 @@ const repoNome = (url) => (url ? String(url).replace(/\.git$/, '').split('/').po
 
 // Un elemento di `DADAGUARD_QUADRO_SQUADRE` con `*` è un glob sul nome breve: `*` vale qualsiasi
 // sequenza (anche vuota), tutto il resto vale se stesso, punti compresi. Puro.
-const globNome = (g) => new RegExp(`^${String(g).split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i')
+export const globNome = (g) => new RegExp(`^${String(g).split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i')
 
 // Le regole di ogni squadra, dall'elenco della configurazione: i repository da una parte, i glob sui
 // nomi dall'altra. Puro/testabile.

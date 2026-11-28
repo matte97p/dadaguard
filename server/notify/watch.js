@@ -10,6 +10,7 @@ import { statoAccessi, segnali, daAnnunciare, CALMA_MS, soglieDevEnv } from '../
 import { splitByRoute } from './route.js'
 import { chiamaSlack, quadroConfig } from './quadro.js'
 import { linearConfig, giroTicket } from './linear.js'
+import { regoleCanali, canaleDaRegole } from './allarmi.js'
 
 // Il watchdog vero e proprio: guarda la flotta a intervalli, e quando qualcosa ATTRAVERSA il confine
 // problema/non-problema lo dice su Slack. Finché questo non esisteva, Dadaguard era una dashboard —
@@ -29,6 +30,10 @@ import { linearConfig, giroTicket } from './linear.js'
 //                                  Ci scrive il bot del quadro (DADAGUARD_SLACK_BOT_TOKEN, invitato nel
 //                                  canale), quindi niente webhook in più; quali risorse sono della
 //                                  squadra lo dice DADAGUARD_QUADRO_SQUADRE. Assente → nel principale
+//   DADAGUARD_ALLARMI_CANALI       opzionale: le stesse regole degli allarmi CloudWatch (allarmi.js).
+//                                  Dividono il canale data: una risorsa della squadra il cui tag
+//                                  `dadaguard:slack` o il cui nome risponde a una regola va nel canale
+//                                  di quella regola, le altre nel canale data
 //   DADAGUARD_NOTIFY_CRON_FAILED   1 per riattivare anche i cron CADUTI (di norma taciuti: li scrive
 //                                  già il job stesso, con più dettaglio)
 //   DADAGUARD_WATCH_INTERVAL  secondi tra i giri (default 300: per i cron 5 minuti sono abbondanti,
@@ -40,11 +45,24 @@ import { linearConfig, giroTicket } from './linear.js'
 const DEFAULT_INTERVAL_S = 300
 const DEFAULT_CONFIRMATIONS = 2
 
+// Le transizioni della squadra data divise per canale dedicato (DADAGUARD_ALLARMI_CANALI): `null` è il
+// canale data di sempre. Solo col bot, come per gli allarmi. Pura.
+export function perCanaleDedicato(lista = [], cfg = {}) {
+  const gruppi = new Map()
+  for (const tr of lista) {
+    const canale = cfg.botToken ? canaleDaRegole(cfg.canali ?? [], { 'dadaguard:slack': tr.slack ?? '' }, tr.name) : null
+    if (!gruppi.has(canale)) gruppi.set(canale, [])
+    gruppi.get(canale).push(tr)
+  }
+  return [...gruppi]
+}
+
 export function watchConfig(env = process.env) {
   return {
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     webhookCron: env.DADAGUARD_SLACK_WEBHOOK_CRON || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
+    canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
     repoData: quadroConfig(env).squadre.data ?? [],
     notifyCronFailed: env.DADAGUARD_NOTIFY_CRON_FAILED === '1',
@@ -159,8 +177,13 @@ export async function runOnce(cfg, deps = {}) {
     // senza un webhook dedicato ai cron, «mai partito» va nel principale: meglio nel posto sbagliato
     // che in nessun posto
     ['cron', gruppi.cron, cfg.webhookCron || cfg.webhook],
-    // Il canale data lo scrive il bot; senza canale o senza token, nel principale.
-    ['data', gruppi.data, cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.webhook],
+    // Il canale data lo scrive il bot; senza canale o senza token, nel principale. Le regole dei
+    // canali lo dividono: il rientro torna nello stesso canale perché tag e nome non cambiano.
+    ...perCanaleDedicato(gruppi.data, cfg).map(([canale, lista]) => [
+      'data',
+      lista,
+      canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.webhook,
+    ]),
   ]
 
   let ok = true
