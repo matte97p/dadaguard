@@ -1303,6 +1303,35 @@ test('le risorse della squadra data vanno nel canale data, il resto dove andava'
   assert.deepEqual([g.data.map((x) => x.key), g.main.map((x) => x.key)], [['a'], ['b']])
 })
 
+test('watchdog: le regole dei canali dividono il canale data, per tag o per nome, e il rientro ci torna', async () => {
+  const { regoleCanali } = await import('../server/notify/allarmi.js')
+  const servizio = (name, overall, extra = {}) => ({ name, type: 'ecs', overall, cause: overall === 'down' ? 'runtime' : null, account: { key: 'production', label: 'Production' }, checks: { version: { build: { repo: 'acme-ingest' } }, runtime: { status: overall, summary: '0/1' } }, ...extra })
+  let giro = 0
+  let stato = null
+  const bot = []
+  const deps = {
+    // giro 0: tutti su; giro 1: tutti giù; giro 2: tutti di nuovo su
+    getStatus: async () => {
+      const o = giro === 1 ? 'down' : 'up'
+      return { services: [servizio('ingest-api', o, { slack: 'pipeline-a' }), servizio('legacy-worker', o), servizio('altro-worker', o)] }
+    },
+    publishStatus: () => {},
+    loadState: async () => stato,
+    saveState: async (_f, s) => (stato = s),
+    postSlack: async () => true,
+    postBot: async (c, p) => (bot.push({ c, testo: JSON.stringify(p), giro }), true),
+    loadConfig: () => ({}),
+  }
+  const cfg = { webhook: 'https://hooks/principale', webhookCron: null, confirmations: 1, stateFile: 'x', publicUrl: null, lang: 'it', repoData: ['acme-ingest'], canaleData: 'CDATA', botToken: 'xoxb', canali: regoleCanali('CPIPE=pipeline-a;CLEGACY=legacy-*') }
+  for (giro = 0; giro < 3; giro++) await runOnce(cfg, deps)
+  const dove = (g, nome) => bot.filter((x) => x.giro === g && x.testo.includes(nome)).map((x) => x.c)
+  assert.deepEqual(dove(1, 'ingest-api'), ['CPIPE'])
+  assert.deepEqual(dove(1, 'legacy-worker'), ['CLEGACY'])
+  assert.deepEqual(dove(1, 'altro-worker'), ['CDATA'])
+  assert.deepEqual(dove(2, 'ingest-api'), ['CPIPE'], 'il rientro torna nel canale dell allarme')
+  assert.deepEqual(dove(2, 'legacy-worker'), ['CLEGACY'])
+})
+
 test('il canale data lo scrive il bot, e senza bot gli allarmi data restano nel principale', async () => {
   const { runOnce } = await import('../server/notify/watch.js')
   const servizio = (overall) => ({ name: 'tenders', type: 'ecs', overall, cause: overall === 'down' ? 'runtime' : null, account: { key: 'production', label: 'Production' }, checks: { version: { build: { repo: 'nesso-scraper' } }, runtime: { status: overall, summary: '0/1' } } })
