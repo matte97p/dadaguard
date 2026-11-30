@@ -29,6 +29,8 @@ import {
   padreAperto,
   regoleCanali,
   canaleDaRegole,
+  interrotta,
+  messaggioGiaScritto,
 } from '../server/notify/allarmi.js'
 import { makeT } from '../server/i18n.js'
 
@@ -505,6 +507,85 @@ test('gestisci: bot giù e nessun webhook → false, si riprova', async () => {
     throw new Error('slack chat.postMessage: not_in_channel')
   }
   assert.equal(await gestisci(normalizzaAllarme(evento()), { ...cfg, webhook: null }, f.deps), false)
+})
+
+// Il timeout del bot scade dopo che Slack ha già pubblicato: niente doppione col webhook nel canale principale.
+const abortita = () => Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })
+
+test('gestisci: bot interrotto ma messaggio pubblicato → thread sotto quel messaggio, niente webhook', async () => {
+  const f = finti({ tag: [{ Key: 'team', Value: 'data' }] })
+  const bot = f.deps.chiamaSlack
+  let primo = true
+  f.deps.chiamaSlack = async (m, corpo) => {
+    if (m === 'chat.postMessage' && primo) {
+      primo = false
+      throw abortita()
+    }
+    return bot(m, corpo)
+  }
+  f.deps.giaScritto = async (canale) => (canale === 'CDATA' ? '777.888' : null)
+  assert.equal(await gestisci(normalizzaAllarme(evento()), cfg, f.deps), true)
+  assert.equal(f.inviati.filter((x) => x.via === 'hook').length, 0)
+  assert.equal(f.inviati.length, 1)
+  assert.equal(f.inviati[0].channel, 'CDATA')
+  assert.equal(f.inviati[0].thread_ts, '777.888')
+})
+
+test('gestisci: bot interrotto e messaggio non trovato → false, si riprova, niente webhook', async () => {
+  const f = finti()
+  f.deps.chiamaSlack = async () => {
+    throw abortita()
+  }
+  f.deps.giaScritto = async () => null
+  assert.equal(await gestisci(normalizzaAllarme(evento()), cfg, f.deps), false)
+  assert.equal(f.inviati.length, 0)
+})
+
+test('gestisci: bot interrotto e cronologia illeggibile → false, niente webhook', async () => {
+  const f = finti()
+  f.deps.chiamaSlack = async () => {
+    throw abortita()
+  }
+  f.deps.giaScritto = async () => {
+    throw new Error('slack conversations.history: missing_scope')
+  }
+  assert.equal(await gestisci(normalizzaAllarme(evento()), cfg, f.deps), false)
+  assert.equal(f.inviati.length, 0)
+})
+
+test('gestisci: bot giù con un errore vero → webhook, come prima', async () => {
+  const f = finti()
+  f.deps.chiamaSlack = async () => {
+    throw new Error('slack chat.postMessage: not_in_channel')
+  }
+  assert.equal(await gestisci(normalizzaAllarme(evento()), cfg, f.deps), true)
+  assert.equal(f.inviati.length, 1)
+  assert.equal(f.inviati[0].via, 'hook')
+})
+
+test('interrotta: solo il timeout nostro, non gli errori di Slack', () => {
+  assert.equal(interrotta(abortita()), true)
+  assert.equal(interrotta(new Error('This operation was aborted')), true)
+  assert.equal(interrotta(new Error('slack chat.postMessage: not_in_channel')), false)
+  assert.equal(interrotta(undefined), false)
+})
+
+test('messaggioGiaScritto: stessa prima riga, da un bot, col testo come lo restituisce Slack', async () => {
+  const testo = '🚨 `coda-respinte` [PROD]: too many <rejected> & co\nLast 24h: 3'
+  const chiamate = []
+  const api = async (m, corpo) => (
+    chiamate.push({ m, ...corpo }),
+    {
+      messages: [
+        { ts: '3.0', text: '🚨 `altro` [PROD]: x' },
+        { ts: '2.0', text: '🚨 `coda-respinte` [PROD]: too many &lt;rejected&gt; &amp; co\nLast 24h: 3' },
+        { ts: '1.0', bot_id: 'B1', text: '🚨 `coda-respinte` [PROD]: too many &lt;rejected&gt; &amp; co\nLast 24h: 3' },
+      ],
+    }
+  )
+  assert.equal(await messaggioGiaScritto('C1', testo, { api, da: 1_000_000 }), '1.0')
+  assert.deepEqual(chiamate, [{ m: 'conversations.history', channel: 'C1', oldest: '995', limit: '50' }])
+  assert.equal(await messaggioGiaScritto('C1', '🚨 `nessuno` [PROD]: y', { api, da: 1_000_000 }), null)
 })
 
 test('causeDichiarate: i nomi del tag depends-on, separati da spazi', () => {

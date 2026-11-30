@@ -21,6 +21,13 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Allarmi: niente doppione nel canale principale quando Slack risponde lento** (30/11/2026). Se la
+  chiamata del bot scadeva dopo che Slack aveva già pubblicato il messaggio, Dadaguard lo credeva perso e lo
+  riscriveva col webhook principale: l'allarme di una squadra finiva anche nel canale generale, coi log solo
+  lì. Ora una chiamata interrotta cerca il messaggio negli ultimi del canale: se c'è, ci mette sotto il
+  thread coi log; se non c'è, l'evento resta nella coda e si riprova nello stesso canale. Il webhook resta
+  il ripiego per gli errori veri del bot. Per cercare, il bot legge la cronologia del canale
+  (`channels:history`, o `groups:history` se è privato).
 - **Efficienza: CPU e memoria dei servizi ECS non risultano più vuote** (25/11/2026). Le metriche del namespace `AWS/ECS` non pubblicano percentili: chiedere `p95` tornava zero punti, e la pagina non poteva dire chi era al limite né proporre una taglia più piccola. Ora si legge il massimo di ogni ora e il p95 si calcola sulle ore, come già dichiarato nella nota della pagina. L'andamento orario di CPU, memoria e copie accese (`oraria`) arriva dal server per servizi e database.
 - **Efficienza: tutti gli indici mai usati, non solo i 50 più grandi** (13/11/2026). La query si fermava a
   50, quindi conteggio e spazio totale erano quelli dei primi 50. Adesso li legge tutti fino a 2000 (un

@@ -214,6 +214,23 @@ export function zittito(x, tag = {}) {
   return ![...(x?.AlarmActions ?? []), ...(x?.OKActions ?? []), ...(x?.InsufficientDataActions ?? [])].length
 }
 
+// Una chiamata interrotta dal nostro timeout (l'AbortController di `chiamaSlack`) non dice com'è
+// finita: Slack può aver già pubblicato il messaggio. Pura.
+export function interrotta(err) {
+  return err?.name === 'AbortError' || /operation was aborted/i.test(err?.message ?? '')
+}
+
+// Il messaggio che il bot ha appena mandato in `canale`, se Slack l'ha pubblicato nonostante la
+// chiamata interrotta: fra gli ultimi del canale da `da` (ms), scritto da un bot, con la stessa prima
+// riga. Il `ts`, o `null`. Un messaggio dentro un thread non sta nella cronologia del canale: lì
+// risponde `null`, e l'evento si riprova.
+export async function messaggioGiaScritto(canale, testo, { api, da }) {
+  const testa = (s) => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').split('\n')[0]
+  const cercata = testa(testo)
+  const r = await api('conversations.history', { channel: canale, oldest: String(Math.floor(da / 1000) - 5), limit: '50' })
+  return (r.messages ?? []).find((m) => m.bot_id && testa(m.text) === cercata)?.ts ?? null
+}
+
 // La squadra dell'allarme dai suoi tag: `team`, oppure `dadaguard:team`, la chiave che i servizi
 // portano già (server/meta/tags.js). Chi copia i tag del servizio sui suoi allarmi non deve
 // tradurli. Pura.
@@ -909,7 +926,24 @@ export async function gestisci(a, cfg, deps = {}) {
           : decisione.tipo === 'rientro' && mio?.figlio && mio.canale === dove.canale
             ? mio.ts
             : null
-      const r = await inviaBot('chat.postMessage', { channel: dove.canale, text: testoIntero, unfurl_links: false, ...(sotto ? { thread_ts: sotto } : {}) }, cfg.botToken)
+      const partito = Date.now()
+      let r
+      try {
+        r = await inviaBot('chat.postMessage', { channel: dove.canale, text: testoIntero, unfurl_links: false, ...(sotto ? { thread_ts: sotto } : {}) }, cfg.botToken)
+      } catch (err) {
+        if (!interrotta(err)) throw err
+        // Interrotta dal nostro timeout: Slack può averla eseguita lo stesso. Il webhook qui scriverebbe
+        // un doppione nel canale principale, quindi si guarda se il messaggio c'è; se non c'è, o non si
+        // riesce a guardare, si lascia l'evento nella coda e lo si riprova nello stesso canale.
+        const api = (metodo, corpo) => inviaBot(metodo, corpo, cfg.botToken)
+        const ts = await (deps.giaScritto ?? messaggioGiaScritto)(dove.canale, testoIntero, { api, da: partito }).catch(() => null)
+        if (!ts) {
+          log.warn('allarmi: invio col bot interrotto, messaggio non trovato: si riprova', { allarme: a.nome, canale: dove.canale })
+          return false
+        }
+        log.warn('allarmi: invio col bot interrotto, ma il messaggio è arrivato', { allarme: a.nome, canale: dove.canale })
+        r = { ts }
+      }
       const radice = sotto ?? r.ts
       if (thread) await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }))
       if (decisione.tipo === 'acceso' && radice) aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: Date.now(), figlio: Boolean(sotto) })
