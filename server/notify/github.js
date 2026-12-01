@@ -207,6 +207,46 @@ export function righeErrore(testo, { prima = 6, max = 8 } = {}) {
   return [...new Set([...contesto, ...errori].map((r) => ripulisci(r)).filter(Boolean))].slice(-max)
 }
 
+// L'oggetto di ogni commit che ha un run, per repository: `owner/repo` → Map(sha → oggetto). Serve alla
+// riga rossa di una build o di un apply falliti, che da CodeBuild l'oggetto non lo sanno: la CI lo
+// scrive, e su Dadaguard mancava. Puro/testabile.
+export function oggettiDaRun(perRepo) {
+  const out = new Map()
+  for (const [chiave, runs] of perRepo ?? []) {
+    const m = new Map()
+    for (const r of runs ?? []) {
+      const o = oggettoCommit(r.head_commit?.message)
+      if (r.head_sha && o && !m.has(r.head_sha)) m.set(r.head_sha, o)
+    }
+    if (m.size) out.set(chiave, m)
+  }
+  return out
+}
+
+// Mette l'oggetto del commit sul tentativo fallito di un'applicazione e sulla riga IaC fallita. Il
+// commit di CodeBuild può essere corto o intero: vale il prefisso. Puro/testabile.
+export function applicaOggetti(q, oggetti) {
+  if (!oggetti?.size) return q
+  const cerca = (m, c) => {
+    if (!m || !c) return null
+    for (const [sha, o] of m) if (sha.startsWith(c) || c.startsWith(sha)) return o
+    return null
+  }
+  for (const qa of Object.values(q ?? {}))
+    for (const r of [...(qa?.app ?? []), ...(qa?.infra ? [qa.infra] : [])]) {
+      const x = repoDaUrl(r.repo)
+      const m = x && oggetti.get(chiaveRepo(x))
+      if (r.tentativo) {
+        const o = cerca(m, r.tentativo.commit)
+        if (o) r.tentativo.oggetto = o
+      } else if (r.tipo === 'iac' && r.stato === 'fallito') {
+        const o = cerca(m, r.commit)
+        if (o) r.oggetto = o
+      }
+    }
+  return q
+}
+
 // Mette lo stato dei test sulle righe del quadro che vengono da quel repository, in quell'ambiente:
 // un repository che rilascia due servizi li segna tutti e due. Puro/testabile.
 export function applicaTest(q, stati) {
@@ -228,7 +268,7 @@ export class LimiteGithub extends Error {}
 export function nuovoGithub(cfg, deps = {}) {
   if (!cfg) return null
   const fetchGh = deps.fetch ?? globalThis.fetch
-  const mem = { giro: 0, prossimo: 0, prossimoAlle: 0, letto: null, pausaFino: 0, errore: null, installazioni: new Map(), token: new Map(), etag: new Map(), etagRun: new Map(), jobs: new Map(), errori: new Map(), resta: null, stati: new Map(), nascosti: new Map() }
+  const mem = { giro: 0, prossimo: 0, prossimoAlle: 0, letto: null, pausaFino: 0, errore: null, installazioni: new Map(), token: new Map(), etag: new Map(), etagRun: new Map(), jobs: new Map(), errori: new Map(), resta: null, stati: new Map(), oggetti: new Map(), nascosti: new Map() }
 
   async function gh(metodo, path, { auth, etag, testo = false } = {}) {
     const ctrl = new AbortController()
@@ -336,6 +376,7 @@ export function nuovoGithub(cfg, deps = {}) {
       // Le risposte delle finestre passate non servono più.
       for (const path of mem.etag.keys()) if (!usati.has(path)) mem.etag.delete(path)
       mem.stati = statoDaRun(perRepo, cfg.rami)
+      mem.oggetti = oggettiDaRun(perRepo)
       await nominaJobRossi(mem.stati, ora)
       if (mem.errore) log.info('quadro: GitHub di nuovo leggibile, tornano gli stati dei test')
       mem.errore = null
@@ -506,5 +547,5 @@ export function nuovoGithub(cfg, deps = {}) {
     return mergiate[0] ? { sha: mergiate[0].head.sha, numero: mergiate[0].number, mergiataAlle: mergiate[0].merged_at } : null
   }
 
-  return { leggi, runDi, jobsDi, confronto, puntaRamo, prDelCommit, ultimaPromozione, mem, org: cfg.org, rami: cfg.rami, lettoAlle: () => mem.letto }
+  return { leggi, runDi, jobsDi, confronto, puntaRamo, prDelCommit, ultimaPromozione, mem, org: cfg.org, rami: cfg.rami, lettoAlle: () => mem.letto, oggetti: () => mem.oggetti }
 }

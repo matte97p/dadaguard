@@ -63,7 +63,7 @@ test('allarme della coda: si apre oltre la soglia, porta l’incidente, e si chi
   assert.deepEqual(dati.inCorso, ['api'])
   assert.equal(dati.rotti.length, 1)
   assert.equal(dati.rotti[0].firma, 'coda')
-  assert.match(dati.rotti[0].testo, /^🟠 `api` \[STAGING\] CI not started — run queued since 13:30, no runner has picked it up · feat: a thing · <https:\/\/github.com\/acme\/api\/actions\/runs\/7\|bbbbbbb> · by `rossi-dev`$/)
+  assert.match(dati.rotti[0].testo, /^🔴 `api` \[STAGING\] deploy NOT started \u2014 CI run queued since 13:30, no runner has picked it up, nothing reached staging · feat: a thing · <https:\/\/github.com\/acme\/api\/actions\/runs\/7\|bbbbbbb> · by `rossi-dev`$/)
   assert.equal(datiAllarmi(qa(inCoda), { ora: ORA + 60_000 }).rotti[0].testo, dati.rotti[0].testo, 'il testo non cambia col tempo: niente modifiche a ogni giro')
   assert.equal(datiAllarmi(qa(inCoda), { ora: ORA, codaMs: 60 * 60_000 }).rotti.length, 0, 'soglia più lunga')
 
@@ -118,6 +118,14 @@ test('dopo un riavvio: gli allarmi 🟠 si rileggono dal canale, quello della co
   // Ritrovato e il run ormai partito: si chiude anche se i test sono in corso.
   const parte = datiAllarmi(qa({ stato: 'in_corso', da: '2026-10-03T11:30:00Z', sha: 'bbbbbbb2222' }), { ora: ORA })
   assert.deepEqual(pianoAllarmi({ api: aperti.api }, parte).azioni.map((z) => [z.tipo, z.nome]), [['chiudi', 'api']])
+  // La forma della CI dice `deploy NOT started` come i check rossi: la coda la riconosce la sua frase,
+  // e senza l'ora del messaggio, che terrebbe aperto l'allarme anche col run partito.
+  const nuova = allarmiDalCanale([{ ts: '1759492900.000100', user: 'UBOT', text: ':red_circle: `api` [STAGING] deploy NOT started \u2014 CI run queued since 13:30, no runner has picked it up, nothing reached staging' }], { bot, tag: 'STAGING' })
+  assert.equal(nuova.api.coda, true)
+  assert.equal(nuova.api.da, null)
+  assert.deepEqual(pianoAllarmi({ api: nuova.api }, parte).azioni.map((z) => [z.tipo, z.nome]), [['chiudi', 'api']])
+  const check = allarmiDalCanale([{ ts: '1759492900.000100', user: 'UBOT', text: ':red_circle: `api` [STAGING] deploy NOT started \u2014 CI check failed: `lint`, nothing reached staging' }], { bot, tag: 'STAGING' })
+  assert.equal(check.api.coda, undefined, 'un check rosso resta un check rosso')
 })
 
 test('pagina di stato: configurazione, componenti che contano, incidenti risolti fuori', () => {

@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizza, nuoviEventi } from '../server/notify/eventi.js'
+import { applicaOggetti, oggettiDaRun } from '../server/notify/github.js'
 import {
   statoBuild,
   quadroAmbiente,
@@ -691,6 +692,30 @@ test('allarmi: build, riavvio e apply falliti escono con la riga rossa della CI'
   )
   const install = iac({ fase: 'INSTALL', causaDalLog: false })
   assert.match(testoAllarme({ ...install, ...install.allarme }, 'produzione'), /apply FAILED in INSTALL \u2014 no layer was touched · /)
+})
+
+test('allarmi: l’oggetto del commit arriva dai run di GitHub, come lo scrive la CI', () => {
+  const oggetti = oggettiDaRun(
+    new Map([
+      ['acme/api', [{ head_sha: 'bbbbbbb1111', head_commit: { message: 'fix: a thing <!channel> (#12)\n\ncorpo' } }, { head_sha: 'eeeeeee2222' }]],
+      ['acme/infra', [{ head_sha: 'ccccccc3333', head_commit: { message: 'feat: a layer' } }]],
+    ]),
+  )
+  assert.deepEqual([...oggetti.get('acme/api')], [['bbbbbbb1111', 'fix: a thing &lt;!channel&gt;']], 'una riga, senza il numero della PR, con l’escape di Slack')
+  const q = {
+    produzione: {
+      ambiente: 'produzione',
+      app: [{ tipo: 'app', servizio: 'api', stato: 'fallito', repo: 'https://github.com/acme/api', revisione: 7, tentativo: { numero: 18, commit: 'bbbbbbb', motivo: 'exit code: 1', causaDalLog: true, chi: 'rossi-dev' } }],
+      infra: { tipo: 'iac', stato: 'fallito', commit: 'ccccccc', repo: 'https://github.com/acme/infra', numero: 40, motivo: 'state lock', causaDalLog: true },
+    },
+  }
+  applicaOggetti(q, oggetti)
+  assert.equal(q.produzione.app[0].tentativo.oggetto, 'fix: a thing &lt;!channel&gt;', 'il commit corto di CodeBuild trova quello intero')
+  assert.equal(q.produzione.infra.oggetto, 'feat: a layer')
+  const [build, apply] = datiAllarmi(q.produzione, { ora: ORA }).rotti
+  assert.match(build.testo, /\u2014 nothing reached production, the service still runs the previous version · fix: a thing &lt;!channel&gt; · exit code: 1 · /)
+  assert.match(apply.testo, /\u2014 some layers may already be applied, the log says which · feat: a layer · state lock · /)
+  assert.equal(applicaOggetti(q, new Map()), q, 'senza GitHub niente cambia')
 })
 
 test('allarmi: dai dati del quadro, rotti e in corso, con una firma che non cambia con l’orologio', () => {
