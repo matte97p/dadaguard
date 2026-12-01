@@ -652,8 +652,45 @@ test('allarmi: il testo segue la grammatica del canale e porta i link in forma S
   }
   assert.equal(
     testoAllarme(x, 'produzione'),
-    '❌ `backend` [PROD] build #662 failed in BUILD 2 min fa \u2014 still running <https://github.com/x/b/commit/d5fda1e|d5fda1e> (rev 130) · reason: exit status 1 · <https://log|build log> · <https://dg.example.com/deploy?service=backend&account=production|Dadaguard>',
+    '❌ `backend` [PROD] build #662 failed in BUILD 2 min fa \u2014 still running <https://github.com/x/b/commit/d5fda1e|d5fda1e> (rev 130) · reason: exit status 1 · <https://log|build log> · <https://dg.example.com/deploy?service=backend&account=production|status on Dadaguard>',
   )
+})
+
+test('allarmi: build, riavvio e apply falliti escono con la riga rossa della CI', () => {
+  const rosso = (extra, servizi = [svc('api', 'production', { tag: 'aaaaaaa', rev: 7 })]) =>
+    datiAllarmi(
+      quadroAmbiente('produzione', {
+        deploys: {
+          production: {
+            builds: [
+              b('api', 'aaaaaaa', '2026-10-02T10:00:00Z', 'SUCCEEDED', { repo: 'https://github.com/acme/api' }),
+              b('api', 'bbbbbbb', '2026-10-03T11:30:00Z', 'FAILED', { number: 18, failReason: 'exit code: 1', failReasonFromLog: true, logsUrl: 'https://log', author: 'rossi-dev', repo: 'https://github.com/acme/api', ...extra }),
+            ],
+          },
+        },
+        servizi,
+      }),
+      { ora: ORA },
+    ).rotti[0]
+  const build = rosso({})
+  assert.equal(
+    build.testo,
+    '🔴 `api` [PROD] deploy FAILED \u2014 nothing reached production, the service still runs the previous version · exit code: 1 · <https://github.com/acme/api/commit/bbbbbbb|bbbbbbb> · build #18 · by `rossi-dev` · <https://log|CloudWatch logs>',
+  )
+  assert.match(build.firma, /^❌\|/, 'la firma resta quella di prima: un allarme già aperto non si riapre')
+  assert.match(rosso({ failReasonFromLog: false, failPhase: 'DOWNLOAD_SOURCE' }).testo, /deploy FAILED in DOWNLOAD_SOURCE \u2014 nothing reached/)
+  assert.match(rosso({ published: true }).testo, /\u2014 the new version is already live, the deploy died after that · /)
+  assert.match(rosso({}, []).testo, /\u2014 nothing was published, the site still serves the previous version · /, 'un sito statico non ha un servizio')
+  assert.match(rosso({ kind: 'restart', number: null, failReason: null }).testo, /^🔴 `api` \[PROD\] restart FAILED \u2014 same revision as before, no new code · by `rossi-dev`/)
+
+  const iac = (extra) => voce({ tipo: 'iac', stato: 'fallito', commit: 'ccccccc', repo: 'https://github.com/acme/infra', numero: 40, quando: '2026-10-03T11:50:00Z', motivo: 'state lock', causaDalLog: true, log: 'https://log', chi: 'rossi-dev', ...extra }, { ora: ORA })
+  const apply = iac({})
+  assert.equal(
+    testoAllarme({ ...apply, ...apply.allarme }, 'produzione'),
+    '🔴 `IaC` [PROD] apply FAILED \u2014 some layers may already be applied, the log says which · state lock · <https://github.com/acme/infra/commit/ccccccc|ccccccc> · build #40 · by `rossi-dev` · <https://log|CloudWatch logs>',
+  )
+  const install = iac({ fase: 'INSTALL', causaDalLog: false })
+  assert.match(testoAllarme({ ...install, ...install.allarme }, 'produzione'), /apply FAILED in INSTALL \u2014 no layer was touched · /)
 })
 
 test('allarmi: dai dati del quadro, rotti e in corso, con una firma che non cambia con l’orologio', () => {

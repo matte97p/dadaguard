@@ -708,8 +708,8 @@ function comeTesto(c) {
 // Una «voce» del quadro: dove va (`adesso` o `recente`), quanto pesa, e cosa dire (emoji e nome,
 // stato, dettagli). È la forma degli allarmi nel canale; la tabella ha la sua, `rigaRisorsa`.
 // Puro/testabile.
-export function voce(v, { ora = Date.now() } = {}) {
-  if (v.tipo === 'app') return voceApp(v, ora)
+export function voce(v, { ora = Date.now(), ambiente = null } = {}) {
+  if (v.tipo === 'app') return voceApp(v, ora, ambiente)
   if (v.tipo === 'lambda')
     // Una Lambda sola si chiama per nome; un giro intero si conta, e i nomi vanno nei dettagli.
     return {
@@ -734,7 +734,17 @@ export function voce(v, { ora = Date.now() } = {}) {
   return null
 }
 
-function voceApp(r, ora) {
+// La conseguenza di una build fallita, primo campo della riga rossa nel canale come nella CI: chi
+// legge un rosso chiede prima quanto è grave, poi perché. Un servizio ECS (ha revision o task) tiene
+// la versione di prima; un sito statico pure, salvo quando il log dice che la versione nuova era già
+// in servizio. Puro.
+function conseguenzaBuild(r, t, ambiente) {
+  if (t.pubblicato) return 'the new version is already live, the deploy died after that'
+  if (!r.revisione && !r.task) return 'nothing was published, the site still serves the previous version'
+  return `nothing reached ${ambiente === 'staging' ? 'staging' : 'production'}, the service still runs the previous version`
+}
+
+function voceApp(r, ora, ambiente) {
   const c = sha(r.commit, r.repo)
   const rev = r.revisione ? `rev ${r.revisione}` : null
   const salute = [r.task && `${r.task} tasks`, r.target && `${r.target} healthy targets`].filter(Boolean).join(', ') || null
@@ -757,8 +767,19 @@ function voceApp(r, ora) {
     // in quel caso e' l'unico indizio su dove guardare.
     const motivo = t.motivo ? `: ${tronca(t.motivo, 140)}` : ''
     const fase = t.fase && !t.causaDalLog ? ` in ${t.fase}` : ''
+    const errore = t.motivo ? tronca(t.motivo, 140) : null
+    const autore = t.chi && `by \`${t.chi}\``
     if (t.riavvio)
-      return { ...base, livello: 'adesso', gravita: 1, quando: t.da, emoji: '❌', stato: `manual restart failed ${alle(t.da, ora)}${motivo}`, dettagli: [daChi(t.chi)] }
+      return {
+        ...base,
+        livello: 'adesso',
+        gravita: 1,
+        quando: t.da,
+        emoji: '❌',
+        stato: `manual restart failed ${alle(t.da, ora)}${motivo}`,
+        dettagli: [daChi(t.chi)],
+        allarme: { emoji: '🔴', stato: 'restart FAILED', dettagli: [errore, 'same revision as before, no new code', autore] },
+      }
     return {
       ...base,
       livello: 'adesso',
@@ -769,6 +790,12 @@ function voceApp(r, ora) {
       guasto: t.numero ? `build#${t.numero}` : null,
       stato: `build${t.numero ? ` #${t.numero}` : ''} failed${fase} ${alle(t.da, ora)}${motivo}`,
       dettagli: [t.chi && `by ${t.chi}`, t.pubblicato && '⚠️ new version already live', t.log && `[build log](${t.log})`],
+      allarme: {
+        emoji: '🔴',
+        stato: `deploy FAILED${fase}`,
+        dettagli: [conseguenzaBuild(r, t, ambiente), errore, t.commit && sha(corto(t.commit), r.repo), t.numero && `build #${t.numero}`, autore],
+        dopo: [t.log && `[CloudWatch logs](${t.log})`],
+      },
     }
   }
   if (r.stato === 'in_corso') {
@@ -810,6 +837,9 @@ function voceApp(r, ora) {
   }
 }
 
+// Le fasi di CodeBuild prima di quella che applica: un apply morto qui non ha toccato niente.
+const FASI_SENZA_APPLY = new Set(['SUBMITTED', 'QUEUED', 'PROVISIONING', 'DOWNLOAD_SOURCE', 'INSTALL'])
+
 function voceIac(i, ora) {
   const c = `commit ${sha(i.commit, i.repo)}`
   const build = i.numero ? `build #${i.numero}` : null
@@ -828,6 +858,20 @@ function voceIac(i, ora) {
       // Stessa forma del rosso di un'app: il motivo dopo «failed», la fase solo senza causa dal log.
       stato: `apply failed${i.fase && !i.causaDalLog ? ` in ${i.fase}` : ''} ${alle(i.quando, ora)}${i.motivo ? `: ${tronca(i.motivo, 140)}` : ''}`,
       dettagli: [i.chi && `by ${i.chi}`, i.log && `[build log](${i.log})`],
+      // La riga del canale come quella della CI: prima della fase che applica nessun layer è stato
+      // toccato, dopo alcuni possono esserlo, e dirlo «non toccato» sarebbe falso.
+      allarme: {
+        emoji: '🔴',
+        stato: `apply FAILED${i.fase && !i.causaDalLog ? ` in ${i.fase}` : ''}`,
+        dettagli: [
+          FASI_SENZA_APPLY.has(i.fase) ? 'no layer was touched' : 'some layers may already be applied, the log says which',
+          i.motivo && tronca(i.motivo, 140),
+          i.commit && sha(corto(i.commit), i.repo),
+          build,
+          i.chi && `by \`${i.chi}\``,
+          i.log && `[CloudWatch logs](${i.log})`,
+        ],
+      },
     }
   return { ...base, livello: 'recente', gravita: 4, emoji: '🏗️', stato: `apply OK${SEP}${alle(i.quando, ora)}`, dettagli: [c, build && `${build}${durata(i.durataMs) ? ` in ${durata(i.durataMs)}` : ''}`, i.chi && `by ${i.chi}`] }
 }
@@ -842,7 +886,7 @@ export function smista(q, { ora = Date.now(), url = null, ore = DEFAULT_ORE } = 
   const recenti = []
   const resto = { app: 0, lambda: lambdaSenzaData, esterni: 0, iac: null }
   const metti = (v, chiaveResto, peso = 1) => {
-    const x = voce(v, { ora })
+    const x = voce(v, { ora, ambiente: q.ambiente })
     if (!x) return
     const conLink = { ...x, link: linkRisorsa(v, url) }
     if (x.livello === 'adesso') adesso.push(conLink)
@@ -1842,7 +1886,8 @@ const aMrkdwn = (t) => String(t ?? '').replace(/\*\*([^*]+)\*\*/g, '*$1*').repla
 const TRATTINO = ' \u2014 '
 export function testoAllarme(x, ambiente) {
   const tag = AMBIENTI[ambiente]?.tag ?? String(ambiente).toUpperCase()
-  const campi = [...x.dettagli.filter(Boolean).map(aMrkdwn), x.link && `<${x.link}|Dadaguard>`].filter(Boolean).join(SEP)
+  // `dopo` sono i campi che la CI scrive dopo il link a Dadaguard (il log della build).
+  const campi = [...x.dettagli, x.link && `<${x.link}|status on Dadaguard>`, ...(x.dopo ?? [])].filter(Boolean).map(aMrkdwn).join(SEP)
   return `${x.emoji} \`${x.nome}\` [${tag}] ${aMrkdwn(x.stato)}${campi ? `${TRATTINO}${campi}` : ''}`
 }
 
@@ -1864,7 +1909,9 @@ export function datiAllarmi(qa, { ora = Date.now(), url = null, ore = DEFAULT_OR
     // è un allarme del watchdog, che lo scrive già nel canale degli allarmi: ripeterlo qui era un
     // doppione (05/10/2026). Nel canvas resta, in cima.
     rotti: [
-      ...adesso.filter((x) => x.gravita === 1).map((x) => ({ nome: x.nome, firma: `${x.emoji}|${x.guasto ?? x.quando ?? ''}`, testo: testoAllarme(x, qa.ambiente) })),
+      // Il testo è `allarme`, la riga nella forma della CI (🔴, fatto del vocabolario, conseguenza per
+      // prima); la firma resta sulla voce, così un allarme aperto prima di questa forma non si riapre.
+      ...adesso.filter((x) => x.gravita === 1).map((x) => ({ nome: x.nome, firma: `${x.emoji}|${x.guasto ?? x.quando ?? ''}`, testo: testoAllarme({ ...x, ...x.allarme }, qa.ambiente) })),
       ...test.rotti,
       ...(allarmeIncidenti ? allarmiIncidenti(incidenti, qa.ambiente, { ora }) : []),
     ],

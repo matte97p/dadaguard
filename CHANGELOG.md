@@ -21,6 +21,14 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Quadro: build, riavvio e apply falliti escono con la stessa riga della CI** (01/12/2026). Lo stesso
+  guasto arrivava in due forme: la CI scriveva `🔴 deploy FAILED` con la conseguenza per prima, Dadaguard
+  `❌ build #N failed at HH:MM: <causa>`, con un'emoji e un fatto fuori dallo standard dei messaggi e
+  senza dire se la produzione era cambiata. Ora l'allarme è `🔴 deploy FAILED`, `restart FAILED` o
+  `apply FAILED` (con `in <FASE>` quando la causa non viene dal log), poi la conseguenza, la causa letta
+  dal log, commit, build, `by` fra backtick, `status on Dadaguard` e `CloudWatch logs`. Canvas e List non
+  cambiano, e la firma dell'allarme resta quella di prima: un allarme già aperto non si riapre. Manca
+  ancora l'oggetto del commit, che CodeBuild non porta.
 - **Allarmi: niente doppione nel canale principale quando Slack risponde lento** (30/11/2026). Se la
   chiamata del bot scadeva dopo che Slack aveva già pubblicato il messaggio, Dadaguard lo credeva perso e lo
   riscriveva col webhook principale: l'allarme di una squadra finiva anche nel canale generale, coi log solo
