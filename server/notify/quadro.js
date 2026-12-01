@@ -4,7 +4,7 @@ import { canonicalActor } from '../util/principal.js'
 import { stripOrgEnv } from '../util/envToken.js'
 import { loadConfig } from '../config.js'
 import { postSlack } from './slack.js'
-import { applicaTest, chiaveRepo, githubConfig, nuovoGithub, repoDaUrl, repoDelQuadro } from './github.js'
+import { applicaOggetti, applicaTest, chiaveRepo, githubConfig, nuovoGithub, repoDaUrl, repoDelQuadro } from './github.js'
 import { githubStatusConfig, nuovoGithubStatus } from './githubStatus.js'
 import { applicaEventi, applicaRepo, ascoltaCoda, nuoviEventi, unisciTest } from './eventi.js'
 
@@ -793,7 +793,7 @@ function voceApp(r, ora, ambiente) {
       allarme: {
         emoji: '🔴',
         stato: `deploy FAILED${fase}`,
-        dettagli: [conseguenzaBuild(r, t, ambiente), errore, t.commit && sha(corto(t.commit), r.repo), t.numero && `build #${t.numero}`, autore],
+        dettagli: [conseguenzaBuild(r, t, ambiente), t.oggetto, errore, t.commit && sha(corto(t.commit), r.repo), t.numero && `build #${t.numero}`, autore],
         dopo: [t.log && `[CloudWatch logs](${t.log})`],
       },
     }
@@ -865,6 +865,7 @@ function voceIac(i, ora) {
         stato: `apply FAILED${i.fase && !i.causaDalLog ? ` in ${i.fase}` : ''}`,
         dettagli: [
           FASI_SENZA_APPLY.has(i.fase) ? 'no layer was touched' : 'some layers may already be applied, the log says which',
+          i.oggetto,
           i.motivo && tronca(i.motivo, 140),
           i.commit && sha(corto(i.commit), i.repo),
           build,
@@ -1453,6 +1454,8 @@ export async function aggiornaQuadri(cfg, deps = {}) {
   const daGithub = deps.github ? await deps.github.leggi(repoDelQuadro(q, { org: deps.github.org ?? null }), { ora }) : null
   applicaTest(q, ev ? unisciTest(daGithub, ev.test, { lettoAlle: deps.github?.lettoAlle?.() ?? null }) : daGithub)
   if (ev) applicaEventi(q, ev.deploy)
+  // Dopo gli eventi, che possono cambiare il tentativo: l'oggetto va sul commit che è fallito davvero.
+  applicaOggetti(q, deps.github?.oggetti?.())
   const { info, leggiHtml } = lettoreCanali(api, scarica)
   // Prima le List e poi i canvas: ogni canvas porta in fondo il link alla List della sua area, e
   // l'indirizzo si sa solo dopo averla ritrovata o creata.
@@ -2025,12 +2028,16 @@ function allarmeCoda(r, t, ambiente, { ora, codaMs, incidenti }) {
   if (!t?.inCodaDa || ora - tempo(t.inCodaDa) < codaMs) return null
   const sha7 = t.sha ? String(t.sha).slice(0, 7) : null
   const commit = sha7 && (t.url ? `[${sha7}](${t.url})` : `\`${sha7}\``)
+  // La riga della CI per un rilascio che non parte: `deploy NOT started`, la conseguenza per prima.
+  // Si riconosce da «no runner has picked it up» (vedi `allarmiDalCanale`), non dal fatto, che è lo
+  // stesso dei check rossi.
+  const dove = ambiente === 'staging' ? 'nothing reached staging' : 'nothing reached production'
   const x = {
-    emoji: '🟠',
+    emoji: '🔴',
     nome: r.nome,
-    stato: 'CI not started',
+    stato: 'deploy NOT started',
     dettagli: [
-      `run queued ${dalle(t.inCodaDa, ora)}, no runner has picked it up`,
+      `CI run queued ${dalle(t.inCodaDa, ora)}, no runner has picked it up, ${dove}`,
       incidenti.length ? `GitHub incident: ${incidenti.map(linkIncidente).join(', ')}` : null,
       t.oggetto,
       commit,
@@ -2087,8 +2094,8 @@ export function pianoAllarmi(aperti = {}, dati = null, { primoGiro = false } = {
     } else if (a.firma !== r.firma) {
       nuovi[r.nome] = { ...a, firma: r.firma, testo: r.testo, da: r.da ?? null, ...commitDi(r, prima) }
       azioni.push({ tipo: 'ancora', nome: r.nome, testo: r.testo, ts: a.ts })
-      // Dalla coda al rosso (il run cancellato, o partito e fallito): il messaggio diceva «CI not
-      // started», e non è più vero. Si corregge, oltre a dirlo nella discussione.
+      // Dalla coda al rosso (il run cancellato, o partito e fallito): il messaggio diceva che nessun
+      // runner l'aveva preso, e non è più vero. Si corregge, oltre a dirlo nella discussione.
       if ((a.firma ?? (a.coda ? 'coda' : null)) === 'coda' && a.ts) azioni.push({ tipo: 'aggiorna', nome: r.nome, testo: r.testo, ts: a.ts })
     } else if (a.testo !== r.testo && a.ts) {
       nuovi[r.nome] = { ...a, testo: r.testo, da: r.da ?? a.da ?? null, ...commitDi(r, prima) }
@@ -2166,10 +2173,12 @@ export function allarmiDalCanale(messaggi = [], { bot = {}, tag } = {}) {
     visti.add(x[2])
     if (x[1] === '✅' || x[1] === ':white_check_mark:') continue
     // Il messaggio può essere di prima del passaggio all'inglese (23/10/2026): le due forme valgono uguali.
-    const da = / deploy (?:NON avviato|NOT started) /.test(m.text) ? new Date(Number(m.ts) * 1000).toISOString() : null
     // Quello della coda si riconosce dal testo: si chiude in un altro modo (vedi `pianoAllarmi`). La
-    // firma resta da sapere, come per gli altri ritrovati.
-    aperti[x[2]] = { ts: m.ts, testo: m.text, firma: null, da, ...(/ CI not started /.test(m.text) ? { coda: true } : {}) }
+    // firma resta da sapere, come per gli altri ritrovati. Dal 01/12/2026 dice `deploy NOT started` come
+    // i check rossi, quindi lo distingue la frase della coda; `CI not started` è la forma di prima.
+    const coda = / CI not started |no runner has picked it up/.test(m.text)
+    const da = !coda && / deploy (?:NON avviato|NOT started) /.test(m.text) ? new Date(Number(m.ts) * 1000).toISOString() : null
+    aperti[x[2]] = { ts: m.ts, testo: m.text, firma: null, da, ...(coda ? { coda: true } : {}) }
   }
   return aperti
 }

@@ -21,6 +21,14 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Quadro: la coda della CI e l'oggetto del commit come nella riga della CI** (01/12/2026). Un run che
+  nessun runner prende era `🟠 CI not started`, con un'emoji e un fatto fuori dallo standard: ora è
+  `🔴 deploy NOT started`, con la conseguenza per prima (`CI run queued since HH:MM, no runner has picked
+  it up, nothing reached <ambiente>`). Dopo un riavvio la coda si riconosce dalla sua frase, perché il
+  fatto è lo stesso dei check rossi; la forma di prima vale ancora. Il rosso di una build o di un apply
+  falliti porta ora anche l'oggetto del commit, letto dai run di GitHub che il quadro scarica già:
+  CodeBuild non lo sa, la CI lo scriveva e Dadaguard no. L'allarme dell'incidente GitHub e il ✅ della
+  chiusura restano: dicono più della CI, non meno.
 - **Quadro: build, riavvio e apply falliti escono con la stessa riga della CI** (01/12/2026). Lo stesso
   guasto arrivava in due forme: la CI scriveva `🔴 deploy FAILED` con la conseguenza per prima, Dadaguard
   `❌ build #N failed at HH:MM: <causa>`, con un'emoji e un fatto fuori dallo standard dei messaggi e
