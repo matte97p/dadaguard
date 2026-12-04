@@ -21,6 +21,11 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Adesso: un allarme che non avvisa nessuno è da guardare, non rotto** (04/12/2026). Ogni allarme senza
+  servizio finiva in «Rotto», anche quelli che chi li ha scritti ha lasciato senza azioni perché misurano
+  un arretrato o una coda lunga, non un guasto. Ora un allarme senza AlarmActions (il campo che
+  DescribeAlarms restituisce già, zero chiamate in più) va in «Da guardare»; uno che avvisa un topic SNS
+  resta rosso. Gli allarmi di autoscaling restano fuori come prima.
 - **Quadro: la coda della CI e l'oggetto del commit come nella riga della CI** (01/12/2026). Un run che
   nessun runner prende era `🟠 CI not started`, con un'emoji e un fatto fuori dallo standard: ora è
   `🔴 deploy NOT started`, con la conseguenza per prima (`CI run queued since HH:MM, no runner has picked

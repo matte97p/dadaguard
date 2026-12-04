@@ -598,6 +598,10 @@ export async function getStatus(lang) {
         // La metrica che l'allarme guarda: da sola dice cosa vuol dire «sotto soglia» (un conteggio di
         // successi che scende = l'esecuzione e' fallita) e la pagina lo scrive per esteso.
         metrica: a.MetricName ?? null,
+        // Nessuna AlarmAction: chi l'ha scritto ha deciso che quando scatta non si avvisa nessuno e
+        // non si muove niente. E' la gravita' che ha dichiarato, letta dal campo che DescribeAlarms
+        // restituisce gia': la pagina lo mette fra le cose da guardare, non fra i guasti.
+        senzaAzioni: !(a.AlarmActions ?? []).length,
         da: a.StateUpdatedTimestamp ?? null,
         account: k,
         accountLabel: accounts[k]?.label ?? k,

@@ -255,7 +255,9 @@ function budgetSignals(budgets, { now }, t) {
 function alarmSignals(alarmi = [], t) {
   return (alarmi ?? []).map((a) => ({
     id: `alarm:${a.account ?? '-'}:${a.nome}`,
-    level: 'bad',
+    // Un allarme che non avvisa nessuno quando scatta (nessuna AlarmAction, server/status.js) e'
+    // dichiarato informativo da chi l'ha scritto: un arretrato, una coda lunga. Da guardare.
+    level: a.senzaAzioni ? 'warn' : 'bad',
     kind: 'alarm',
     title: a.nome ?? t('now.alarm'),
     // Una frase che si legge; se la riga di AWS ha un'altra forma resta l'originale.

@@ -479,3 +479,13 @@ test('un allarme col nome di un servizio schedulato piu\' un suffisso entra nell
   assert.ok(per['alarm:rossi-report-nessuna-esecuzione:staging'], 'un altro account non e\' lo stesso servizio')
   assert.ok(per['alarm:bianchi-sync-errori:prod'], 'senza un servizio con quel nome resta una riga')
 })
+
+test('un allarme senza azioni (non avvisa nessuno quando scatta) e\' da guardare; uno che avvisa resta rosso', () => {
+  const alarmi = [
+    { nome: 'neri-coda-arretrata', account: 'prod', motivo: 'soglia', senzaAzioni: true },
+    { nome: 'neri-coda-ferma', account: 'prod', motivo: 'soglia', senzaAzioni: false },
+    { nome: 'neri-vecchio-formato', account: 'prod', motivo: 'soglia' },
+  ]
+  const per = Object.fromEntries(buildSignals({ alarmi, t }).map((s) => [s.title, s.level]))
+  assert.deepEqual(per, { 'neri-coda-arretrata': 'warn', 'neri-coda-ferma': 'bad', 'neri-vecchio-formato': 'bad' })
+})
