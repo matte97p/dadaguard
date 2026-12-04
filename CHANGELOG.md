@@ -21,6 +21,11 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Adesso: un allarme dichiarato «da guardare» col tag `dadaguard:severity=warn`** (04/12/2026). Un
+  allarme CloudWatch che misura un arretrato, non un guasto, finiva in «Rotto» come tutti gli altri.
+  Ora chi lo scrive lo dichiara col tag sull'allarme, letto con gli altri tag `dadaguard:*` senza
+  chiamate in piu', e la riga passa in «Da guardare». Senza tag l'allarme resta rosso: molti allarmi
+  non hanno azioni di proposito, perche' l'avviso lo porta Dadaguard, e non per questo sono minori.
 - **Adesso: un job schedulato fa una riga sola in «Da sistemare»** (04/12/2026). Un job ECS o Lambda
   schedulato arrivava due volte: come risorsa («Cron lungo», l'esito dell'ultima esecuzione) e come cron
   (le corse fallite nelle 24 ore), e due righe rosse si leggevano come due guasti. Resta quella del cron,

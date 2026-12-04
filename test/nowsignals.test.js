@@ -520,3 +520,14 @@ test('un cron con lo schedule spento e corse fallite sono lanci a mano: da guard
   assert.match(per['verdi-ops'].detail, /^now\.cronAMano · now\.cronFallito$/)
   assert.equal(per['verdi-notte'].level, 'bad', 'uno schedule acceso che fallisce resta rosso')
 })
+
+test('un allarme col tag dadaguard:severity=warn e\' da guardare; senza tag, o senza azioni, resta rosso', () => {
+  const alarmi = [
+    { nome: 'neri-coda-arretrata', account: 'prod', motivo: 'soglia', gravita: 'warn' },
+    { nome: 'neri-coda-ferma', account: 'prod', motivo: 'soglia', gravita: null },
+    { nome: 'neri-altro-valore', account: 'prod', motivo: 'soglia', gravita: 'info' },
+    { nome: 'neri-vecchio-formato', account: 'prod', motivo: 'soglia' },
+  ]
+  const per = Object.fromEntries(buildSignals({ alarmi, t }).map((s) => [s.title, s.level]))
+  assert.deepEqual(per, { 'neri-coda-arretrata': 'warn', 'neri-coda-ferma': 'bad', 'neri-altro-valore': 'bad', 'neri-vecchio-formato': 'bad' })
+})

@@ -1,6 +1,7 @@
 // Team, canale, runbook, obiettivo di disponibilita' e nome nei log di PostHog di un servizio, letti
 // dai TAG AWS della sua risorsa: chiavi `dadaguard:team`, `dadaguard:slack`, `dadaguard:runbook`,
-// `dadaguard:slo`, `dadaguard:posthog` (il `service.name` dei log, che di rado e' il nome AWS). Il tag
+// `dadaguard:slo`, `dadaguard:posthog` (il `service.name` dei log, che di rado e' il nome AWS), e
+// `dadaguard:severity` sugli allarmi CloudWatch (`warn` = da guardare, non un guasto). Il tag
 // sta sulla risorsa, quindi lo scrive chi la crea (Terraform) e non c'e' una seconda lista da tenere
 // allineata qui dentro. Tag assente = campo vuoto: un team indovinato manda la persona sbagliata.
 //
@@ -16,6 +17,7 @@ export const CHIAVI = {
   runbook: 'dadaguard:runbook',
   slo: 'dadaguard:slo',
   posthog: 'dadaguard:posthog',
+  severity: 'dadaguard:severity',
 }
 
 // arn → { chiave: valore } per le sole risorse che portano almeno una delle chiavi. Paginato.
