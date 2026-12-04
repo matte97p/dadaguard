@@ -27,6 +27,11 @@ All notable changes to Dadaguard are documented here. Format based on
   che ha l'andamento e porta alla sua vista. Lo stesso job si riconosce dall'account e dal nome che AWS
   restituisce già (lo schedule, o la famiglia della task definition che lo storico dei cron ora riporta),
   e la riga prende il livello più grave dei due.
+- **Adesso: i lanci a mano di un job con lo schedule spento non sono un cron rotto** (04/12/2026). Una
+  task definition schedulata con la regola EventBridge spenta, che un workflow lancia a mano come comando,
+  finiva in «Rotto» con «fallito N volte nelle ultime 24 ore», come un cron che manca il suo giro. Ora lo
+  stato della regola, che lo storico dei cron legge già, la porta in «Da guardare» con «lanci a mano,
+  schedule spento» davanti al conteggio. Uno schedule acceso che fallisce resta rosso.
 - **Quadro: la coda della CI e l'oggetto del commit come nella riga della CI** (01/12/2026). Un run che
   nessun runner prende era `🟠 CI not started`, con un'emoji e un fatto fuori dallo standard: ora è
   `🔴 deploy NOT started`, con la conseguenza per prima (`CI run queued since HH:MM, no runner has picked
