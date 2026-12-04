@@ -63,6 +63,8 @@ function serviceSignals(services = [], t, nameOf) {
       // Il nome vero della risorsa: `title` e' quello corto per l'occhio, e un allarme porta il nome
       // intero (piegaAllarmiNeiCron).
       nome: s.name,
+      // Un job schedulato ha anche la sua riga di cron: piegaServiziNeiCron le tiene insieme.
+      schedulato,
       level: s.overall !== 'down' ? 'warn' : rilasciato ? 'fixed' : schedulato ? 'bad' : 'crit',
       kind: 'service',
       title: nameOf(s),
@@ -340,6 +342,7 @@ function cronSignals(storico, { now }, t) {
       serie: (c.corse ?? []).map((_, i) => (fallite ? c.fallite?.[i] ?? 0 : c.saltate?.[i] ?? 0)),
       kind: 'cron',
       title: c.nome,
+      famiglia: c.famiglia ?? null,
       detail: [fallite ? t('now.cronFallito', { n: fallite }) : null, saltate ? t('now.cronSaltato', { n: saltate }) : null, fixed ? t('now.rilasciato') : null].filter(Boolean).join(' · '),
       when: fixed ? c.rilascio : ultima,
       to: `/cron?cron=${encodeURIComponent(c.k)}`,
@@ -451,7 +454,7 @@ export function buildSignals({
     ...spesaSignals(spesa, t),
   ]
     .map((s) => (s.kind === 'service' && !s.serie ? { ...s, serie: serieServizio(s, services, web) } : s))
-  return piegaAllarmiNeiCron(all, t).sort((a, b) => {
+  return piegaAllarmiNeiCron(piegaServiziNeiCron(all), t).sort((a, b) => {
     const r = (LEVEL_RANK[a.level] ?? 9) - (LEVEL_RANK[b.level] ?? 9)
     if (r !== 0) return r
     const at = ms(a.when)
@@ -461,6 +464,38 @@ export function buildSignals({
     if (bt == null) return 1
     return bt - at
   })
+}
+
+// Un job schedulato arriva da DUE fonti: la discovery dei servizi (lo stato dell'ultima esecuzione) e
+// lo storico dei cron (le corse fallite nelle 24 ore). E' la stessa cosa, e due righe rosse si leggono
+// come due guasti: resta quella del cron, che ha l'andamento e porta alla sua vista. Lo stesso job si
+// riconosce dall'account e dal nome che AWS restituisce: il nome dello schedule, o la famiglia della
+// task definition per un job ECS. La riga tiene il livello piu' grave dei due, salvo quando il cron
+// risulta gia' rilasciato: quello e' il dato piu' recente. Se era la risorsa la piu' grave (la corsa
+// appena finita lo storico la legge al giro dopo), la sua frase entra nella riga. Pura.
+export function piegaServiziNeiCron(segnali) {
+  const cron = segnali.filter((s) => s.kind === 'cron')
+  if (!cron.length) return segnali
+  const suo = (s) =>
+    cron.find((c) => (c.accountKey ?? null) === (s.accountKey ?? null) && [c.title, c.famiglia].filter(Boolean).includes(s.nome))
+  const perCron = new Map()
+  const piegati = new Set()
+  for (const s of segnali) {
+    if (s.kind !== 'service' || !s.schedulato || !s.nome) continue
+    const c = suo(s)
+    if (!c) continue
+    piegati.add(s)
+    perCron.set(c, s)
+  }
+  if (!piegati.size) return segnali
+  return segnali
+    .filter((s) => !piegati.has(s))
+    .map((c) => {
+      const s = perCron.get(c)
+      if (!s || c.level === 'fixed') return c
+      if ((LEVEL_RANK[s.level] ?? 9) >= (LEVEL_RANK[c.level] ?? 9)) return c
+      return { ...c, level: s.level, detail: [s.detail, c.detail].filter(Boolean).join(' · ') }
+    })
 }
 
 // Un allarme CloudWatch che porta il nome di un cron o di un servizio piu' un suffisso

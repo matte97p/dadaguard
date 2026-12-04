@@ -21,6 +21,12 @@ All notable changes to Dadaguard are documented here. Format based on
   che va per id, il tag regge anche quando la risorsa viene ricreata.
 
 ### Fixed
+- **Adesso: un job schedulato fa una riga sola in «Da sistemare»** (04/12/2026). Un job ECS o Lambda
+  schedulato arrivava due volte: come risorsa («Cron lungo», l'esito dell'ultima esecuzione) e come cron
+  (le corse fallite nelle 24 ore), e due righe rosse si leggevano come due guasti. Resta quella del cron,
+  che ha l'andamento e porta alla sua vista. Lo stesso job si riconosce dall'account e dal nome che AWS
+  restituisce già (lo schedule, o la famiglia della task definition che lo storico dei cron ora riporta),
+  e la riga prende il livello più grave dei due.
 - **Quadro: la coda della CI e l'oggetto del commit come nella riga della CI** (01/12/2026). Un run che
   nessun runner prende era `🟠 CI not started`, con un'emoji e un fatto fuori dallo standard: ora è
   `🔴 deploy NOT started`, con la conseguenza per prima (`CI run queued since HH:MM, no runner has picked

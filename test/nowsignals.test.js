@@ -479,3 +479,32 @@ test('un allarme col nome di un servizio schedulato piu\' un suffisso entra nell
   assert.ok(per['alarm:rossi-report-nessuna-esecuzione:staging'], 'un altro account non e\' lo stesso servizio')
   assert.ok(per['alarm:bianchi-sync-errori:prod'], 'senza un servizio con quel nome resta una riga')
 })
+
+test('un job schedulato che e\' anche un cron fa UNA riga sola, quella del cron, col livello piu\' grave', () => {
+  const now = Date.parse('2026-10-21T12:00:00Z')
+  const H = 3_600_000
+  const inizio = now - 28 * 6 * H
+  const fasce = (pos) => Array.from({ length: 28 }, (_, i) => (pos.includes(i) ? 1 : 0))
+  const servizio = (name, account = 'prod') => ({ name, type: 'ecs-scheduled', overall: 'down', cause: 'runtime', resourceId: name, account: { key: account, label: account }, checks: { runtime: { summary: 'ultima esecuzione fallita' } } })
+  const services = [servizio('acme-prod-cron-pulizia'), servizio('acme-prod-cron-indice'), servizio('acme-prod-cron-pulizia', 'staging')]
+  const cron = {
+    inizio,
+    passoMs: 6 * H,
+    punti: 28,
+    account: {},
+    crons: [
+      // lo schedule si chiama come la famiglia
+      { k: 'prod/acme-prod-cron-pulizia', nome: 'acme-prod-cron-pulizia', famiglia: 'acme-prod-cron-pulizia', account: 'prod', corse: fasce([26]), fallite: fasce([26]), saltate: fasce([]) },
+      // lo schedule ha un altro nome: lo lega la famiglia; e la corsa fallita non e' ancora nello storico
+      { k: 'prod/indice-notte', nome: 'indice-notte', famiglia: 'acme-prod-cron-indice', account: 'prod', corse: fasce([26]), fallite: fasce([]), saltate: fasce([26]) },
+    ],
+  }
+  const out = buildSignals({ services, cron, now, t })
+  const per = Object.fromEntries(out.map((s) => [`${s.kind}:${s.title}:${s.accountKey}`, s]))
+  assert.equal(per['service:acme-prod-cron-pulizia:prod'], undefined, 'la riga della risorsa entra in quella del cron')
+  assert.equal(per['service:acme-prod-cron-indice:prod'], undefined)
+  assert.equal(per['cron:acme-prod-cron-pulizia:prod'].level, 'bad')
+  assert.equal(per['cron:indice-notte:prod'].level, 'bad', 'la risorsa era piu\' grave del solo «non partito»')
+  assert.match(per['cron:indice-notte:prod'].detail, /ultima esecuzione fallita/)
+  assert.ok(per['service:acme-prod-cron-pulizia:staging'], 'un altro account non e\' lo stesso job')
+})
