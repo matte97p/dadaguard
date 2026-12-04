@@ -286,8 +286,10 @@ export function rigaEcs(cron, corseLette, g, { ora = Date.now(), copertoDa = nul
   }
 }
 
+// `famiglia`: la famiglia della task definition di un job ECS. E' il nome con cui la discovery dei
+// servizi conosce lo stesso job (server/discover.js), e la home la usa per non mostrarlo due volte.
 function base(cron) {
-  return { k: cron.key, nome: cron.name, account: cron.account, tipo: cron.type === 'lambda' ? 'lambda' : 'ecs', acceso: cron.enabled !== false, errore: null }
+  return { k: cron.key, nome: cron.name, famiglia: cron.family ?? null, account: cron.account, tipo: cron.type === 'lambda' ? 'lambda' : 'ecs', acceso: cron.enabled !== false, errore: null }
 }
 
 // Una riga che non si e' potuta leggere: le serie vuote (null, non zero) e il motivo. Pura.
