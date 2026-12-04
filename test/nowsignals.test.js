@@ -508,3 +508,15 @@ test('un job schedulato che e\' anche un cron fa UNA riga sola, quella del cron,
   assert.match(per['cron:indice-notte:prod'].detail, /ultima esecuzione fallita/)
   assert.ok(per['service:acme-prod-cron-pulizia:staging'], 'un altro account non e\' lo stesso job')
 })
+
+test('un cron con lo schedule spento e corse fallite sono lanci a mano: da guardare, non rotto', () => {
+  const now = Date.parse('2026-10-21T12:00:00Z')
+  const H = 3_600_000
+  const fasce = (pos) => Array.from({ length: 28 }, (_, i) => (pos.includes(i) ? 3 : 0))
+  const riga = (nome, acceso) => ({ k: `prod/${nome}`, nome, account: 'prod', acceso, corse: fasce([26, 27]), fallite: fasce([26, 27]), saltate: fasce([]) })
+  const cron = { inizio: now - 28 * 6 * H, passoMs: 6 * H, punti: 28, account: {}, crons: [riga('verdi-ops', false), riga('verdi-notte', true)] }
+  const per = Object.fromEntries(buildSignals({ cron, now, t }).map((s) => [s.title, s]))
+  assert.equal(per['verdi-ops'].level, 'warn')
+  assert.match(per['verdi-ops'].detail, /^now\.cronAMano · now\.cronFallito$/)
+  assert.equal(per['verdi-notte'].level, 'bad', 'uno schedule acceso che fallisce resta rosso')
+})

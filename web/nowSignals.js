@@ -334,16 +334,21 @@ function cronSignals(storico, { now }, t) {
     if (rilascio === 'verificato') fallite = 0
     if (!fallite && !saltate) continue
     const fixed = fallite > 0 && rilascio === 'rilasciato'
+    // Schedule SPENTO (lo stato che EventBridge restituisce, `acceso` dello storico) e corse lo stesso:
+    // sono lanci a mano, un workflow o una persona che usa la task definition come comando. Il loro
+    // esito e' quello dello script lanciato, non di un cron che ha mancato il suo giro: non e' un
+    // rosso, e la riga dice che sono lanci a mano.
+    const aMano = c.acceso === false
     out.push({
       id: `cron:${c.k}`,
-      level: fixed ? 'fixed' : fallite ? 'bad' : 'warn',
+      level: fixed ? 'fixed' : fallite && !aMano ? 'bad' : 'warn',
       // L'andamento della settimana, fascia per fascia: un cron che fallisce da giorni e uno che e'
       // caduto stanotte si distinguono a colpo d'occhio.
       serie: (c.corse ?? []).map((_, i) => (fallite ? c.fallite?.[i] ?? 0 : c.saltate?.[i] ?? 0)),
       kind: 'cron',
       title: c.nome,
       famiglia: c.famiglia ?? null,
-      detail: [fallite ? t('now.cronFallito', { n: fallite }) : null, saltate ? t('now.cronSaltato', { n: saltate }) : null, fixed ? t('now.rilasciato') : null].filter(Boolean).join(' · '),
+      detail: [aMano ? t('now.cronAMano') : null, fallite ? t('now.cronFallito', { n: fallite }) : null, saltate ? t('now.cronSaltato', { n: saltate }) : null, fixed ? t('now.rilasciato') : null].filter(Boolean).join(' · '),
       when: fixed ? c.rilascio : ultima,
       to: `/cron?cron=${encodeURIComponent(c.k)}`,
       accountKey: c.account ?? null,
