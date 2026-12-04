@@ -122,6 +122,7 @@ mai un servizio rosso:
 | `dadaguard:runbook` | `https://wiki.example.com/runbook` | pannello, «Di chi è» |
 | `dadaguard:slo` | `0.999` | disponibilità contro obiettivo e budget di errore |
 | `dadaguard:posthog` | `shop-checkout-api` | link «Log in PostHog» in «Apri altrove» (vedi sotto) |
+| `dadaguard:severity` | `warn` | «Adesso»: un allarme CloudWatch che misura un arretrato, non un guasto, passa da «Rotto» a «Da guardare». Solo `warn` ha effetto, senza tag l'allarme resta rosso |
 | `dadaguard:standby` | `failover del worker pagamenti` | «Sprechi»: un'istanza EC2 o un database fermi apposta escono dagli sprechi e restano elencati come riserva, col motivo |
 
 Con un progetto PostHog i servizi che portano il tag `dadaguard:posthog` guadagnano il link ai **log**

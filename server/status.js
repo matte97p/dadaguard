@@ -22,7 +22,7 @@ import * as security from './checks/security.js'
 import * as alarms from './checks/alarms.js'
 import * as backups from './checks/backups.js'
 import { arricchisciServizio } from './meta/stato.js'
-import { fetchMetaTags, tagsDelServizio, metaDaTags } from './meta/tags.js'
+import { fetchMetaTags, tagsDelServizio, metaDaTags, CHIAVI } from './meta/tags.js'
 import { budgetErrore, conteggiDaRuntime } from './meta/budget.js'
 import { linkServizio } from './meta/link.js'
 
@@ -598,6 +598,10 @@ export async function getStatus(lang) {
         // La metrica che l'allarme guarda: da sola dice cosa vuol dire «sotto soglia» (un conteggio di
         // successi che scende = l'esecuzione e' fallita) e la pagina lo scrive per esteso.
         metrica: a.MetricName ?? null,
+        // La gravita' che chi ha scritto l'allarme ha dichiarato col tag `dadaguard:severity` (letto col
+        // preload dei tag qui sopra, nessuna chiamata in piu'). `warn` = un arretrato, una coda lunga:
+        // da guardare, non un guasto. Senza tag resta rosso: un allarme che tace non e' per forza minore.
+        gravita: tagsByAccount[k]?.get?.(a.AlarmArn)?.[CHIAVI.severity] ?? null,
         da: a.StateUpdatedTimestamp ?? null,
         account: k,
         accountLabel: accounts[k]?.label ?? k,

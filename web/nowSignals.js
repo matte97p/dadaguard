@@ -257,7 +257,9 @@ function budgetSignals(budgets, { now }, t) {
 function alarmSignals(alarmi = [], t) {
   return (alarmi ?? []).map((a) => ({
     id: `alarm:${a.account ?? '-'}:${a.nome}`,
-    level: 'bad',
+    // `dadaguard:severity=warn` sull'allarme (server/status.js): chi l'ha scritto lo dichiara un
+    // arretrato e non un guasto. Solo il tag lo declassa: un allarme senza azioni puo' essere grave.
+    level: String(a.gravita ?? '').trim().toLowerCase() === 'warn' ? 'warn' : 'bad',
     kind: 'alarm',
     title: a.nome ?? t('now.alarm'),
     // Una frase che si legge; se la riga di AWS ha un'altra forma resta l'originale.
