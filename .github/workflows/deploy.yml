@@ -57,9 +57,16 @@ jobs:
       - name: Build & push image
         run: |
           TAG="${GITHUB_SHA::12}"
+          echo "IMAGE=$ECR:$TAG" >> "$GITHUB_ENV"
+          # I tag su ECR sono immutabili: un rilancio a mano sullo stesso commit (serve dopo un apply
+          # della task definition, perché il servizio legga le variabili nuove) trovava l'immagine già
+          # lì, il push falliva e il servizio restava sulla revision vecchia. Se c'è, si riusa.
+          if docker manifest inspect "$ECR:$TAG" >/dev/null 2>&1; then
+            echo "Immagine $TAG già nel registry: niente build, si rideploya quella."
+            exit 0
+          fi
           docker build --platform linux/amd64 -t "$ECR:$TAG" .
           docker push "$ECR:$TAG"
-          echo "IMAGE=$ECR:$TAG" >> "$GITHUB_ENV"
 
       - name: Deploy to ECS (nuova revision con la nuova immagine)
         run: |
