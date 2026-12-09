@@ -1303,6 +1303,23 @@ test('le risorse della squadra data vanno nel canale data, il resto dove andava'
   assert.deepEqual([g.data.map((x) => x.key), g.main.map((x) => x.key)], [['a'], ['b']])
 })
 
+test('con le regole del quadro, il watchdog prende la squadra anche dai glob sul nome, come il quadro dei deploy', async () => {
+  const { regoleSquadre } = await import('../server/notify/quadro.js')
+  const regole = regoleSquadre({ data: ['acme-ingest', 'pipeline-*'], infra: ['ops-tools', 'db-*'] })
+  const tr = (extra) => ({ kind: 'alert', key: 'k', type: 'ecs', outcome: null, ...extra })
+  // più servizi sulla stessa immagine, che non è nell'elenco: decide il nome
+  assert.equal(routeOf(tr({ name: 'pipeline-fetch-eu', repo: 'pipeline' }), { regole }), 'data')
+  assert.equal(routeOf(tr({ name: 'acme-production-pipeline-fetch-eu', repo: 'pipeline' }), { regole }), 'data', 'anche col prefisso di org e ambiente')
+  assert.equal(routeOf(tr({ type: 'ecs-scheduled', outcome: 'missed', name: 'acme-production-cron-pipeline-nightly' }), { regole }), 'data', 'e senza il prefisso cron-')
+  assert.equal(routeOf(tr({ name: 'qualcosa', repo: 'Acme-Ingest' }), { regole }), 'data', 'il repository resta il primo criterio')
+  assert.equal(routeOf(tr({ name: 'pipeline-x', repo: 'ops-tools' }), { regole }), 'main', 'il repository di un\'altra squadra vince sul glob del nome')
+  assert.equal(routeOf(tr({ name: 'db-writer' }), { regole }), 'main', 'le altre squadre non hanno un canale del watchdog')
+  assert.equal(routeOf(tr({ name: 'web-frontend', repo: 'web' }), { regole }), 'main')
+  assert.equal(routeOf(tr({ type: 'ecs-scheduled', outcome: 'failed', name: 'pipeline-nightly' }), { regole }), null, 'un cron caduto lo dice già il cron')
+  const g = splitByRoute([tr({ key: 'a', name: 'pipeline-fetch-eu', repo: 'pipeline' }), tr({ key: 'b', name: 'web-frontend' })], { regole })
+  assert.deepEqual([g.data.map((x) => x.key), g.main.map((x) => x.key)], [['a'], ['b']])
+})
+
 test('watchdog: le regole dei canali dividono il canale data, per tag o per nome, e il rientro ci torna', async () => {
   const { regoleCanali } = await import('../server/notify/allarmi.js')
   const servizio = (name, overall, extra = {}) => ({ name, type: 'ecs', overall, cause: overall === 'down' ? 'runtime' : null, account: { key: 'production', label: 'Production' }, checks: { version: { build: { repo: 'acme-ingest' } }, runtime: { status: overall, summary: '0/1' } }, ...extra })

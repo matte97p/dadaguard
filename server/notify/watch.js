@@ -8,7 +8,7 @@ import { slackMessage, postSlack, messaggioAccessi } from './slack.js'
 import { loadConfig } from '../config.js'
 import { statoAccessi, segnali, daAnnunciare, CALMA_MS, soglieDevEnv } from '../accessi.js'
 import { splitByRoute } from './route.js'
-import { chiamaSlack, quadroConfig } from './quadro.js'
+import { chiamaSlack, quadroConfig, regoleSquadre } from './quadro.js'
 import { linearConfig, giroTicket } from './linear.js'
 import { regoleCanali, canaleDaRegole } from './allarmi.js'
 
@@ -65,6 +65,7 @@ export function watchConfig(env = process.env) {
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
     repoData: quadroConfig(env).squadre.data ?? [],
+    regole: regoleSquadre(quadroConfig(env).squadre),
     notifyCronFailed: env.DADAGUARD_NOTIFY_CRON_FAILED === '1',
     intervalMs: Math.max(30, Number(env.DADAGUARD_WATCH_INTERVAL) || DEFAULT_INTERVAL_S) * 1000,
     confirmations: Math.max(1, Number(env.DADAGUARD_WATCH_CONFIRM) || DEFAULT_CONFIRMATIONS),
@@ -171,7 +172,7 @@ export async function runOnce(cfg, deps = {}) {
       .filter(([, v]) => v?.route)
       .map(([k, v]) => [k, v.route]),
   )
-  const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData })
+  const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData, regole: cfg.regole })
   const destinazioni = [
     ['main', gruppi.main, cfg.webhook],
     // senza un webhook dedicato ai cron, «mai partito» va nel principale: meglio nel posto sbagliato
