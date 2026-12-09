@@ -21,7 +21,9 @@ const TIPI_CRON = ['lambda', 'ecs-scheduled']
 // dove il quadro mette la sua riga. Senza regole, il solo elenco dei repository, come prima.
 function diSquadraData(transition, { repoData = [], regole = null } = {}) {
   if (regole) {
-    const nomi = transition.name ? [transition.name, stripOrgEnv(transition.name)] : []
+    // il nome breve, come nel quadro: senza `<org>-<env>-` né `cron-`
+    const breve = transition.name ? stripOrgEnv(transition.name).replace(/^cron-/, '') : null
+    const nomi = transition.name ? [transition.name, breve] : []
     return squadraDiRegole(regole, [transition.repo], nomi) === 'data'
   }
   return Boolean(transition.repo) && repoData.includes(String(transition.repo).toLowerCase())

@@ -1310,6 +1310,7 @@ test('con le regole del quadro, il watchdog prende la squadra anche dai glob sul
   // più servizi sulla stessa immagine, che non è nell'elenco: decide il nome
   assert.equal(routeOf(tr({ name: 'pipeline-fetch-eu', repo: 'pipeline' }), { regole }), 'data')
   assert.equal(routeOf(tr({ name: 'acme-production-pipeline-fetch-eu', repo: 'pipeline' }), { regole }), 'data', 'anche col prefisso di org e ambiente')
+  assert.equal(routeOf(tr({ type: 'ecs-scheduled', outcome: 'missed', name: 'acme-production-cron-pipeline-nightly' }), { regole }), 'data', 'e senza il prefisso cron-')
   assert.equal(routeOf(tr({ name: 'qualcosa', repo: 'Acme-Ingest' }), { regole }), 'data', 'il repository resta il primo criterio')
   assert.equal(routeOf(tr({ name: 'pipeline-x', repo: 'ops-tools' }), { regole }), 'main', 'il repository di un\'altra squadra vince sul glob del nome')
   assert.equal(routeOf(tr({ name: 'db-writer' }), { regole }), 'main', 'le altre squadre non hanno un canale del watchdog')
