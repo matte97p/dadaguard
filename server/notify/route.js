@@ -10,19 +10,35 @@
 // Resta il buco che nessuno può coprire dall'interno: **il job che non è mai partito** (schedule non
 // applicato, target sbagliato, IAM, concorrenza a zero: in tutti questi casi il job non esiste nel
 // momento in cui dovrebbe parlare) — e tutto ciò che non è un cron né un deploy.
+import { squadraDiRegole } from './quadro.js'
+import { stripOrgEnv } from '../util/envToken.js'
+
 const TIPI_CRON = ['lambda', 'ecs-scheduled']
+
+// La risorsa è della squadra data? Con le `regole` (vedi `regoleSquadre` in quadro.js) è la stessa
+// decisione del quadro dei deploy: prima il repository dell'immagine, poi i glob sul nome. Così una
+// risorsa presa solo da un glob (più servizi che girano sulla stessa immagine, per esempio) finisce
+// dove il quadro mette la sua riga. Senza regole, il solo elenco dei repository, come prima.
+function diSquadraData(transition, { repoData = [], regole = null } = {}) {
+  if (regole) {
+    const nomi = transition.name ? [transition.name, stripOrgEnv(transition.name)] : []
+    return squadraDiRegole(regole, [transition.repo], nomi) === 'data'
+  }
+  return Boolean(transition.repo) && repoData.includes(String(transition.repo).toLowerCase())
+}
 
 // 'cron'  → destinazione dei cron (dove la squadra guarda già i cron)
 // 'main'  → destinazione di tutto il resto (ECS, endpoint, secret, drift, backup, certificati,
 //           sicurezza, Bedrock, Cloudflare) — oggi senza voce da nessuna parte
 // null    → NON si manda: lo dice già qualcun altro
 // 'data'  → il canale degli allarmi della squadra data, per le risorse il cui repository d'immagine è
-//           suo (`DADAGUARD_QUADRO_SQUADRE`, la stessa riga del quadro dei deploy): un guasto di uno
-//           scraper lo deve vedere chi lo possiede, non il canale di tutti
-export function routeOf(transition, { notifyCronFailed = false, repoData = [] } = {}) {
+//           suo o il cui nome risponde a un suo glob (`DADAGUARD_QUADRO_SQUADRE`, la stessa riga del
+//           quadro dei deploy): un guasto di uno scraper lo deve vedere chi lo possiede, non il canale
+//           di tutti
+export function routeOf(transition, { notifyCronFailed = false, repoData = [], regole = null } = {}) {
   const isCron = TIPI_CRON.includes(transition.type) && transition.outcome != null
   if (isCron && transition.outcome === 'failed' && !notifyCronFailed) return null
-  if (transition.repo && repoData.includes(String(transition.repo).toLowerCase())) return 'data'
+  if (diSquadraData(transition, { repoData, regole })) return 'data'
   if (isCron && transition.kind === 'alert' && transition.outcome === 'missed') return 'cron'
   return 'main'
 }
@@ -31,10 +47,10 @@ export function routeOf(transition, { notifyCronFailed = false, repoData = [] } 
 // ricordato nello stato): un rosso che nessuno chiude lascia un canale pieno di allarmi di cui
 // non sai quali sono ancora aperti. Vale anche per gli alleggerimenti (`improvement`), che sono
 // aggiornamenti sullo stesso allarme: seguirlo altrove spezzerebbe il filo in due canali.
-export function splitByRoute(transitions, { routeMemory = {}, notifyCronFailed = false, repoData = [] } = {}) {
+export function splitByRoute(transitions, { routeMemory = {}, notifyCronFailed = false, repoData = [], regole = null } = {}) {
   const out = { main: [], cron: [], data: [], skipped: [] }
   for (const tr of transitions) {
-    const opts = { notifyCronFailed, repoData }
+    const opts = { notifyCronFailed, repoData, regole }
     const dest = tr.kind === 'alert' ? routeOf(tr, opts) : (routeMemory[tr.key] ?? routeOf(tr, opts))
     if (!dest) {
       out.skipped.push(tr)
