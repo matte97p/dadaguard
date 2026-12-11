@@ -11,6 +11,7 @@ import { splitByRoute } from './route.js'
 import { chiamaSlack, quadroConfig, regoleSquadre } from './quadro.js'
 import { linearConfig, giroTicket } from './linear.js'
 import { regoleCanali, canaleDaRegole } from './allarmi.js'
+import { configMessaggiPersonali, giroMessaggiPersonali } from './messaggiPersonali.js'
 
 // Il watchdog vero e proprio: guarda la flotta a intervalli, e quando qualcosa ATTRAVERSA il confine
 // problema/non-problema lo dice su Slack. Finché questo non esisteva, Dadaguard era una dashboard —
@@ -229,6 +230,7 @@ export async function runOnce(cfg, deps = {}) {
   try {
     accessi = await giroAccessi(cfg, deps, prev)
     if (accessi.stato) next.accessi = accessi.stato
+    if (accessi.personali) next.personali = accessi.personali
   } catch (err) {
     log.error('watch: giro accessi fallito', { err: err.message })
   }
@@ -264,7 +266,10 @@ export async function giroAccessi(cfg, deps = {}, prev = null) {
   const send = deps.postSlack ?? postSlack
   const cfgTeleport = leggiConfig().teleport ?? {}
   const hook = cfgTeleport.slackWebhook ?? null
-  if (!hook) return { spento: true, nuovi: [], sent: null }
+  // I messaggi diretti alle persone (notify/messaggiPersonali.js): spenti senza `messaggiPersonali.acceso`
+  // in config o senza il token del bot, che e' l'unico che sa scrivere a una persona.
+  const dm = cfg.botToken ? configMessaggiPersonali(cfgTeleport) : null
+  if (!hook && !dm) return { spento: true, nuovi: [], sent: null }
 
   // Quanto sta zitto un segnale che continua ad arrivare (vedi `CALMA_MS`). In config perche' il passo
   // giusto lo decide chi legge il canale, non chi scrive il codice: `teleport.calmaMinuti: 0` per
@@ -290,11 +295,28 @@ export async function giroAccessi(cfg, deps = {}, prev = null) {
   // le annuncia nessuno. Con ventiquattro le avrebbe recuperate, ma pagando ogni giro con un numero
   // che nessuno poteva usare.
   const dati = await stato({ ore: 3 })
+  const sendBot = deps.postBot ?? postBot(cfg)
+  // Prima del canale, e indipendenti da lui: un giro senza niente da dire in canale puo' avere un
+  // messaggio per una persona, e un invio fallito in canale non deve togliere quello.
+  let personali = null
+  if (dm) {
+    try {
+      const fatto = await giroMessaggiPersonali(dati.salute?.macchine ?? [], prev?.personali ?? null, {
+        cfg: dm,
+        persone: leggiConfig().people ?? null,
+        manda: sendBot,
+      })
+      personali = fatto.stato
+    } catch (err) {
+      log.error('watch: giro messaggi personali fallito', { err: err.message })
+    }
+  }
+  if (!hook) return { spento: false, nuovi: [], sent: null, stato: null, personali }
   // Le soglie degli avvisi sul dev-env (`teleport.soglieDevEnv`): un valore che non e' un numero tiene
   // il default, come `calmaMinuti` qui sopra.
   const ora = (deps.segnali ?? segnali)(dati, { soglie: soglieDevEnv(cfgTeleport), persone: leggiConfig().people ?? null })
   const { nuovi, stato: statoNuovo } = daAnnunciare(ora, prev?.accessi ?? null, { calmaMs })
-  if (!nuovi.length) return { spento: false, nuovi: [], sent: null, stato: statoNuovo }
+  if (!nuovi.length) return { spento: false, nuovi: [], sent: null, stato: statoNuovo, personali }
 
   // Due destinazioni dal 07/10/2026. Scritture e SSH sono sicurezza e restano dove sono; gli avvisi
   // sulla salute dei Mac (motore, immagine, VM, OOM, doctor…) vanno nel canale della flotta, che il
@@ -302,7 +324,6 @@ export async function giroAccessi(cfg, deps = {}, prev = null) {
   // stessa riga che divide i link fra Accessi e Flotta (vedi `linkPagina`).
   // Senza canale o senza token del bot, tutto nel webhook di sempre.
   const canaleFlotta = cfgTeleport.canaleFlotta && cfg.botToken ? cfgTeleport.canaleFlotta : null
-  const sendBot = deps.postBot ?? postBot(cfg)
   const gruppi = [
     { dove: 'sicurezza', lista: canaleFlotta ? nuovi.filter(diSicurezza) : nuovi, manda: (p) => send(hook, p) },
     { dove: 'flotta', lista: canaleFlotta ? nuovi.filter((s) => !diSicurezza(s)) : [], manda: (p) => sendBot(canaleFlotta, p) },
@@ -325,7 +346,7 @@ export async function giroAccessi(cfg, deps = {}, prev = null) {
     }
   }
   // Con un solo canale l'invio fallito tiene lo stato di prima per intero, come per i servizi.
-  return { spento: false, nuovi, sent: inviato, stato: inviato || canaleFlotta ? statoDetto : null }
+  return { spento: false, nuovi, sent: inviato, stato: inviato || canaleFlotta ? statoDetto : null, personali }
 }
 
 const diSicurezza = (s) => s.tipo === 'scrittura' || s.tipo === 'ssh'

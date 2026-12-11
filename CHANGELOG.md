@@ -5,6 +5,13 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+- **Messaggio diretto a chi ha il Mac senza memoria** (11/12/2026). Con `teleport.messaggiPersonali`
+  il bot del quadro scrive in privato alla persona del Mac quando la VM di Docker chiude processi per
+  memoria finita (almeno due nell'ultima ora) o quando lo swap supera la RAM da più di un giorno. Uno al
+  giorno per persona e per regola, niente a chi non è nella mappa, niente al primo giro dopo un rilascio.
+  Spento di default; mappa persona → Slack e testi stanno nella config privata.
+
 ### Changed
 - **Efficienza: la pagina si legge a colpo d'occhio** (25/11/2026). Tre schede con nome-domanda («Da dove partire», «Sprechi e rischi», «Chi spende») e una riga che dice a cosa risponde ciascuna. «Da dove partire» mette prima i servizi al limite, poi le leve di risparmio, ognuna con cosa succede e cosa fare in parole semplici, con «Mostra altre» oltre le prime cinque. «Sprechi e rischi» è un elenco solo di servizi e database, con il filtro «Mostra solo quelli da guardare» acceso di default e un grafico per riga: CPU e memoria ora per ora sulle ultime due settimane, con la zona oltre l'80% evidenziata, le copie accese a gradini, l'asse dei giorni e un cursore che dice giorno, ora e valori di quel momento. Le opzioni (risorsa, prezzo, importi) stanno in una barra in cima, e «Ultimo mese» affianca il fatturato dell'ultimo mese chiuso letto da Spesa. Via le tabelle in gergo, la fila di tag per squadra e gli avvisi sui dati ripetuti: ne resta una riga.
 - **Comandi dei repo sul Mac: l'avviso conta solo quelli passati scavalcando l'hook** (17/11/2026). I
