@@ -1031,6 +1031,9 @@ export function riassumiSalute(eventi = []) {
     righe.sort((a, b) => a.quando - b.quando)
     let oomNuovi = 0
     let oomQuando = null
+    // Le singole salite col loro istante: il messaggio diretto alla persona (notify/messaggiPersonali.js)
+    // conta solo quelle dell'ultima ora, e il totale della finestra non lo sa dire.
+    const oomSalite = []
     let prima = null
     for (const { quando, s } of righe) {
       const v = Number(s.vm?.oom_kill)
@@ -1040,6 +1043,7 @@ export function riassumiSalute(eventi = []) {
         if (salito > 0) {
           oomNuovi += salito
           oomQuando = quando
+          oomSalite.push({ quando, quante: salito })
         }
       }
       prima = v
@@ -1055,6 +1059,15 @@ export function riassumiSalute(eventi = []) {
       nonSaniDa = righe[i].quando
     }
     const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : null)
+    // Lo swap del Mac SOPRA la sua RAM: da quando lo e' di fila, contando all'indietro dall'ultima riga.
+    // `null` se l'ultima riga non lo e', o se non dice swap e RAM (un «non lo so» non e' un «si'»).
+    let swapSopraRamDa = null
+    for (let i = righe.length - 1; i >= 0; i--) {
+      const swap = num(righe[i].s.mac?.swap_usata_mb)
+      const ram = num(righe[i].s.mac?.ram_gb)
+      if (swap == null || ram == null || !(swap > ram * 1024)) break
+      swapSopraRamDa = righe[i].quando
+    }
     macchine.push({
       macchina,
       utente: ultima.utente,
@@ -1066,6 +1079,8 @@ export function riassumiSalute(eventi = []) {
       oomTotale: num(s.vm?.oom_kill),
       oomNuovi,
       oomQuando,
+      oomSalite,
+      swapSopraRamDa,
       nonSani: s.container?.non_sani ?? [],
       nonSaniGiri,
       nonSaniDa,

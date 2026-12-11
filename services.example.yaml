@@ -361,6 +361,20 @@ services:
 #   # o senza il token, tutto va nel webhook.
 #   canaleFlotta: C0123456789
 #
+#   # Facoltativo, SPENTO di default: un messaggio DIRETTO su Slack alla persona del Mac che ha finito
+#   # la memoria (la VM di Docker ha chiuso almeno `oomMinimo` processi nell'ultima ora, o lo swap supera
+#   # la RAM da piu' di un giorno). Al massimo uno al giorno per persona e per regola. Lo scrive il bot
+#   # del quadro (DADAGUARD_SLACK_BOT_TOKEN): senza il token non parte. Chi non e' nella mappa non riceve
+#   # niente. La mappa (persona o nome della macchina → id utente Slack) tienila nella config privata.
+#   # I testi accettano {n} (processi chiusi), {swap} e {ram} (GB): concordali prima di accendere.
+#   messaggiPersonali:
+#     acceso: false
+#     slack:
+#       rossi-dev: U0123456789
+#     oomMinimo: 2                                # default
+#     testi:
+#       oom: "Il tuo Mac: la VM di Docker ha chiuso {n} processi nell'ultima ora. Ferma le app che non usi."
+#
 #   # Quanto sta zitto un segnale che CONTINUA ad arrivare. Il giro gira ogni cinque minuti, quindi
 #   # senza calma una sessione di migration di mezz'ora sono sei messaggi che dicono la stessa cosa con
 #   # una cifra diversa. Niente si perde: quello che succede nel silenzio finisce nel messaggio dopo,
