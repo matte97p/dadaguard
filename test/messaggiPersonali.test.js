@@ -150,3 +150,15 @@ test('giroAccessi: col bot e senza webhook manda il messaggio personale e ne sal
   assert.deepEqual(mandati.map((x) => x[0]), ['U0ROSSI'])
   assert.ok(out.personali.inviati['U0ROSSI/oom'])
 })
+
+// La salute si legge sulle ultime 24 ore: la riga piu' vecchia della finestra ha sempre meno di un giorno.
+// Il giorno intero lo fa lo stato fra i giri, che tiene l'inizio piu' vecchio mentre la finestra scorre,
+// anche subito dopo un rilascio (stato assente).
+test('swap dopo un rilascio: la finestra scorre, l inizio resta, e il messaggio parte al giro giusto', () => {
+  const finestra = (adesso) => mac({ swapSopraRamDa: adesso - SWAP_DURATA_MS + 15 * 60_000, swapMacMb: 20480 })
+  const primo = daMandare([finestra(ADESSO)], null, { adesso: ADESSO, cfg: CFG })
+  assert.deepEqual(primo.messaggi, [])
+  const dopo = ADESSO + 20 * 60_000
+  const { messaggi } = daMandare([finestra(dopo)], primo.stato, { adesso: dopo, cfg: CFG })
+  assert.deepEqual(messaggi.map((m) => m.regola), ['swap'])
+})
