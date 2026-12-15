@@ -987,6 +987,14 @@ export function quandoBreve(iso, ora = Date.now()) {
   return `${fmt(d, { day: '2-digit', month: '2-digit' })} ${ore}`
 }
 
+// Il motivo dell'allarme quando i job rossi hanno perso il runner (vedi `runnerPerso` in
+// server/notify/github.js), per caso.
+const RUNNER_PERSO = {
+  rilancia: 'runner lost, CI is re-running',
+  a_mano: 'runner lost, not a test failure: re-run the failed jobs',
+  di_nuovo: 'runner lost again, re-run the failed jobs by hand',
+}
+
 // I test di GitHub Actions su una riga: `test: { stato: 'in_corso' | 'fallito', da, url }`, dai run
 // del repository della riga (vedi `applicaTest` in server/notify/github.js).
 // I test contano solo se sono PIÙ RECENTI dell'ultimo cambio e la riga è ferma (🚀 o ➖): un deploy in
@@ -1990,12 +1998,12 @@ function allarmiTest(qa, { ora, url, ore, codaMs = DEFAULT_CODA_MIN * 60_000, in
     // I job rossi per nome, quando si sanno (dall'evento della CI o dai job del run): il generico «i
     // check di CI sono rossi» mandava ad aprire la run per sapere cosa guardare (21/10/2026).
     const checks = (t.checks ?? []).map((c) => `\`${c}\``).join(', ')
-    const motivo =
-      t.causa === 'migration'
-        ? `migration failed${t.file ? `: ${t.file}` : ''}`
-        : checks
-          ? `${t.checks.length === 1 ? 'CI check' : 'CI checks'} failed: ${checks}`
-          : 'CI checks failed'
+    // Runner perso (la macchina della CI sparita a metà, non un test rotto): «re-running» solo dove la CI
+    // rilancia da sola al primo tentativo (`DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI`); altrove, o dal
+    // secondo tentativo, il rilancio va fatto a mano.
+    const perso = t.causa !== 'migration' ? RUNNER_PERSO[t.runnerPerso] : null
+    const fallito = checks ? `${t.checks.length === 1 ? 'CI check' : 'CI checks'} failed: ${checks}` : 'CI checks failed'
+    const motivo = t.causa === 'migration' ? `migration failed${t.file ? `: ${t.file}` : ''}` : (perso ?? fallito)
     const commit = sha7 && (t.url ? `[${sha7}](${t.url})` : `\`${sha7}\``)
     // I campi e l'ordine della riga che la CI scrive in #aws-deploy (`notifica-check-rossi`): lo stesso
     // rosso in #aws-deploy-status diceva meno, senza oggetto del commit, errore e autore (22/10/2026).

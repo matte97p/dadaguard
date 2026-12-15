@@ -788,6 +788,13 @@ test('allarmi: un check rosso della CI si apre, e si chiude solo col rilascio ch
   const due = datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['validate', 'secret-scan'] }), { ora: ORA })
   assert.match(due.rotti[0].testo, /CI checks failed: `validate`, `secret-scan`, nothing/)
   assert.equal(uno.rotti[0].firma, dati.rotti[0].firma, 'il nome dei job non fa un guasto nuovo')
+  // Runner perso: non è un test rotto, e l'allarme dice chi rilancia.
+  const perso = (runnerPerso) => datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['test (1)'], runnerPerso }), { ora: ORA }).rotti[0]
+  assert.match(perso('rilancia').testo, /deploy NOT started \u2014 runner lost, CI is re-running, nothing reached staging · /)
+  assert.match(perso('a_mano').testo, /deploy NOT started \u2014 runner lost, not a test failure: re-run the failed jobs, nothing reached staging · /)
+  assert.match(perso('di_nuovo').testo, /deploy NOT started \u2014 runner lost again, re-run the failed jobs by hand, nothing reached staging · /)
+  assert.equal(perso('rilancia').firma, dati.rotti[0].firma, 'stesso guasto: il messaggio si corregge, non si ripete')
+  assert.match(datiAllarmi(conTestSu(qa(prima), { ...rosso, causa: 'migration', file: 'x.sql', runnerPerso: 'rilancia' }), { ora: ORA }).rotti[0].testo, /migration failed: x.sql/, 'una migration fallita resta tale')
   // Gli stessi campi, nello stesso ordine, della riga della CI in #aws-deploy (`notifica-check-rossi`).
   const pieno = datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['test'], oggetto: 'feat(monitoring): show a link', dettaglio: 'column "y" does not exist', autore: 'rossi-dev' }), { ora: ORA })
   assert.equal(

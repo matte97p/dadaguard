@@ -14,6 +14,7 @@ import {
   statoDaRun,
   applicaTest,
   jobsRossi,
+  runnerPerso,
   nuovoGithub,
   GIRI_PER_GITHUB,
 } from '../server/notify/github.js'
@@ -94,7 +95,7 @@ test('le righe del quadro: i repository dalle build, lo stato su ogni riga di qu
 })
 
 // Un GitHub finto: installazione, token che scade, run con ETag, e il rate limit a comando.
-function githubFinto({ runs = () => [], jobs = null, scadenza = (ora) => new Date(ora + 3_600_000).toISOString(), nascosti = [] } = {}) {
+function githubFinto({ runs = () => [], jobs = null, annotazioni = null, scadenza = (ora) => new Date(ora + 3_600_000).toISOString(), nascosti = [] } = {}) {
   const chiamate = []
   const stato = { ora: ORA, limite: false, etag: 'W/"v1"' }
   const risposta = (status, json, headers = {}) => ({ status, ok: status >= 200 && status < 300, headers: new Headers(headers), json: async () => json })
@@ -106,6 +107,7 @@ function githubFinto({ runs = () => [], jobs = null, scadenza = (ora) => new Dat
     if (u.pathname === '/app/installations/77/access_tokens') return risposta(201, { token: `ghs_${chiamate.length}`, expires_at: scadenza(stato.ora) })
     if (nascosti.some((r) => u.pathname.startsWith(`/repos/acme/${r}/`))) return risposta(404, { message: 'Not Found' })
     if (jobs && u.pathname.endsWith('/jobs')) return risposta(200, { jobs: jobs(u.pathname) })
+    if (annotazioni && u.pathname.endsWith('/annotations')) return risposta(200, annotazioni(u.pathname))
     if (u.pathname.endsWith('/actions/runs')) {
       if (init.headers['If-None-Match'] === stato.etag) return risposta(304, null)
       return risposta(200, { workflow_runs: runs(u.pathname) }, { etag: stato.etag })
@@ -239,6 +241,56 @@ test('uno stato ❌ porta i nomi dei job rossi, letti una volta per run', async 
   assert.equal(g.chiamate.filter((c) => c.path === '/repos/acme/api/actions/runs/9/jobs').length, 1)
   for (let i = 0; i < GIRI_PER_GITHUB; i++) await gh.leggi(REPO, { ora: ORA + 2 * 60_000 })
   assert.equal(g.chiamate.filter((c) => c.path === '/repos/acme/api/actions/runs/9/jobs').length, 1, 'un run finito non si richiede')
+})
+
+test('runnerPerso: tutti i job rossi hanno perso il runner e nessuno ha un passo uscito con errore', () => {
+  const perso = ['The self-hosted runner lost communication with the server. Verify the machine is running.']
+  assert.equal(runnerPerso([perso, perso]), true)
+  assert.equal(runnerPerso([perso, ['Process completed with exit code 1.']]), false, 'un job rosso davvero')
+  assert.equal(runnerPerso([[...perso, 'Process completed with exit code 1.']]), false, 'runner perso E passo fallito')
+  assert.equal(runnerPerso([[]]), false, 'senza annotazioni non si sa')
+  assert.equal(runnerPerso([]), false)
+  assert.equal(runnerPerso(undefined), false)
+})
+
+const PERSO = [{ message: 'The self-hosted runner lost communication with the server. Verify the machine is running.' }]
+const jobPersi = () => [
+  { id: 41, name: 'test (1)', conclusion: 'failure' },
+  { id: 42, name: 'test (2)', conclusion: 'failure' },
+  { id: 43, name: 'lint', conclusion: 'success' },
+]
+
+test('runner perso: dalle annotazioni dei job rossi, lette una volta sola; il rilancio solo se configurato e al primo tentativo', async () => {
+  const g = githubFinto({ runs: () => [run(9, { conclusion: 'failure', run_attempt: 1 })], jobs: jobPersi, annotazioni: () => PERSO })
+  const gh = nuovoGithub(CFG, { fetch: g.fetch })
+  assert.equal((await gh.leggi(REPO, { ora: ORA })).get('produzione|acme/api').runnerPerso, 'a_mano', 'senza la config Dadaguard non sa se qualcuno rilancia')
+  for (let i = 0; i < GIRI_PER_GITHUB; i++) await gh.leggi(REPO, { ora: ORA + 2 * 60_000 })
+  assert.equal(g.chiamate.filter((c) => c.path.endsWith('/annotations')).length, 2, 'una per job rosso, e un job finito non si richiede')
+  assert.deepEqual(g.chiamate.filter((c) => c.path.endsWith('/annotations')).map((c) => c.path), ['/repos/acme/api/check-runs/41/annotations', '/repos/acme/api/check-runs/42/annotations'])
+
+  const conRilancio = { ...CFG, rilancio: true }
+  const primo = await nuovoGithub(conRilancio, { fetch: g.fetch }).leggi(REPO, { ora: ORA })
+  assert.equal(primo.get('produzione|acme/api').runnerPerso, 'rilancia')
+  const g2 = githubFinto({ runs: () => [run(9, { conclusion: 'failure', run_attempt: 2 })], jobs: jobPersi, annotazioni: () => PERSO })
+  const secondo = await nuovoGithub(conRilancio, { fetch: g2.fetch }).leggi(REPO, { ora: ORA })
+  assert.equal(secondo.get('produzione|acme/api').runnerPerso, 'di_nuovo', 'dal secondo tentativo nessuno rilancia da solo')
+})
+
+test('runner perso no: un job rosso davvero, un job annullato o annotazioni non lette lasciano il motivo di sempre', async () => {
+  const leggi = async (opts) => (await nuovoGithub(CFG, { fetch: githubFinto({ runs: () => [run(9, { conclusion: 'failure' })], jobs: jobPersi, ...opts }).fetch }).leggi(REPO, { ora: ORA })).get('produzione|acme/api')
+  const vero = await leggi({ annotazioni: (p) => (p.includes('/42/') ? [{ message: 'Process completed with exit code 1.' }] : PERSO) })
+  assert.equal(vero.runnerPerso, undefined)
+  assert.deepEqual(vero.checks, ['test (1)', 'test (2)'])
+  assert.equal((await leggi({})).runnerPerso, undefined, 'annotazioni non lette (404)')
+  const annullato = await leggi({ jobs: () => [...jobPersi(), { id: 44, name: 'build', conclusion: 'cancelled' }], annotazioni: () => PERSO })
+  assert.equal(annullato.runnerPerso, undefined, 'un job annullato non ha perso il runner')
+})
+
+test('githubConfig: il rilancio dei job senza runner è spento di default', () => {
+  const base = { DADAGUARD_GITHUB_APP_ID: '1', DADAGUARD_GITHUB_APP_KEY: 'k' }
+  assert.equal(githubConfig(base).rilancio, false)
+  assert.equal(githubConfig({ ...base, DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI: '1' }).rilancio, true)
+  assert.equal(githubConfig({ ...base, DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI: 'no' }).rilancio, false)
 })
 
 test('job rossi non leggibili: lo stato ❌ resta, col motivo generico', async () => {

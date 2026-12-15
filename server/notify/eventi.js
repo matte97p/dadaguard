@@ -229,6 +229,8 @@ export function unisciTest(daGithub, eventiTest, { lettoAlle = null } = {}) {
     const checks = ev.checks ?? gStesso?.checks
     const oggetto = ev.oggetto ?? gStesso?.oggetto
     const autore = ev.autore ?? gStesso?.autore
+    // Il runner perso lo sa solo GitHub (dalle annotazioni dei job): l'evento della CI non lo dice.
+    const runnerPerso = gStesso?.runnerPerso
     out.set(k, {
       stato: ev.stato,
       da: ev.da,
@@ -238,6 +240,7 @@ export function unisciTest(daGithub, eventiTest, { lettoAlle = null } = {}) {
       ...(checks?.length ? { checks } : {}),
       ...(oggetto ? { oggetto } : {}),
       ...(autore ? { autore } : {}),
+      ...(runnerPerso ? { runnerPerso } : {}),
       ...(ev.dettaglio ? { dettaglio: ev.dettaglio } : {}),
     })
   }
