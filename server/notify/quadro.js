@@ -993,7 +993,11 @@ const RUNNER_PERSO = {
   rilancia: 'runner lost, CI is re-running',
   a_mano: 'runner lost, not a test failure: re-run the failed jobs',
   di_nuovo: 'runner lost again, re-run the failed jobs by hand',
+  nessun_rilancio: 'runner lost, no re-run started: re-run the failed jobs by hand',
 }
+// Quanto si aspetta in silenzio il rilancio automatico di un run che ha perso il runner, dalla fine del
+// run: il rilancio parte in un paio di minuti; dopo, il silenzio nasconderebbe un rosso vero.
+export const ATTESA_RILANCIO_MS = 15 * 60_000
 
 // I test di GitHub Actions su una riga: `test: { stato: 'in_corso' | 'fallito', da, url }`, dai run
 // del repository della riga (vedi `applicaTest` in server/notify/github.js).
@@ -1460,7 +1464,7 @@ export async function aggiornaQuadri(cfg, deps = {}) {
   // Lo stato dei test non ferma mai il giro (`leggi` non lancia): senza GitHub il quadro dice tutto
   // il resto, come prima che ci fosse.
   const daGithub = deps.github ? await deps.github.leggi(repoDelQuadro(q, { org: deps.github.org ?? null }), { ora }) : null
-  applicaTest(q, ev ? unisciTest(daGithub, ev.test, { lettoAlle: deps.github?.lettoAlle?.() ?? null }) : daGithub)
+  applicaTest(q, ev ? unisciTest(daGithub, ev.test, { lettoAlle: deps.github?.lettoAlle?.() ?? null, attendiGithub: Boolean(deps.github?.rilancio), ora }) : daGithub)
   if (ev) applicaEventi(q, ev.deploy)
   // Dopo gli eventi, che possono cambiare il tentativo: l'oggetto va sul commit che è fallito davvero.
   applicaOggetti(q, deps.github?.oggetti?.())
@@ -2001,7 +2005,15 @@ function allarmiTest(qa, { ora, url, ore, codaMs = DEFAULT_CODA_MIN * 60_000, in
     // Runner perso (la macchina della CI sparita a metà, non un test rotto): «re-running» solo dove la CI
     // rilancia da sola al primo tentativo (`DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI`); altrove, o dal
     // secondo tentativo, il rilancio va fatto a mano.
-    const perso = t.causa !== 'migration' ? RUNNER_PERSO[t.runnerPerso] : null
+    // Il rilancio automatico è in arrivo: niente allarme finché non si sa com'è andato (passa: niente;
+    // fallisce: `di_nuovo`). Se nessun rilancio parte entro `ATTESA_RILANCIO_MS`, si dice. Un allarme già
+    // aperto (dall'evento della CI, prima che GitHub avesse le annotazioni) si corregge col testo vero.
+    const attesa = t.runnerPerso === 'rilancia' && ora - tempo(t.finitoAlle ?? t.da) < ATTESA_RILANCIO_MS
+    // Il rosso lo dice solo l'evento della CI, e GitHub non l'ha ancora confermato (`unisciTest`): se è
+    // un runner perso lo si saprà da lì. Intanto niente allarme nuovo.
+    const daConfermare = Boolean(t.daConfermare)
+    const caso = t.runnerPerso === 'rilancia' && !attesa ? 'nessun_rilancio' : t.runnerPerso
+    const perso = t.causa !== 'migration' ? RUNNER_PERSO[caso] : null
     const fallito = checks ? `${t.checks.length === 1 ? 'CI check' : 'CI checks'} failed: ${checks}` : 'CI checks failed'
     const motivo = t.causa === 'migration' ? `migration failed${t.file ? `: ${t.file}` : ''}` : (perso ?? fallito)
     const commit = sha7 && (t.url ? `[${sha7}](${t.url})` : `\`${sha7}\``)
@@ -2021,7 +2033,7 @@ function allarmiTest(qa, { ora, url, ore, codaMs = DEFAULT_CODA_MIN * 60_000, in
     // messaggio, il primo commit spariva e non si capiva più chi l'aveva aperto (21/10/2026).
     const testoCon = (prima = []) =>
       testoAllarme(prima.length ? { ...x, dettagli: [...x.dettagli, `earlier ${prima.join(', ')}`] } : x, qa.ambiente)
-    rotti.push({ nome: r.nome, firma: 'test', testo: testoCon(), commit, testoCon, da: t.da, ...logDelJob(t.errore) })
+    rotti.push({ nome: r.nome, firma: 'test', testo: testoCon(), commit, testoCon, da: t.da, ...((attesa && perso) || daConfermare ? { silenzioso: true } : {}), ...logDelJob(t.errore) })
   }
   return { rotti, inCorso, ultimo }
 }
@@ -2089,6 +2101,9 @@ export function pianoAllarmi(aperti = {}, dati = null, { primoGiro = false } = {
     // I commit rossi di prima dello stesso allarme della CI, dal più vecchio, gli ultimi `MAX_PRIMA`.
     const prima = conPrima(a, r0)
     const r = prima.length && r0.testoCon ? { ...r0, testo: r0.testoCon(prima) } : r0
+    // In silenzio (un rilancio automatico in arrivo): non si apre niente, ma resta «rotto», così un
+    // allarme già aperto non si chiude col ✅ e si corregge.
+    if (!a && r0.silenzioso) continue
     if (!a) {
       nuovi[r.nome] = { ts: null, testo: r.testo, firma: r.firma, da: r.da ?? null, chiaveLog: r.chiaveLog ?? null, ...commitDi(r, prima) }
       if (!primoGiro) azioni.push({ tipo: 'apri', nome: r.nome, testo: r.testo, ...(r.log ? { log: r.log } : {}) })

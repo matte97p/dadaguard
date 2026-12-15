@@ -6,6 +6,14 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Runner perso e rilancio automatico: niente allarme mentre la CI rilancia** (15/12/2026). Con
+  `DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI=1`, un run perso al primo tentativo non scrive niente per 15
+  minuti dalla sua fine: se il rilancio passa, nessun messaggio; se fallisce, `runner lost again`; se
+  non parte, `runner lost, no re-run started: re-run the failed jobs by hand`. Un allarme già aperto
+  non si chiude e si corregge col testo vero. Un rosso che arriva solo dall'evento della CI aspetta che
+  GitHub lo confermi (al massimo 10 minuti), perché il runner perso lo dicono solo le annotazioni.
+  `DADAGUARD_GITHUB_GATE` (`repo=job,job;altro=job`) dice per repository quali job cadono solo perché un
+  job da cui dipendono ha perso il runner: non contano, come nel workflow che rilancia.
 - **Runner perso: l'allarme non dice più «CI check failed»** (15/12/2026). Quando tutti i job rossi di
   un run hanno l'annotazione di GitHub «The self-hosted runner lost communication with the server» e
   nessuno ha un passo uscito con errore, la macchina della CI è sparita a metà (per esempio un'istanza
