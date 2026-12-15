@@ -5,6 +5,15 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ## [Unreleased]
 
+### Fixed
+- **Runner perso: l'allarme non dice più «CI check failed»** (15/12/2026). Quando tutti i job rossi di
+  un run hanno l'annotazione di GitHub «The self-hosted runner lost communication with the server» e
+  nessuno ha un passo uscito con errore, la macchina della CI è sparita a metà (per esempio un'istanza
+  spot ripresa) e il codice non c'entra. L'allarme dice `runner lost, not a test failure: re-run the
+  failed jobs`; con `DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI=1`, per chi ha un workflow che rilancia da
+  solo quei job al primo tentativo, `runner lost, CI is re-running`. Dal secondo tentativo dice
+  `runner lost again, re-run the failed jobs by hand`. Le annotazioni si leggono una volta per job.
+
 ### Added
 - **Messaggio diretto a chi ha il Mac senza memoria** (11/12/2026). Con `teleport.messaggiPersonali`
   il bot del quadro scrive in privato alla persona del Mac quando la VM di Docker chiude processi per

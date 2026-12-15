@@ -163,6 +163,15 @@ test('un deploy dalla coda non vale più quando il giro sa la stessa cosa o una 
   assert.equal(giu.staging.app[0].stato, 'giu', 'un servizio giù resta giù')
 })
 
+test('runner perso: lo dice GitHub dalle annotazioni, e resta anche quando l’evento rosso della CI vince', () => {
+  const k = 'staging|acme/agentic-chat'
+  const daGithub = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:20:00Z', sha: 'abc1234', runnerPerso: 'rilancia' }]])
+  const ev = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:22:00Z', sha: 'abc1234', checks: ['test'], ricevuto: ORA }]])
+  assert.equal(unisciTest(daGithub, ev).get(k).runnerPerso, 'rilancia')
+  const altroCommit = new Map([[k, { ...ev.get(k), sha: 'fff9999', da: '2026-10-08T10:30:00Z' }]])
+  assert.equal(unisciTest(daGithub, altroCommit).get(k).runnerPerso, undefined, 'un commit diverso non eredita')
+})
+
 test('i test dalla CI con quelli di GitHub: la CI anticipa, GitHub corregge', () => {
   const e = nuoviEventi()
   e.registra(normalizza(ci()), ORA)

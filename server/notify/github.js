@@ -68,6 +68,11 @@ const IN_ATTESA = new Set(['action_required'])
 // salta da solo e si riprova di rado: gli altri continuano.
 const RIPROVA_NASCOSTO_MS = 30 * 60_000
 const FALLITI = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure'])
+// L'annotazione con cui GitHub chiude un job il cui runner self-hosted è sparito a metà (la macchina
+// spenta da sotto, per esempio un'istanza spot ripresa dal provider), e quella di un passo uscito con
+// errore: la prima da sola non è un test rotto, la seconda sì.
+const RUNNER_PERSO = 'The self-hosted runner lost communication with the server'
+const PASSO_FALLITO = 'Process completed with exit code'
 // I job dei run finiti tenuti in memoria per i tempi dei deploy: qualche decina di repository per le
 // ultime build di ognuno sta largamente sotto.
 const MAX_RUN_IN_MEMORIA = 2000
@@ -89,7 +94,11 @@ export function githubConfig(env = process.env) {
       .filter(([amb, ramo]) => amb && ramo)
       .map(([amb, ramo]) => [ramo, amb]),
   )
-  return { appId, chiave, org: String(env.DADAGUARD_GITHUB_ORG ?? '').trim().toLowerCase() || null, rami }
+  // Se la CI dei repository rilancia da sola i job rimasti senza runner (un workflow che lo fa sul primo
+  // tentativo): solo allora l'allarme può dire «CI is re-running». Spento di default, perché Dadaguard
+  // vede che il runner è sparito ma non chi rilancerà il job.
+  const rilancio = /^(1|true|yes|on)$/i.test(String(env.DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI ?? '').trim())
+  return { appId, chiave, org: String(env.DADAGUARD_GITHUB_ORG ?? '').trim().toLowerCase() || null, rami, rilancio }
 }
 
 // La chiave privata com'è salvata: il PEM, o il PEM in base64 (una riga sola, comoda da tenere in un
@@ -154,6 +163,9 @@ export function statoDaRun(perRepo, rami) {
       const da = delCommit.map((r) => r.run_started_at ?? r.created_at).sort()[0]
       // Gli id dei run falliti servono a chiedere quali job sono rossi (`jobsRossi`); non si scrivono.
       const runFalliti = stato === 'fallito' ? falliti.map((r) => r.id).filter(Boolean) : []
+      // Un run rilanciato tiene il suo id e conta i tentativi: un rilancio automatico dei job rimasti
+      // senza runner si fa di solito sul primo, quindi dal secondo in poi nessuno lo sta rifacendo.
+      const primoTentativo = falliti.every((r) => (r.run_attempt ?? 1) === 1)
       // Da quando il primo run del commit aspetta un runner: l'allarme della coda lo confronta con la soglia.
       const inCodaDa = stato === 'in_corso' ? (delCommit.filter((r) => IN_CODA.has(r.status)).map((r) => r.created_at).sort()[0] ?? null) : null
       // L'oggetto del commit e chi l'ha spinto (`actor`, non chi ha rilanciato il run: è quello che
@@ -165,7 +177,7 @@ export function statoDaRun(perRepo, rami) {
         da,
         url: (inCorso[0] ?? falliti[0]).html_url ?? null,
         sha: ultimo.head_sha,
-        ...(runFalliti.length ? { runFalliti } : {}),
+        ...(runFalliti.length ? { runFalliti, primoTentativo } : {}),
         ...(inCodaDa ? { inCodaDa } : {}),
         ...(oggetto ? { oggetto } : {}),
         ...(autore ? { autore } : {}),
@@ -185,6 +197,18 @@ export function jobsRossi(jobs) {
     .map((j) => String(j.name ?? '').replace(/[<>&`*_~|]/g, '').trim().slice(0, 60))
     .filter(Boolean)
   return [...new Set(nomi)].slice(0, 5)
+}
+
+// Se TUTTI i job rossi hanno perso il runner e nessuno ha un passo uscito con errore: il codice non
+// c'entra, la CI è caduta con la macchina. `annotazioni` sono i messaggi delle annotazioni di ogni job
+// rosso; un job senza annotazioni lette non conta come perso. Puro/testabile.
+export function runnerPerso(annotazioni) {
+  const lista = [...(annotazioni ?? [])]
+  if (!lista.length) return false
+  return lista.every((msgs) => {
+    const m = (msgs ?? []).map((x) => String(x ?? ''))
+    return m.some((x) => x.startsWith(RUNNER_PERSO)) && !m.some((x) => x.startsWith(PASSO_FALLITO))
+  })
 }
 
 // Le righe che dicono perché un job è rosso, dal suo log: quelle marcate `##[error]` (tranne il
@@ -268,7 +292,7 @@ export class LimiteGithub extends Error {}
 export function nuovoGithub(cfg, deps = {}) {
   if (!cfg) return null
   const fetchGh = deps.fetch ?? globalThis.fetch
-  const mem = { giro: 0, prossimo: 0, prossimoAlle: 0, letto: null, pausaFino: 0, errore: null, installazioni: new Map(), token: new Map(), etag: new Map(), etagRun: new Map(), jobs: new Map(), errori: new Map(), resta: null, stati: new Map(), oggetti: new Map(), nascosti: new Map() }
+  const mem = { giro: 0, prossimo: 0, prossimoAlle: 0, letto: null, pausaFino: 0, errore: null, installazioni: new Map(), token: new Map(), etag: new Map(), etagRun: new Map(), jobs: new Map(), errori: new Map(), annotazioni: new Map(), resta: null, stati: new Map(), oggetti: new Map(), nascosti: new Map() }
 
   async function gh(metodo, path, { auth, etag, testo = false } = {}) {
     const ctrl = new AbortController()
@@ -464,6 +488,18 @@ export function nuovoGithub(cfg, deps = {}) {
     return righe
   }
 
+  // I messaggi delle annotazioni di un job finito (il job è anche un check run): non cambiano più,
+  // quindi si chiedono una volta sola. Sotto la riserva dell'ora non si leggono.
+  async function annotazioniDi({ owner, repo, id }, { ora = Date.now() } = {}) {
+    if (mem.annotazioni.has(id)) return mem.annotazioni.get(id)
+    if (mem.resta != null && mem.resta < RISERVA_RICHIESTE) return null
+    const res = await gh('GET', `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/check-runs/${encodeURIComponent(id)}/annotations?per_page=100`, { auth: await token(owner, ora) })
+    const msgs = (res.json ?? []).map((a) => a.message ?? '')
+    mem.annotazioni.set(id, msgs)
+    if (mem.annotazioni.size > MAX_RUN_IN_MEMORIA) mem.annotazioni.delete(mem.annotazioni.keys().next().value)
+    return msgs
+  }
+
   // Su ogni stato ❌ i job rossi dei suoi run (`checks`). Un run finito non cambia, e `jobsDi` lo tiene
   // in memoria: una richiesta per run fallito, una volta sola. Se non si leggono (riserva dell'ora,
   // GitHub che non risponde) l'allarme resta col motivo generico: un nome in meno non ferma il quadro.
@@ -476,6 +512,15 @@ export function nuovoGithub(cfg, deps = {}) {
         for (const id of s.runFalliti) jobs.push(...(await jobsDi({ owner, repo, id, finito: true }, { ora })))
         const checks = jobsRossi(jobs)
         if (checks.length) s.checks = checks
+        // Runner perso: l'allarme lo dice invece di «CI check failed». Un'annotazione non letta lascia
+        // il motivo di sempre, che è quello prudente.
+        const rossi = jobs.filter((j) => j.conclusion === 'failure' && j.id)
+        if (rossi.length && rossi.length === jobs.filter((j) => FALLITI.has(j.conclusion)).length) {
+          const annotazioni = []
+          for (const j of rossi) annotazioni.push(await annotazioniDi({ owner, repo, id: j.id }, { ora }).catch(() => null))
+          if (annotazioni.every(Boolean) && runnerPerso(annotazioni))
+            s.runnerPerso = s.primoTentativo === false ? 'di_nuovo' : cfg.rilancio ? 'rilancia' : 'a_mano'
+        }
         // Il PERCHÉ del primo job rosso, dal suo log: va nel thread dell'allarme. Senza, il canale
         // diceva solo il nome del job, e a ogni commit nuovo ancora rosso ripeteva la stessa riga.
         const rosso = jobs.find((j) => FALLITI.has(j.conclusion) && j.id)
