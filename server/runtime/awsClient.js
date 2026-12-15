@@ -50,10 +50,10 @@ export function isThrottle(err) {
 // Fallback EN leggibili: usati quando cleanAwsReason è chiamata senza `t` (endpoint che non propagano
 // la lingua) — così l'utente vede comunque un messaggio pulito, mai la chiave i18n grezza.
 const AWS_REASON_EN = {
-  throttled: 'AWS rate limit — retry on refresh',
+  throttled: 'AWS rate limit, retry on refresh',
   denied: 'access denied (insufficient permissions)',
   notfound: 'resource not found',
-  expired: 'credentials expired — log in again',
+  expired: 'credentials expired, log in again',
   timeout: 'timeout',
   error: 'AWS error',
 }

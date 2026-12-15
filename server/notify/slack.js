@@ -12,12 +12,14 @@ import { suoLogin, vociLogin } from '../loginPersonali.js'
 // deploy) e in #aws-cron-test (esiti dei cron). Un terzo dialetto costringerebbe a imparare due
 // grammatiche per la stessa cosa, e la seconda si legge peggio della prima:
 //
-//   🚨 `nome` [PROD] GIÙ · esecuzione — dettaglio · <url|stato su Dadaguard>
-//   └ emoji      └ backtick └ maiuscolo └ a parole  └ "—" apre  └ "·" separa
+//   🚨 `nome` [PROD] GIÙ · esecuzione: dettaglio · <url|stato su Dadaguard>
+//   └ emoji      └ backtick └ maiuscolo └ a parole  └ ":" apre  └ "·" separa
 //
 // Differenze rispetto a prima, tutte per allineamento: nome del servizio in backtick (non
 // grassetto), ambiente in MAIUSCOLO tra parentesi quadre (non minuscolo tra tonde), esito a parole
-// (non `→ *STATO*`), dettaglio sulla stessa riga dopo "—" (non una citazione a capo).
+// (non `→ *STATO*`), dettaglio sulla stessa riga dopo i due punti (non una citazione a capo). Fino al
+// 15/12/2026 il dettaglio lo apriva un trattino lungo: tolto, perche' chi scrive un produttore nuovo
+// non sa digitarlo e i suoi sosia passavano inosservati.
 //
 // ⚠️ Le emoji sono quelle del CANALE, e sono quattro: 🚨 allarme acceso, ⚠️ acceso ma da guardare,
 // ✅ rientrato, ℹ️ un fatto che non è né l'uno né l'altro (standard §2, `#tech-devops-alert`).
@@ -117,7 +119,7 @@ export function slackMessage(transitions, { url = null, t = (k) => k } = {}) {
     const parola = tr.kind === 'alert' ? causeLabel(tr, t) : ''
     const causa = parola ? ` · ${parola}` : ''
     const pulito = cleanDetail(tr.detail)
-    const dettaglio = pulito ? ` — ${pulito}` : ''
+    const dettaglio = pulito ? `: ${pulito}` : ''
     // Lo sforamento visto dalla sola finestra corta si DICE, invece di cambiare come suona la riga.
     // Prima quel flag serviva a non mettere il `<!channel>`, e tolto il tag sarebbe rimasto un dato
     // calcolato, propagato e provato che nessuno legge. Da qui in poi è una nota in coda, che è il
@@ -159,7 +161,7 @@ export async function postSlack(webhook, payload, { timeoutMs = 5000 } = {}) {
 // ── I messaggi degli ACCESSI ────────────────────────────────────────────────────────────────────────
 //
 // Stessa grammatica di sopra, che e' quella che il canale legge gia' dai cron:
-//   :emoji: `bersaglio` [ENV] COSA — dettaglio · <url|Accessi>
+//   :emoji: `bersaglio` [ENV] COSA: dettaglio · <url|Accessi>
 //
 // ⚠️ Nessun `<!channel>`, nemmeno sulla sessione SSH. La destinazione di queste tre regole e' un canale
 // dove per ora legge una persona sola: strappare tutti dal lavoro per una cosa che non e' un guasto del
@@ -299,15 +301,15 @@ export function messaggioAccessi(segnale, { publicUrl = null } = {}) {
     // allarme rosso di produzione non lascia nessun segno. Il numero da solo hedgiato direbbe che il
     // resto e' esatto.
     const campione = segnale.parziale ? ' · only the most recent events were read, so names and numbers may be incomplete' : ''
-    return `${testa}${envTag(segnale.ambiente)} ${titolo} — ${stima}+${quante} ${cosa}${su} by ${elenco(segnale.chi)}${come}${respinte}${campione}${coda}`
+    return `${testa}${envTag(segnale.ambiente)} ${titolo}: ${stima}+${quante} ${cosa}${su} by ${elenco(segnale.chi)}${come}${respinte}${campione}${coda}`
   }
   if (segnale.tipo === 'ssh') {
     const di = segnale.diChi?.length ? `a machine belonging to ${elenco(segnale.diChi)}` : 'a machine that never sent a startup'
-    return `${testa} SSH SESSION OPENED — ${elenco(segnale.chi)} on ${di}${coda}`
+    return `${testa} SSH SESSION OPENED: ${elenco(segnale.chi)} on ${di}${coda}`
   }
   if (segnale.tipo === 'versione') {
     const q = segnale.quante === 1 ? 'the only machine does not have it' : `none of the ${segnale.quante} machines has it`
-    return `${testa} EXPECTED VERSION — ${q}${coda}`
+    return `${testa} EXPECTED VERSION: ${q}${coda}`
   }
   if (segnale.tipo === 'guasto') {
     // La CLASSE per prima: e' il nome con cui quel guasto tornera' domani, e quello che si cerca in
@@ -316,13 +318,13 @@ export function messaggioAccessi(segnale, { publicUrl = null } = {}) {
     const dove = segnale.passo ? ` in step \`${segnale.passo}\`` : ''
     const chi = segnale.chi?.length ? ` by ${elenco(segnale.chi)}` : ''
     const riga = segnale.dettaglio ? ` · \`${rigaSicura(segnale.dettaglio)}\`` : ''
-    return `${testa} NEVER-SEEN FAILURE — \`${segnale.classe}\`${dove}${chi}${riga}${coda}`
+    return `${testa} NEVER-SEEN FAILURE: \`${segnale.classe}\`${dove}${chi}${riga}${coda}`
   }
   if (segnale.tipo === 'dev-fermo') {
     // ⚠️ Due avvii falliti di fila, non uno: qui si sta dicendo che una persona non sta lavorando, e
     // se lo si dicesse al primo inciampo (una porta occupata che si libera da sola) il messaggio dopo
     // non lo leggerebbe piu' nessuno.
-    const perche = segnale.classe ? ` — \`${segnale.classe}\`` : ''
+    const perche = segnale.classe ? `: \`${segnale.classe}\`` : ''
     const chi = segnale.chi?.length ? ` (${elenco(segnale.chi)})` : ''
     // La riga d'errore in coda come nel ramo qui sopra: la classe dice che tipo di guasto e', il
     // dettaglio dice su cosa, e senza quello un `porta-occupata` non ha un primo passo.
@@ -335,11 +337,11 @@ export function messaggioAccessi(segnale, { publicUrl = null } = {}) {
     const vm = segnale.vmMemGb != null ? ` · ${segnale.vmMemGb} GB VM${segnale.ramMacGb != null ? ` on a ${segnale.ramMacGb} GB Mac` : ''}` : ''
     const chiUcciso = segnale.uccisi?.length ? ` · killed: ${segnale.uccisi.join(', ')}` : ''
     const n = segnale.quante === 1 ? 'one process' : `${segnale.quante} processes`
-    return `${testa} DEV-ENV OUT OF MEMORY${chi} — the VM kernel killed ${n}${vm}${chiUcciso}${coda}`
+    return `${testa} DEV-ENV OUT OF MEMORY${chi}: the VM kernel killed ${n}${vm}${chiUcciso}${coda}`
   }
   if (segnale.tipo === 'container') {
     const chi = segnale.chi?.length ? ` (${elenco(segnale.chi)})` : ''
-    const riga = segnale.dettaglio ? ` — \`${rigaSicura(segnale.dettaglio)}\`` : ''
+    const riga = segnale.dettaglio ? ` · \`${rigaSicura(segnale.dettaglio)}\`` : ''
     return `${testa} DEV-ENV CONTAINERS UNHEALTHY${chi}${riga} · ${segnale.giri ?? 2} checks in a row${coda}`
   }
   // Gli avvisi sul dev-env del 07/10/2026: stessa forma degli altri, la persona fra parentesi, poi il
@@ -379,7 +381,7 @@ export function messaggioAccessi(segnale, { publicUrl = null } = {}) {
     const quali = segnale.falliti?.length ? ` · \`${rigaSicura(segnale.falliti.join(', '))}\`` : ''
     return `${testa} DEV-ENV DOCTOR FAILED${chiTra}: ${n}${quali}${coda}`
   }
-  return `${testa} — ${segnale.tipo}${coda}`
+  return `${testa} ${segnale.tipo}${coda}`
 }
 
 const quanteOre = (n) => (n === 1 ? 'one hour' : `${n} hours`)

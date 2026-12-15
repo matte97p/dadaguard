@@ -295,7 +295,7 @@ test('serviceKey distingue lo stesso nome in due account (backend esiste in stag
 // emoji del canale, nome in backtick, ambiente in MAIUSCOLO tra quadre, esito a parole, dettaglio
 // dopo "—", fatti separati da "·". Questi test la inchiodano: un terzo dialetto costringerebbe a
 // imparare due grammatiche.
-test('messaggio: la grammatica di casa (emoji del canale, backtick, [AMBIENTE], — dettaglio)', () => {
+test('messaggio: la grammatica di casa (emoji del canale, backtick, [AMBIENTE], due punti e dettaglio)', () => {
   const t = (k) => ({ 'notify.status.down': 'GIÙ', 'notify.cause.runtime': 'esecuzione', 'notify.open': 'stato su Dadaguard' })[k] ?? k
   const { text } = slackMessage(
     [{ kind: 'alert', name: 'cron-refresh-bi-mvs', account: 'Production', to: 'down', cause: 'runtime', detail: 'mai partito' }],
@@ -304,10 +304,11 @@ test('messaggio: la grammatica di casa (emoji del canale, backtick, [AMBIENTE], 
   assert.match(text, /🚨/, "l'emoji dell'allarme acceso su #tech-devops-alert")
   assert.match(text, /`cron-refresh-bi-mvs`/, 'il soggetto in backtick')
   assert.match(text, /\[PROD\]/, "l'ambiente in maiuscolo tra quadre")
-  assert.match(text, /GIÙ · esecuzione — mai partito/, 'esito · causa — dettaglio, sulla stessa riga')
+  assert.match(text, /GIÙ · esecuzione: mai partito/, 'esito · causa: dettaglio, sulla stessa riga')
   assert.match(text, / · <https:\/\/dadaguard\.example\|stato su Dadaguard>$/, 'il link chiude la riga come nei deploy')
   assert.ok(!text.includes('🔴'), 'il 🔴 è del canale dei rilasci, dove vuol dire deploy fallito')
   assert.ok(!text.includes('\n> '), 'niente citazione a capo')
+  assert.doesNotMatch(text, /\u2014/, 'niente trattino lungo: il dettaglio lo aprono i due punti')
 })
 
 test('envTag: PROD e STAGING come li scrivono cron e deploy', () => {
@@ -813,7 +814,7 @@ test('giroAccessi: annuncia il segnale nuovo, col messaggio nella grammatica del
   // COSA (`UPDATE`), su cosa (la tabella), chi, e con che utente da quale endpoint: senza queste
   // quattro cose il messaggio obbliga ad aprire i log per sapere se e' successo qualcosa o niente.
   // `+3` e non `4`: tre sono arrivate dall'ultimo messaggio, una era gia' stata detta.
-  assert.match(testo, /^🚨 `orders-prod-db-ro\/orders` \[PROD\] WRITES — \+3 UPDATE on ordini by tizio \(scrivente on writer\)/)
+  assert.match(testo, /^🚨 `orders-prod-db-ro\/orders` \[PROD\] WRITES: \+3 UPDATE on ordini by tizio \(scrivente on writer\)/)
   assert.match(testo, /esempio\.test\/accessi#scritture\|Access>/)
 })
 
@@ -836,7 +837,7 @@ test('giroAccessi: dati scritti col login personale escono ℹ️ e nello stesso
   )
   assert.equal(out.sent, true)
   assert.equal(webhook.length, 1)
-  assert.match(webhook[0], /^ℹ️ `orders-prod-db-ro\/orders` \[PROD\] WRITES — \+3 UPDATE on ordini by tizio \(on writer\)/)
+  assert.match(webhook[0], /^ℹ️ `orders-prod-db-ro\/orders` \[PROD\] WRITES: \+3 UPDATE on ordini by tizio \(on writer\)/)
   assert.equal(out.stato['scrittura-dati:orders-prod-db-ro/orders'].livello, 'info')
 })
 
@@ -883,7 +884,7 @@ test('giroAccessi: le scritture sulla STRUTTURA hanno la loro riga, gialla e con
     },
     { accessi: { 'scrittura-struttura:orders-prod-db/orders': { quando: 8000, quante: 0 } } },
   )
-  assert.match(testo, /^⚠️ `orders-prod-db\/orders` \[PROD\] SCHEMA CHANGES — \+15 DDL \(7 ALTER INDEX, 5 CREATE INDEX, \+3\) by tizio \(scrivente on writer\)/)
+  assert.match(testo, /^⚠️ `orders-prod-db\/orders` \[PROD\] SCHEMA CHANGES: \+15 DDL \(7 ALTER INDEX, 5 CREATE INDEX, \+3\) by tizio \(scrivente on writer\)/)
 })
 
 // Se Slack non risponde lo stato non avanza: al giro dopo si riprova, invece di perdere la notizia
@@ -1039,9 +1040,9 @@ test('giroAccessi: sotto al rosso si leggono le scritture sui DATI, e i login no
   // Due righe, e il rosso e il motivo del rosso sono la stessa cosa: sotto `SCRITTURE` si legge
   // l'UPDATE, non le DDL, che hanno la loro riga gialla e non entrano piu' in quella rossa.
   const [rossa, gialla] = testo.split('\n')
-  assert.match(rossa, /^🚨 `main-prod-db\/postgres` \[PROD\] WRITES — \+2 UPDATE on utenti by tizio, caio \(dev_readonly\)/)
+  assert.match(rossa, /^🚨 `main-prod-db\/postgres` \[PROD\] WRITES: \+2 UPDATE on utenti by tizio, caio \(dev_readonly\)/)
   assert.doesNotMatch(rossa, /CREATE FUNCTION|GRANT/)
-  assert.match(gialla, /^⚠️ `main-prod-db\/postgres` \[PROD\] SCHEMA CHANGES — /)
+  assert.match(gialla, /^⚠️ `main-prod-db\/postgres` \[PROD\] SCHEMA CHANGES: /)
   assert.doesNotMatch(gialla, /UPDATE|su utenti/)
   // I login che ripetono il nome di chi ha scritto non si ridicono, e «endpoint ignoto» non esiste.
   assert.doesNotMatch(testo, /dev_tizio|dev_caio|ignoto/)
@@ -1090,7 +1091,7 @@ test('giroAccessi: l endpoint si dice una volta sola, non per persona', async ()
     },
     { accessi: { 'scrittura-struttura:orders-prod-db/orders': { quando: 8000, quante: 0, azioni: {}, chi: ['tizio'], livello: 'attenzione' } } },
   )
-  assert.match(testo, /^⚠️ `orders-prod-db\/orders` \[PROD\] SCHEMA CHANGES — \+3 CREATE INDEX by tizio \(dev_readwrite on writer\)/)
+  assert.match(testo, /^⚠️ `orders-prod-db\/orders` \[PROD\] SCHEMA CHANGES: \+3 CREATE INDEX by tizio \(dev_readwrite on writer\)/)
   assert.doesNotMatch(testo, /su ordini/)
 })
 
@@ -1199,7 +1200,7 @@ test('messaggioAccessi: la riga porta il cluster e i nomi degli oggetti delle DD
     chi: ['tizio'],
     utentiDb: [{ utente: 'dev_tizio', endpoint: 'writer' }],
   })
-  assert.match(testo, /^⚠️ `orders-prod-db\/postgres` \[PROD\] SCHEMA CHANGES — \+2 CREATE FUNCTION on public\.una, public\.due by tizio \(on writer\)$/)
+  assert.match(testo, /^⚠️ `orders-prod-db\/postgres` \[PROD\] SCHEMA CHANGES: \+2 CREATE FUNCTION on public\.una, public\.due by tizio \(on writer\)$/)
 })
 
 // ⚠️ I login per persona sono TRE prefissi, non uno solo: `dev_` (scrittura), `adm_`

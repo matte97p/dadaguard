@@ -200,7 +200,7 @@ test('segnali: dati scritti SOLO con login personali sono ℹ️, e il messaggio
   }))[0]
   assert.equal(tre.livello, 'info')
   const testo = messaggioAccessi({ ...riga, nuove: 2 })
-  assert.match(testo, /^ℹ️ `prod-db\/postgres` \[PROD\] WRITES — \+2 INSERT on ordini by Tizio \(on writer\)/)
+  assert.match(testo, /^ℹ️ `prod-db\/postgres` \[PROD\] WRITES: \+2 INSERT on ordini by Tizio \(on writer\)/)
   assert.doesNotMatch(testo, /🚨/)
 })
 
@@ -563,10 +563,10 @@ const RIGA = (dentro) => ({
 })
 
 test('messaggioAccessi: la parola della stima e quella decisa a monte, e una lettura esatta non ne ha', () => {
-  assert.match(messaggioAccessi(RIGA({ parziale: true, stima: 'almeno' })), /— at least \+324 /)
-  assert.match(messaggioAccessi(RIGA({ parziale: true, stima: 'circa' })), /— about \+324 /)
+  assert.match(messaggioAccessi(RIGA({ parziale: true, stima: 'almeno' })), /: at least \+324 /)
+  assert.match(messaggioAccessi(RIGA({ parziale: true, stima: 'circa' })), /: about \+324 /)
   const esatta = messaggioAccessi(RIGA({ parziale: false, stima: null }))
-  assert.match(esatta, /— \+324 /)
+  assert.match(esatta, /: \+324 /)
   assert.doesNotMatch(esatta, /almeno|circa|lettura parziale/)
 })
 
