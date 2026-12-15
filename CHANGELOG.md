@@ -13,6 +13,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Spento di default; mappa persona → Slack e testi stanno nella config privata.
 
 ### Changed
+- **Righe Slack senza trattino lungo** (15/12/2026). Il titolo e il dettaglio di un messaggio ora sono
+  separati da due punti (`WRITES: +2 INSERT on …`), e i campi da ` · `, come nel resto della riga. Il
+  trattino lungo era l'unico carattere della riga che chi scrive un produttore nuovo non sa digitare, e
+  i suoi sosia passavano inosservati.
 - **Efficienza: la pagina si legge a colpo d'occhio** (25/11/2026). Tre schede con nome-domanda («Da dove partire», «Sprechi e rischi», «Chi spende») e una riga che dice a cosa risponde ciascuna. «Da dove partire» mette prima i servizi al limite, poi le leve di risparmio, ognuna con cosa succede e cosa fare in parole semplici, con «Mostra altre» oltre le prime cinque. «Sprechi e rischi» è un elenco solo di servizi e database, con il filtro «Mostra solo quelli da guardare» acceso di default e un grafico per riga: CPU e memoria ora per ora sulle ultime due settimane, con la zona oltre l'80% evidenziata, le copie accese a gradini, l'asse dei giorni e un cursore che dice giorno, ora e valori di quel momento. Le opzioni (risorsa, prezzo, importi) stanno in una barra in cima, e «Ultimo mese» affianca il fatturato dell'ultimo mese chiuso letto da Spesa. Via le tabelle in gergo, la fila di tag per squadra e gli avvisi sui dati ripetuti: ne resta una riga.
 - **Comandi dei repo sul Mac: l'avviso conta solo quelli passati scavalcando l'hook** (17/11/2026). I
   comandi bloccati sono l'hook che fa il suo lavoro: l'agente riprova nel container e perde un giro. Contarli

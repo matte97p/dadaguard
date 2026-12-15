@@ -137,7 +137,7 @@ test('la riga intera: causa e dettaglio non ripetono la stessa parola', () => {
     ],
     { t },
   )
-  assert.match(text, /ATTENZIONE · target — 1 target su 7 non sano: i-0abc \(Target\.FailedHealthChecks\)/)
+  assert.match(text, /ATTENZIONE · target: 1 target su 7 non sano: i-0abc \(Target\.FailedHealthChecks\)/)
   assert.ok(!text.includes('esecuzione'), 'la vecchia parola non torna')
   assert.ok(!text.startsWith('<!channel>'), 'il canale non si tagga')
 })
