@@ -308,6 +308,7 @@ test('messaggio: la grammatica di casa (emoji del canale, backtick, [AMBIENTE], 
   assert.match(text, / · <https:\/\/dadaguard\.example\|stato su Dadaguard>$/, 'il link chiude la riga come nei deploy')
   assert.ok(!text.includes('🔴'), 'il 🔴 è del canale dei rilasci, dove vuol dire deploy fallito')
   assert.ok(!text.includes('\n> '), 'niente citazione a capo')
+  assert.doesNotMatch(text, /\u2014/, 'niente trattino lungo: il dettaglio lo aprono i due punti')
 })
 
 test('envTag: PROD e STAGING come li scrivono cron e deploy', () => {

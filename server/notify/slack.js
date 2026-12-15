@@ -12,12 +12,14 @@ import { suoLogin, vociLogin } from '../loginPersonali.js'
 // deploy) e in #aws-cron-test (esiti dei cron). Un terzo dialetto costringerebbe a imparare due
 // grammatiche per la stessa cosa, e la seconda si legge peggio della prima:
 //
-//   🚨 `nome` [PROD] GIÙ · esecuzione — dettaglio · <url|stato su Dadaguard>
-//   └ emoji      └ backtick └ maiuscolo └ a parole  └ "—" apre  └ "·" separa
+//   🚨 `nome` [PROD] GIÙ · esecuzione: dettaglio · <url|stato su Dadaguard>
+//   └ emoji      └ backtick └ maiuscolo └ a parole  └ ":" apre  └ "·" separa
 //
 // Differenze rispetto a prima, tutte per allineamento: nome del servizio in backtick (non
 // grassetto), ambiente in MAIUSCOLO tra parentesi quadre (non minuscolo tra tonde), esito a parole
-// (non `→ *STATO*`), dettaglio sulla stessa riga dopo "—" (non una citazione a capo).
+// (non `→ *STATO*`), dettaglio sulla stessa riga dopo i due punti (non una citazione a capo). Fino al
+// 15/12/2026 il dettaglio lo apriva un trattino lungo: tolto, perche' chi scrive un produttore nuovo
+// non sa digitarlo e i suoi sosia passavano inosservati.
 //
 // ⚠️ Le emoji sono quelle del CANALE, e sono quattro: 🚨 allarme acceso, ⚠️ acceso ma da guardare,
 // ✅ rientrato, ℹ️ un fatto che non è né l'uno né l'altro (standard §2, `#tech-devops-alert`).
@@ -159,7 +161,7 @@ export async function postSlack(webhook, payload, { timeoutMs = 5000 } = {}) {
 // ── I messaggi degli ACCESSI ────────────────────────────────────────────────────────────────────────
 //
 // Stessa grammatica di sopra, che e' quella che il canale legge gia' dai cron:
-//   :emoji: `bersaglio` [ENV] COSA — dettaglio · <url|Accessi>
+//   :emoji: `bersaglio` [ENV] COSA: dettaglio · <url|Accessi>
 //
 // ⚠️ Nessun `<!channel>`, nemmeno sulla sessione SSH. La destinazione di queste tre regole e' un canale
 // dove per ora legge una persona sola: strappare tutti dal lavoro per una cosa che non e' un guasto del
