@@ -165,11 +165,27 @@ test('un deploy dalla coda non vale più quando il giro sa la stessa cosa o una 
 
 test('runner perso: lo dice GitHub dalle annotazioni, e resta anche quando l’evento rosso della CI vince', () => {
   const k = 'staging|acme/agentic-chat'
-  const daGithub = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:20:00Z', sha: 'abc1234', runnerPerso: 'rilancia' }]])
+  const daGithub = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:20:00Z', sha: 'abc1234', runnerPerso: 'rilancia', finitoAlle: '2026-10-08T10:25:00Z' }]])
   const ev = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:22:00Z', sha: 'abc1234', checks: ['test'], ricevuto: ORA }]])
   assert.equal(unisciTest(daGithub, ev).get(k).runnerPerso, 'rilancia')
+  assert.equal(unisciTest(daGithub, ev).get(k).finitoAlle, '2026-10-08T10:25:00Z')
   const altroCommit = new Map([[k, { ...ev.get(k), sha: 'fff9999', da: '2026-10-08T10:30:00Z' }]])
   assert.equal(unisciTest(daGithub, altroCommit).get(k).runnerPerso, undefined, 'un commit diverso non eredita')
+})
+
+test('con il rilancio automatico, un rosso solo dalla CI aspetta che GitHub lo veda finire rosso', () => {
+  const k = 'staging|acme/agentic-chat'
+  const ev = new Map([[k, { stato: 'fallito', da: '2026-10-08T10:22:00Z', sha: 'abc1234', checks: ['test'], ricevuto: ORA }]])
+  const girando = new Map([[k, { stato: 'in_corso', da: '2026-10-08T10:20:00Z', sha: 'abc1234' }]])
+  const opts = { attendiGithub: true, ora: ORA + 60_000 }
+  assert.equal(unisciTest(girando, ev, opts).get(k).daConfermare, true, 'GitHub vede ancora il run in corso')
+  assert.equal(unisciTest(null, ev, opts).get(k).daConfermare, true, 'GitHub non ancora letto')
+  const rosso = new Map([[k, { ...girando.get(k), stato: 'fallito' }]])
+  assert.equal(unisciTest(rosso, ev, opts).get(k).daConfermare, undefined, 'GitHub conferma: l’allarme parte (o tace, se il runner è perso)')
+  assert.equal(unisciTest(girando, ev, { attendiGithub: true, ora: ORA + 11 * 60_000 }).get(k).daConfermare, undefined, 'oltre dieci minuti l’evento vale da solo')
+  assert.equal(unisciTest(girando, ev, { ora: ORA + 60_000 }).get(k).daConfermare, undefined, 'senza rilancio automatico niente attesa')
+  const migr = new Map([[k, { ...ev.get(k), causa: 'migration' }]])
+  assert.equal(unisciTest(girando, migr, opts).get(k).daConfermare, undefined, 'una migration fallita non è un runner perso')
 })
 
 test('i test dalla CI con quelli di GitHub: la CI anticipa, GitHub corregge', () => {

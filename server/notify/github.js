@@ -98,7 +98,18 @@ export function githubConfig(env = process.env) {
   // tentativo): solo allora l'allarme può dire «CI is re-running». Spento di default, perché Dadaguard
   // vede che il runner è sparito ma non chi rilancerà il job.
   const rilancio = /^(1|true|yes|on)$/i.test(String(env.DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI ?? '').trim())
-  return { appId, chiave, org: String(env.DADAGUARD_GITHUB_ORG ?? '').trim().toLowerCase() || null, rami, rilancio }
+  // I job «gate» per repository (`repo=job,job;altro=job`, nomi esatti): un job che fallisce solo perché
+  // un job da cui dipende ha perso il runner, senza annotazione sua. Non contano nel decidere se il
+  // runner è perso, come nel workflow che rilancia i job. Per repository perché lo stesso nome altrove
+  // può essere un test vero.
+  const gate = new Map(
+    String(env.DADAGUARD_GITHUB_GATE ?? '')
+      .split(';')
+      .map((x) => x.split('='))
+      .filter(([repo, jobs]) => repo?.trim() && jobs?.trim())
+      .map(([repo, jobs]) => [repo.trim().toLowerCase(), jobs.split(',').map((j) => j.trim()).filter(Boolean)]),
+  )
+  return { appId, chiave, org: String(env.DADAGUARD_GITHUB_ORG ?? '').trim().toLowerCase() || null, rami, rilancio, gate }
 }
 
 // La chiave privata com'è salvata: il PEM, o il PEM in base64 (una riga sola, comoda da tenere in un
@@ -166,6 +177,8 @@ export function statoDaRun(perRepo, rami) {
       // Un run rilanciato tiene il suo id e conta i tentativi: un rilancio automatico dei job rimasti
       // senza runner si fa di solito sul primo, quindi dal secondo in poi nessuno lo sta rifacendo.
       const primoTentativo = falliti.every((r) => (r.run_attempt ?? 1) === 1)
+      // Quando è finito l'ultimo run rosso: da lì si conta l'attesa del rilancio automatico.
+      const finitoAlle = stato === 'fallito' ? (falliti.map((r) => r.updated_at).filter(Boolean).sort().at(-1) ?? null) : null
       // Da quando il primo run del commit aspetta un runner: l'allarme della coda lo confronta con la soglia.
       const inCodaDa = stato === 'in_corso' ? (delCommit.filter((r) => IN_CODA.has(r.status)).map((r) => r.created_at).sort()[0] ?? null) : null
       // L'oggetto del commit e chi l'ha spinto (`actor`, non chi ha rilanciato il run: è quello che
@@ -178,6 +191,7 @@ export function statoDaRun(perRepo, rami) {
         url: (inCorso[0] ?? falliti[0]).html_url ?? null,
         sha: ultimo.head_sha,
         ...(runFalliti.length ? { runFalliti, primoTentativo } : {}),
+        ...(finitoAlle ? { finitoAlle } : {}),
         ...(inCodaDa ? { inCodaDa } : {}),
         ...(oggetto ? { oggetto } : {}),
         ...(autore ? { autore } : {}),
@@ -514,8 +528,10 @@ export function nuovoGithub(cfg, deps = {}) {
         if (checks.length) s.checks = checks
         // Runner perso: l'allarme lo dice invece di «CI check failed». Un'annotazione non letta lascia
         // il motivo di sempre, che è quello prudente.
-        const rossi = jobs.filter((j) => j.conclusion === 'failure' && j.id)
-        if (rossi.length && rossi.length === jobs.filter((j) => FALLITI.has(j.conclusion)).length) {
+        // I gate configurati (`DADAGUARD_GITHUB_GATE`) restano fuori: cadono con i job da cui dipendono.
+        const gate = cfg.gate?.get?.(repo.toLowerCase()) ?? []
+        const rossi = jobs.filter((j) => FALLITI.has(j.conclusion) && !gate.includes(j.name))
+        if (rossi.length && rossi.every((j) => j.conclusion === 'failure' && j.id)) {
           const annotazioni = []
           for (const j of rossi) annotazioni.push(await annotazioniDi({ owner, repo, id: j.id }, { ora }).catch(() => null))
           if (annotazioni.every(Boolean) && runnerPerso(annotazioni))
@@ -592,5 +608,5 @@ export function nuovoGithub(cfg, deps = {}) {
     return mergiate[0] ? { sha: mergiate[0].head.sha, numero: mergiate[0].number, mergiataAlle: mergiate[0].merged_at } : null
   }
 
-  return { leggi, runDi, jobsDi, confronto, puntaRamo, prDelCommit, ultimaPromozione, mem, org: cfg.org, rami: cfg.rami, lettoAlle: () => mem.letto, oggetti: () => mem.oggetti }
+  return { leggi, runDi, jobsDi, confronto, puntaRamo, prDelCommit, ultimaPromozione, mem, org: cfg.org, rami: cfg.rami, rilancio: Boolean(cfg.rilancio), lettoAlle: () => mem.letto, oggetti: () => mem.oggetti }
 }

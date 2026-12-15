@@ -286,11 +286,26 @@ test('runner perso no: un job rosso davvero, un job annullato o annotazioni non 
   assert.equal(annullato.runnerPerso, undefined, 'un job annullato non ha perso il runner')
 })
 
+test('runner perso con un gate: il job che cade con quelli persi non conta, ma da solo resta un rosso vero', async () => {
+  const conGate = { ...CFG, rilancio: true, gate: new Map([['api', ['validate']]]) }
+  const leggi = async (jobs, annotazioni) => (await nuovoGithub(conGate, { fetch: githubFinto({ runs: () => [run(9, { conclusion: 'failure', run_attempt: 1, updated_at: '2026-10-03T11:50:00Z' })], jobs, annotazioni }).fetch }).leggi(REPO, { ora: ORA })).get('produzione|acme/api')
+  const gate = (c = 'failure') => ({ id: 50, name: 'validate', conclusion: c })
+  const perso = await leggi(() => [...jobPersi(), gate()], (p) => (p.includes('/50/') ? [{ message: 'Process completed with exit code 1.' }] : PERSO))
+  assert.equal(perso.runnerPerso, 'rilancia')
+  assert.equal(perso.finitoAlle, '2026-10-03T11:50:00Z', 'da quando si conta l’attesa del rilancio')
+  const soloGate = await leggi(() => [{ id: 43, name: 'lint', conclusion: 'success' }, gate()], () => PERSO)
+  assert.equal(soloGate.runnerPerso, undefined, 'solo il gate rosso: non c’è un runner perso da cui dipenda')
+  const altroRepo = await nuovoGithub({ ...conGate, gate: new Map([['web', ['validate']]]) }, { fetch: githubFinto({ runs: () => [run(9, { conclusion: 'failure', run_attempt: 1 })], jobs: () => [...jobPersi(), gate()], annotazioni: (p) => (p.includes('/50/') ? [{ message: 'Process completed with exit code 1.' }] : PERSO) }).fetch }).leggi(REPO, { ora: ORA })
+  assert.equal(altroRepo.get('produzione|acme/api').runnerPerso, undefined, 'il gate di un altro repository non vale qui')
+})
+
 test('githubConfig: il rilancio dei job senza runner è spento di default', () => {
   const base = { DADAGUARD_GITHUB_APP_ID: '1', DADAGUARD_GITHUB_APP_KEY: 'k' }
   assert.equal(githubConfig(base).rilancio, false)
   assert.equal(githubConfig({ ...base, DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI: '1' }).rilancio, true)
   assert.equal(githubConfig({ ...base, DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI: 'no' }).rilancio, false)
+  assert.deepEqual([...githubConfig(base).gate], [])
+  assert.deepEqual([...githubConfig({ ...base, DADAGUARD_GITHUB_GATE: 'Api=validate, all-checks;web=gate;rotto' }).gate], [['api', ['validate', 'all-checks']], ['web', ['gate']]])
 })
 
 test('job rossi non leggibili: lo stato ❌ resta, col motivo generico', async () => {

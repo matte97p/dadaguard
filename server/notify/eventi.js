@@ -44,6 +44,10 @@ export const TTL_DEPLOY_MS = 30 * 60_000
 // GitHub elenca un run qualche secondo dopo che è partito: una lettura fatta subito dopo l'evento può
 // non vederlo ancora, e non vuol dire che i test siano finiti.
 const RITARDO_GITHUB_MS = 90_000
+// Con il rilancio automatico dei runner persi, un rosso che arriva SOLO dall'evento della CI aspetta che
+// GitHub lo confermi: le annotazioni che dicono «runner perso» le ha solo GitHub, e l'evento parte prima
+// che il run sia finito. Oltre questo tempo (GitHub che non risponde) l'evento vale da solo.
+export const ATTESA_CONFERMA_MS = 10 * 60_000
 
 const AMB = { production: 'produzione', prod: 'produzione', prd: 'produzione', staging: 'staging', stg: 'staging', stage: 'staging' }
 // `<org>-<env>-<resto>`: l'ambiente è il token dopo l'organizzazione, come in util/envToken.js. Puro.
@@ -215,7 +219,7 @@ export function applicaRepo(q, repoPerServizio) {
 // - GitHub è stato letto bene ben dopo l'evento e quel repository lì non ha niente: i test sono finiti
 //   verdi (un verde non lascia stato, vedi `statoDaRun`), quindi l'evento non vale più
 // `lettoAlle` è l'ultima lettura di GitHub riuscita, `null` se non c'è GitHub. Puro/testabile.
-export function unisciTest(daGithub, eventiTest, { lettoAlle = null } = {}) {
+export function unisciTest(daGithub, eventiTest, { lettoAlle = null, attendiGithub = false, ora = Date.now() } = {}) {
   const out = new Map(daGithub ?? [])
   const stesso = (a, b) => Boolean(a && b && (a.startsWith(b) || b.startsWith(a)))
   for (const [k, ev] of eventiTest ?? []) {
@@ -231,6 +235,11 @@ export function unisciTest(daGithub, eventiTest, { lettoAlle = null } = {}) {
     const autore = ev.autore ?? gStesso?.autore
     // Il runner perso lo sa solo GitHub (dalle annotazioni dei job): l'evento della CI non lo dice.
     const runnerPerso = gStesso?.runnerPerso
+    const finitoAlle = gStesso?.finitoAlle
+    // Un test rosso che GitHub non ha ancora visto finire rosso: l'allarme aspetta (`daConfermare`), una
+    // migration fallita no, perché non è mai un runner perso.
+    const daConfermare =
+      attendiGithub && ev.stato === 'fallito' && !ev.causa && gStesso?.stato !== 'fallito' && ora - (ev.ricevuto ?? 0) < ATTESA_CONFERMA_MS
     out.set(k, {
       stato: ev.stato,
       da: ev.da,
@@ -241,6 +250,8 @@ export function unisciTest(daGithub, eventiTest, { lettoAlle = null } = {}) {
       ...(oggetto ? { oggetto } : {}),
       ...(autore ? { autore } : {}),
       ...(runnerPerso ? { runnerPerso } : {}),
+      ...(finitoAlle ? { finitoAlle } : {}),
+      ...(daConfermare ? { daConfermare } : {}),
       ...(ev.dettaglio ? { dettaglio: ev.dettaglio } : {}),
     })
   }

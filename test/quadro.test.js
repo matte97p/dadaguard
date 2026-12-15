@@ -790,7 +790,24 @@ test('allarmi: un check rosso della CI si apre, e si chiude solo col rilascio ch
   assert.equal(uno.rotti[0].firma, dati.rotti[0].firma, 'il nome dei job non fa un guasto nuovo')
   // Runner perso: non è un test rotto, e l'allarme dice chi rilancia.
   const perso = (runnerPerso) => datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['test (1)'], runnerPerso }), { ora: ORA }).rotti[0]
-  assert.match(perso('rilancia').testo, /deploy NOT started \u2014 runner lost, CI is re-running, nothing reached staging · /)
+  // Il rilancio automatico: in silenzio per 15 minuti dalla fine del run, poi «nessun rilancio».
+  const appena = new Date(ORA - 5 * 60_000).toISOString()
+  const silenzio = datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['test (1)'], runnerPerso: 'rilancia', finitoAlle: appena }), { ora: ORA })
+  assert.equal(silenzio.rotti[0].silenzioso, true)
+  assert.match(silenzio.rotti[0].testo, /runner lost, CI is re-running, nothing reached staging · /)
+  assert.deepEqual(pianoAllarmi({}, silenzio).azioni, [], 'niente si apre mentre la CI rilancia')
+  assert.deepEqual(pianoAllarmi({}, silenzio).aperti, {})
+  // Un allarme già aperto (dall'evento della CI, prima delle annotazioni) non si chiude e si corregge.
+  const giaAperto = pianoAllarmi({}, dati).aperti
+  const corretto = pianoAllarmi({ backend: { ...giaAperto.backend, ts: '1.1' } }, silenzio)
+  assert.deepEqual(corretto.azioni.map((z) => z.tipo), ['aggiorna'])
+  assert.match(corretto.azioni[0].testo, /runner lost, CI is re-running/)
+  assert.match(perso('rilancia').testo, /deploy NOT started \u2014 runner lost, no re-run started: re-run the failed jobs by hand, nothing reached staging · /, 'oltre i 15 minuti senza rilancio si dice')
+  assert.equal(perso('rilancia').silenzioso, undefined)
+  // Il rosso dell'evento della CI non ancora confermato da GitHub: si aspetta anche lui.
+  const daConf = datiAllarmi(conTestSu(qa(prima), { ...rosso, checks: ['validate'], daConfermare: true }), { ora: ORA })
+  assert.equal(daConf.rotti[0].silenzioso, true)
+  assert.deepEqual(pianoAllarmi({}, daConf).azioni, [])
   assert.match(perso('a_mano').testo, /deploy NOT started \u2014 runner lost, not a test failure: re-run the failed jobs, nothing reached staging · /)
   assert.match(perso('di_nuovo').testo, /deploy NOT started \u2014 runner lost again, re-run the failed jobs by hand, nothing reached staging · /)
   assert.equal(perso('rilancia').firma, dati.rotti[0].firma, 'stesso guasto: il messaggio si corregge, non si ripete')
