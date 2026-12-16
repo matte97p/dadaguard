@@ -53,7 +53,13 @@ const MAX_AUTORI = 3
 const MAX_TICKET = 6
 // Il segno con cui il messaggio si riconosce nella cronologia del canale: è quello che impedisce di
 // mandarlo due volte nello stesso giorno se il task riparte (il file di stato su ECS non sopravvive).
-export const TITOLO = '*Cosa aspetta la produzione*'
+// Il messaggio segue la forma dei canali dei cron: `<emoji> \`release-wait\` [PROD] <fatto>`, poi al
+// massimo tre righe `• …`, `action:` sulle righe non verdi e il link in fondo. Il segno è il nome con
+// l'ambiente, che sta nella prima riga dopo l'emoji; `TITOLO_VECCHIO` riconosce i messaggi di prima.
+export const SEGNO = '`release-wait` [PROD]'
+export const TITOLO_VECCHIO = '*Cosa aspetta la produzione*'
+// Le righe di repository nel messaggio: oltre, la riga «+N more» rimanda al dettaglio in Dadaguard.
+export const RIGHE_CORPO = 3
 
 const lista = (v) =>
   String(v ?? '')
@@ -289,41 +295,58 @@ export async function calcolaAttesa(repos, github, cfg, { ora = Date.now() } = {
 }
 
 const plurale = (n, uno, tanti) => (n === 1 ? uno : tanti)
-const quanto = (giorni) => (giorni == null ? '' : giorni < 1 ? ' da oggi' : ` da ${giorni} ${plurale(giorni, 'giorno', 'giorni')}`)
+const quanto = (giorni) => (giorni == null ? '' : giorni < 1 ? ' since today' : ` for ${giorni} ${plurale(giorni, 'day', 'days')}`)
 
 // La riga di un repository. Il nome è quello del repository: è quello che si confronta su GitHub, e un
 // repository con più servizi (un'API e il suo scheduler) ha un ramo solo. Puro.
 export function rigaAttesa(x, { linearUrl = null } = {}) {
   const nome = `\`${x.repo}\``
-  if (x.errore) return `⚠️ ${nome}: non letto da GitHub (${x.errore}), quindi qui non si sa cosa aspetta`
+  if (x.errore) return `${nome}: not read from GitHub (${x.errore}), so what waits is unknown`
   const pezzi = []
   if (x.inAttesa > 0) {
     const autori = x.autori.length > MAX_AUTORI ? `${x.autori.slice(0, MAX_AUTORI).join(', ')} +${x.autori.length - MAX_AUTORI}` : x.autori.join(', ')
     const ticket = x.ticket.slice(0, MAX_TICKET).map((k) => (linearUrl ? `<${linearUrl}${k}|${k}>` : k))
     if (x.ticket.length > MAX_TICKET) ticket.push(`+${x.ticket.length - MAX_TICKET}`)
     pezzi.push(
-      `${x.inAttesa} commit in staging e non in produzione${quanto(x.giorni)}` + (autori ? ` (${autori})` : '') + (ticket.length ? ` · ${ticket.join(', ')}` : ''),
+      `${x.inAttesa} ${plurale(x.inAttesa, 'commit', 'commits')} in staging, not in production${quanto(x.giorni)}` + (autori ? ` (${autori})` : '') + (ticket.length ? ` · ${ticket.join(', ')}` : ''),
     )
   }
-  const fermo = (tag, m) => `[${tag}] ultimo deploy su ${m.deploy}, il ramo è a ${m.punta}`
+  const fermo = (tag, m) => `[${tag}] last deploy at ${m.deploy}, branch at ${m.punta}`
   if (x.produzioneNonRilasciata) pezzi.push(fermo('PROD', x.produzioneNonRilasciata))
   if (x.stagingNonRilasciato) pezzi.push(fermo('STAGING', x.stagingNonRilasciato))
-  return `${x.vecchio ? '🔴 ' : ''}${nome}: ${pezzi.join(' · ')}`
+  return `${nome}: ${pezzi.join(' · ')}${x.vecchio ? ' · over a week' : ''}`
 }
 
 // Il messaggio intero, o `null` quando non c'è niente da dire. Puro.
 export function messaggioAttesa(righe = [], { linearUrl = null, publicUrl = null, erroreGenerale = null } = {}) {
-  if (erroreGenerale) return `${TITOLO}\n⚠️ i deploy non si sono potuti leggere (${erroreGenerale}): oggi non so dire cosa aspetta la produzione`
+  const link = publicUrl ? `\n<${publicUrl.replace(/\/$/, '')}/api/attesa?format=testo|details in Dadaguard>` : ''
+  if (erroreGenerale) {
+    return `⏭️ ${SEGNO} deploys not read (${erroreGenerale}): what waits for production is unknown today\n` +
+      'action: check that Dadaguard can read the deploy history' + link
+  }
   const dette = righe.filter(daDire).sort((a, b) => Number(Boolean(b.errore)) - Number(Boolean(a.errore)) || (b.giorni ?? -1) - (a.giorni ?? -1))
   if (!dette.length) return null
-  const link = publicUrl ? `\n<${publicUrl.replace(/\/$/, '')}/api/attesa?format=testo|Il dettaglio in Dadaguard>` : ''
-  return `${TITOLO}\n${dette.map((x) => `• ${rigaAttesa(x, { linearUrl })}`).join('\n')}${link}`
+  // ⚠️ quando qualcosa aspetta da più di una settimana o non si è letto: lì c'è da fare. Sotto la
+  // settimana è il ritmo normale dei rilasci, ✅.
+  const vecchi = dette.filter((x) => x.vecchio)
+  const illeggibili = dette.filter((x) => x.errore)
+  const giorni = Math.max(...dette.map((x) => x.giorni ?? 0))
+  const fatto = `${dette.length} ${plurale(dette.length, 'repo waits', 'repos wait')} for production` +
+    (giorni >= 1 ? ` · oldest ${giorni} ${plurale(giorni, 'day', 'days')}` : '')
+  const emoji = vecchi.length || illeggibili.length ? '⚠️' : '✅'
+  const corpo = dette.length > RIGHE_CORPO
+    ? [...dette.slice(0, RIGHE_CORPO - 1).map((x) => `• ${rigaAttesa(x, { linearUrl })}`), `• +${dette.length - RIGHE_CORPO + 1} more in Dadaguard`]
+    : dette.map((x) => `• ${rigaAttesa(x, { linearUrl })}`)
+  const azione = emoji === '✅' ? []
+    : vecchi.length ? [`action: release ${vecchi.map((x) => x.repo).slice(0, 3).join(', ')} or say in its ticket why it waits`]
+    : ['action: check that the Dadaguard GitHub App can read these repos']
+  return [`${emoji} ${SEGNO} ${fatto}`, ...corpo, ...azione].join('\n') + link
 }
 
 // La forma TESTO di `/api/attesa`: anche «allineato», che nel messaggio Slack si tace. Puro.
 export function testoAttesa(righe = []) {
-  if (!righe.length) return 'nessun repository applicativo da confrontare'
-  return righe.map((x) => (daDire(x) ? rigaAttesa(x).replace(/[*`]/g, '') : `${x.repo}: allineato`)).join('\n')
+  if (!righe.length) return 'no application repository to compare'
+  return righe.map((x) => (daDire(x) ? rigaAttesa(x).replace(/[*`]/g, '') : `${x.repo}: in line`)).join('\n')
 }
 
 // L'ora locale nel fuso dato: giorno (AAAA-MM-GG), ora, e se è un giorno feriale. Puro.
@@ -347,7 +370,7 @@ async function giaDettoOggi(cfg, ora, api) {
   return (r.messages ?? []).some(
     (m) =>
       ((io.user_id && m.user === io.user_id) || (io.bot_id && m.bot_id === io.bot_id)) &&
-      String(m.text ?? '').startsWith(TITOLO) &&
+      (String(m.text ?? '').split('\n')[0].includes(SEGNO) || String(m.text ?? '').startsWith(TITOLO_VECCHIO)) &&
       oraLocale(Number(m.ts) * 1000, cfg.fuso).giorno === oggi,
   )
 }
