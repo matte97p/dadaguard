@@ -21,7 +21,9 @@ import { envTag, causeLabel } from './slack.js'
 //   DADAGUARD_LINEAR_API_KEY       chiave API personale di Linear (scrittura delle issue)
 //   DADAGUARD_LINEAR_DESTINAZIONI  dove si apre il ticket, per destinazione dell'allarme (route.js):
 //                                  `main=<teamId>:<labelId>,<labelId>;data=<teamId>:<labelId>`.
-//                                  `cron` e una destinazione assente ricadono su `main`
+//                                  `cron` e una destinazione assente ricadono su `main`.
+//                                  `data=off` spegne i ticket di quella destinazione senza
+//                                  dirottarli su `main`; quelli già aperti si chiudono al verde
 //   DADAGUARD_LINEAR_PRIORITA      priorità Linear del ticket (default 2 = High; 1 = Urgent)
 //   DADAGUARD_LINEAR_ANCHE_STAGING 1 per aprire ticket anche per staging (di norma no: il suo load
 //                                  balancer sfarfalla più volte al giorno, e non è un cliente giù)
@@ -34,6 +36,10 @@ export function linearConfig(env = process.env) {
   for (const pezzo of String(env.DADAGUARD_LINEAR_DESTINAZIONI ?? '').split(';')) {
     const m = /^\s*([a-z]+)\s*=\s*([\w-]+)\s*(?::\s*([\w,\s-]*))?$/i.exec(pezzo)
     if (!m) continue
+    if (m[2].toLowerCase() === 'off' && m[3] == null) {
+      destinazioni[m[1].toLowerCase()] = { off: true }
+      continue
+    }
     const labelIds = (m[3] ?? '').split(',').map((x) => x.trim()).filter(Boolean)
     destinazioni[m[1].toLowerCase()] = { teamId: m[2], labelIds }
   }
@@ -49,8 +55,11 @@ export function linearConfig(env = process.env) {
 
 // Acceso solo se c'è tutto: la chiave, una destinazione principale e l'URL che fa da identità.
 export function linearAttivo(cfg) {
-  return Boolean(cfg?.apiKey && cfg.destinazioni?.main && cfg.publicUrl)
+  return Boolean(cfg?.apiKey && cfg.destinazioni?.main && !cfg.destinazioni.main.off && cfg.publicUrl)
 }
+
+// Dove va il ticket di una route: la sua destinazione, o `main` se non ne ha una. Puro.
+export const destinazioneDi = (destinazioni = {}, route) => destinazioni[route] ?? destinazioni.main
 
 // L'URL che lega un ticket alla sua risorsa. È anche un link vero alla dashboard, così l'allegato sul
 // ticket serve a chi lo apre e non solo a noi. Puro.
@@ -66,7 +75,8 @@ const diStaging = (account) => envTag(account) === ' [STAGING]'
 //   ora:     snapshot() del giro (nome, account, causa, dettaglio della risorsa)
 //   aperti:  { [key]: { id, identifier } } ticket aperti trovati su Linear
 // Ritorna { apri: [{ key, route, obs }], chiudi: [{ key, ticket }] }.
-export function pianoTicket(stato = {}, ora = {}, aperti = {}, { ancheStaging = false } = {}) {
+//   spenta:  (route) => true per una destinazione `off`: niente ticket nuovi, le chiusure restano
+export function pianoTicket(stato = {}, ora = {}, aperti = {}, { ancheStaging = false, spenta = () => false } = {}) {
   const apri = []
   const chiudi = []
   for (const [key, s] of Object.entries(stato)) {
@@ -76,7 +86,9 @@ export function pianoTicket(stato = {}, ora = {}, aperti = {}, { ancheStaging = 
     // che lo racconta già il job) non apre un ticket, e uno nato rosso prima dell'avvio nemmeno.
     if (s.confirmed !== 'down' || !s.alerted) continue
     if (!ancheStaging && diStaging(obs.accountKey ?? key.split('/')[0])) continue
-    apri.push({ key, route: s.route ?? 'main', obs })
+    const route = s.route ?? 'main'
+    if (spenta(route)) continue
+    apri.push({ key, route, obs })
   }
   for (const [key, ticket] of Object.entries(aperti)) {
     const s = stato[key]
@@ -161,7 +173,7 @@ async function statoDi(apiKey, teamId, tipo) {
 }
 
 async function apriTicket(cfg, { key, route, obs }, t) {
-  const dest = cfg.destinazioni[route] ?? cfg.destinazioni.main
+  const dest = destinazioneDi(cfg.destinazioni, route)
   const { title, description } = testoTicket(key, obs, { publicUrl: cfg.publicUrl, t })
   // In Triage se il team lo usa: è dove guarda chi smista. Senza, lo stato di default del team.
   const stateId = await statoDi(cfg.apiKey, dest.teamId, 'triage')
@@ -211,7 +223,8 @@ export async function giroTicket(cfg, stato, ora, { t = (k) => k, deps = {} } = 
   const apri = deps.apriTicket ?? apriTicket
   const chiudi = deps.chiudiTicket ?? chiudiTicket
   const aperti = await leggi(cfg.apiKey, prefissoRisorse(cfg.publicUrl))
-  const piano = pianoTicket(stato, ora, aperti, { ancheStaging: cfg.ancheStaging })
+  const spenta = (route) => Boolean(destinazioneDi(cfg.destinazioni, route)?.off)
+  const piano = pianoTicket(stato, ora, aperti, { ancheStaging: cfg.ancheStaging, spenta })
   const esito = { aperti: [], chiusi: [], falliti: 0 }
   for (const voce of piano.apri) {
     try {

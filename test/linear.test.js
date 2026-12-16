@@ -35,6 +35,14 @@ test('linearAttivo: senza chiave, senza main o senza URL pubblico resta spento',
   assert.equal(linearAttivo(undefined), false)
 })
 
+test('linearConfig: `off` spegne una destinazione, e `main=off` spegne tutto', () => {
+  const base = { DADAGUARD_LINEAR_API_KEY: 'k', DADAGUARD_PUBLIC_URL: 'https://x' }
+  const cfg = linearConfig({ ...base, DADAGUARD_LINEAR_DESTINAZIONI: 'main=team-pla:lab-bug;data=off' })
+  assert.deepEqual(cfg.destinazioni.data, { off: true })
+  assert.equal(linearAttivo(cfg), true)
+  assert.equal(linearAttivo(linearConfig({ ...base, DADAGUARD_LINEAR_DESTINAZIONI: 'main=off' })), false)
+})
+
 test('urlRisorsa: la chiave torna intera, anche con barre e pipe', () => {
   const key = 'production/production|ecs|app|api'
   const url = urlRisorsa('https://dg.example.com/', key)
@@ -70,6 +78,30 @@ test('pianoTicket: staging non apre ticket, se non su richiesta', () => {
   // un account infra (security, payer) non è staging
   const infra = { 'security/gw': { confirmed: 'down', alerted: true } }
   assert.equal(pianoTicket(infra, { 'security/gw': obs('gw', 'security') }, {}).apri.length, 1)
+})
+
+test('pianoTicket: una destinazione spenta non apre ticket e non ricade su main, ma chiude i suoi', () => {
+  const stato = {
+    'production/scraper': { confirmed: 'down', alerted: true, route: 'data' },
+    'production/api': { confirmed: 'down', alerted: true, route: 'main' },
+    'production/dataflow': { confirmed: 'up', alerted: false, route: 'data' },
+  }
+  const ora = { 'production/scraper': obs('scraper'), 'production/api': obs('api') }
+  const aperti = { 'production/dataflow': { id: 'i9', identifier: 'DAT-9' } }
+  const { apri, chiudi } = pianoTicket(stato, ora, aperti, { spenta: (r) => r === 'data' })
+  assert.deepEqual(apri.map((x) => x.key), ['production/api'])
+  assert.deepEqual(chiudi.map((x) => x.key), ['production/dataflow'])
+})
+
+test('giroTicket: con data=off un rosso di data non apre niente, nemmeno su main', async () => {
+  const cfg = linearConfig({ DADAGUARD_LINEAR_API_KEY: 'k', DADAGUARD_LINEAR_DESTINAZIONI: 'main=t;data=off', DADAGUARD_PUBLIC_URL: 'https://x' })
+  const stato = { 'production/scraper': { confirmed: 'down', alerted: true, route: 'data' } }
+  const aperti = []
+  const esito = await giroTicket(cfg, stato, { 'production/scraper': obs('scraper') }, {
+    deps: { ticketAperti: async () => ({}), apriTicket: async (_c, x) => (aperti.push(x.key), { identifier: 'PLA-1' }) },
+  })
+  assert.deepEqual(aperti, [])
+  assert.deepEqual(esito.aperti, [])
 })
 
 test('pianoTicket: chiude solo su un verde confermato, non su unknown né su una risorsa sparita', () => {
