@@ -18,6 +18,7 @@ import {
   DescribeCacheClustersCommand,
   DescribeReplicationGroupsCommand,
 } from '@aws-sdk/client-elasticache'
+import { BedrockClient, ListInferenceProfilesCommand } from '@aws-sdk/client-bedrock'
 import { clientOpts, cleanAwsReason } from './runtime/awsClient.js'
 import { managedResources } from './terraform/state.js'
 import { discoverSchedules, minutesToSchedule } from './schedules.js'
@@ -125,6 +126,54 @@ async function listBedrockModels(aws) {
     token = out.NextToken
   } while (token)
   return [...models].sort()
+}
+
+// I profili di inferenza APPLICATIVI, per dare un nome ai modelli scoperti. Su CloudWatch un profilo
+// applicativo pubblica le metriche col suo id (`ModelId=ab12cd34ef56`), dodici caratteri che in chat
+// non dicono niente: il 16/12/2026 tre allarmi «GIÙ» sono arrivati intestati a tre id, e la prima
+// domanda in canale è stata cosa fossero. Il nome lo sa solo Bedrock, quindi si chiede a lui, una
+// volta per scoperta. id → { nome, modello }, dove `modello` è il modello di base del profilo.
+async function listBedrockProfiles(aws) {
+  const client = new BedrockClient(clientOpts(aws))
+  const profili = new Map()
+  let token
+  do {
+    const r = await client.send(new ListInferenceProfilesCommand({ typeEquals: 'APPLICATION', nextToken: token }))
+    for (const p of r.inferenceProfileSummaries ?? []) {
+      if (!p.inferenceProfileId || !p.inferenceProfileName) continue
+      profili.set(p.inferenceProfileId, { nome: p.inferenceProfileName, modello: ultimoPezzo(p.models?.[0]?.modelArn) })
+    }
+    token = r.nextToken
+  } while (token)
+  return profili
+}
+
+// `arn:…:foundation-model/vendor.model-v1:0` → `vendor.model-v1:0`; un id nudo resta com'è.
+export function ultimoPezzo(arn) {
+  if (!arn) return null
+  const s = String(arn)
+  return s.slice(s.lastIndexOf('/') + 1) || null
+}
+
+// Un id di modello ha sempre il fornitore davanti col punto (`vendor.model`, `eu.vendor.model`); un
+// profilo applicativo è un id opaco senza punti, o il suo ARN. Solo per questi serve chiedere il nome.
+export const eProfiloApplicativo = (modelId) => /application-inference-profile\//.test(modelId) || !String(modelId).includes('.')
+
+// Il nome del profilo come lo si legge in chat. Il prefisso `<progetto>-<ambiente>-` che molti si
+// danno per tenere separati gli ambienti lo ripete già il tag `[PROD]` della riga, quindi si toglie;
+// senza quel prefisso il nome resta intero.
+export function nomeProfilo(nome) {
+  const corto = String(nome).replace(/^[a-z0-9]+-(?:production|prod|staging|stage|stg|development|dev|test)-/i, '')
+  return corto || String(nome)
+}
+
+// Il servizio di un modello Bedrock scoperto: col nome del profilo quando c'è, con l'id altrimenti
+// (profilo cancellato, permesso mancante). La chiave di lettura resta `model`, cioè l'id che CloudWatch
+// usa come dimension: il nome serve solo a chi legge.
+export function servizioBedrock(model, profili = new Map()) {
+  const p = profili.get(ultimoPezzo(model)) ?? null
+  if (!p) return { name: model, kind: 'bedrock', aws: { type: 'bedrock', model } }
+  return { name: nomeProfilo(p.nome), kind: 'bedrock', aws: { type: 'bedrock', model, profilo: p.nome, modello: p.modello } }
 }
 
 // Valori distinti di una dimension da ListMetrics (es. EndpointName per SageMaker). Best-effort.
@@ -276,6 +325,11 @@ export async function discover({ profile, roleArn, externalId, region, activeDay
     soft('loadbalancer', listLoadBalancers(aws), []),
     soft('elasticache', listCaches(aws), []),
   ])
+  // I nomi dei profili applicativi si chiedono solo se fra i modelli ce n'è uno: un account che chiama
+  // i modelli per id non paga la lettura, e non vede un problema di permessi che non lo riguarda.
+  const bedrockProfiles = bedrockModels.some(eProfiloApplicativo)
+    ? await soft('bedrock-profiles', listBedrockProfiles(aws), new Map())
+    : new Map()
   let lambdas = lam.names
   const lamDesc = lam.desc // FunctionName → Description (per la card, senza chiamate extra)
 
@@ -340,7 +394,7 @@ export async function discover({ profile, roleArn, externalId, region, activeDay
       return { name: family, kind: 'ecs-scheduled', aws: svcAws }
     }),
     ...asgs.map((n) => ({ name: n, kind: 'asg', aws: { type: 'asg', asg: n } })),
-    ...bedrockModels.map((model) => ({ name: model, kind: 'bedrock', aws: { type: 'bedrock', model } })),
+    ...bedrockModels.map((model) => servizioBedrock(model, bedrockProfiles)),
     ...smEndpoints.map((endpoint) => ({ name: endpoint, kind: 'sagemaker', aws: { type: 'sagemaker', endpoint } })),
     ...osDomains.map((d) => ({
       name: d.domain,

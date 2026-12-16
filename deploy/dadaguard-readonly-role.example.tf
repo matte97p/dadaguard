@@ -62,6 +62,7 @@ data "aws_iam_policy_document" "readonly" {
       "ec2:DescribeInstances", "ec2:DescribeInstanceStatus",
       "cloudwatch:GetMetricData",
       "cloudwatch:ListMetrics",          # discovery Bedrock: i ModelId invocati (metriche AWS/Bedrock)
+      "bedrock:ListInferenceProfiles",   # discovery Bedrock: il nome dei profili applicativi, che CloudWatch chiama per id
       "cloudwatch:DescribeAlarms",       # allarmi in stato ALARM correlati alla risorsa
       "cloudwatch:DescribeAlarmHistory", # storico della disponibilita (/api/history): quando un allarme e' entrato e uscito
       "cloudwatch:ListTagsForResource",  # allarmi detti da Dadaguard: i tag `team` e `severity` dell'allarme decidono canale ed emoji
