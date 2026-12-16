@@ -111,6 +111,25 @@ function perche(s, finestra, t) {
   return t('bedrock.sopraSoglia', { segnale: t(SEGNALE[s.key]), finestra, n: s.n, inv: s.inv, pct: s.pct, regola: testoRegola(s.profilo, t, t('soglia.unita.invocazioni')) })
 }
 
+// Il messaggio per la chat, nella forma dello standard dei messaggi: una testa che dice cosa succede
+// e quanto, al più due righe `•` coi dati che servono a capirlo, e una riga `action:` con cosa fare.
+// Esiste a parte dal summary, che resta quello della card: il 16/12/2026 il summary in chat usciva
+// tagliato a metà dei token («7.8k…») e intestato all'id del profilo, e la domanda in canale è stata
+// cosa fosse. `slackMessage` (notify/slack.js) mette la testa sulla riga dell'allarme e le altre sotto.
+export function testoAllarme(s, { cfg = {}, aws = {}, t = identityT, latMs = 0, finestre = null } = {}) {
+  const dati = []
+  if (cfg.modello) dati.push(t('bedrock.alert.modello', { modello: cfg.modello }))
+  if (latMs > 0) dati.push(t('bedrock.alert.latenza', { d: fmtMs(latMs) }))
+  const regola = [t('bedrock.alert.scatta', { regola: testoRegola(s.profilo, t, t('soglia.unita.chiamate')) }), finestre].filter(Boolean)
+  const regione = aws?.region ? t('bedrock.alert.regione', { r: aws.region }) : ''
+  return [
+    t(`bedrock.alert.${s.key}`, { n: s.n, inv: s.inv, pct: s.pct }),
+    ...(dati.length ? [`• ${dati.join(' · ')}`] : []),
+    `• ${regola.join(' · ')}`,
+    t(`bedrock.azione.${s.key}`, { regione }),
+  ].join('\n')
+}
+
 export async function bedrockRuntime(cfg, aws, opts = {}) {
   const t = opts.t ?? identityT
   // Iniettabile come `deps` in runOnce: le soglie sono la parte che si sbaglia, e va testata senza rete.
@@ -208,9 +227,11 @@ export async function bedrockRuntime(cfg, aws, opts = {}) {
   else if (adesso.length) coda.push(t('bedrock.appena', { window: acuL, conferma: winL }))
   if (colpevole) coda.push(perche(colpevole, nellOra.length ? winL : acuL, t, soglie.rafficaMinuti))
   const summary = [`${metrics.map((x) => `${x.value} ${x.label}`).join(' · ')} (${winL})`, ...coda].join(' · ')
+  const alert = colpevole ? testoAllarme(colpevole, { cfg, aws, t, latMs: Math.round(m.lat || 0), finestre: coda[0] ?? null }) : null
   return {
     status,
     summary,
+    ...(alert ? { alert } : {}),
     metrics,
     window: winL,
     acuteWindow: acuL,

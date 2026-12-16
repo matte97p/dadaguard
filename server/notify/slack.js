@@ -110,26 +110,42 @@ export function cleanDetail(s) {
   return `${testa}…${coda}`
 }
 
+// Un dettaglio su più righe è un messaggio nella forma dello standard: la prima riga è la testa, le
+// altre (righe `•` e `action:`) stanno sotto, una per riga. Si tengono al più `RIGHE_SOTTO`, ognuna
+// in una riga sola e col suo tetto: un check che sbaglia non deve poter scrivere un muro in canale.
+const RIGHE_SOTTO = 3
+function righeDettaglio(detail) {
+  const [testa, ...sotto] = String(detail ?? '').split('\n')
+  return { testa, sotto: sotto.map((r) => rigaSicura(r)).filter(Boolean).slice(0, RIGHE_SOTTO) }
+}
+
 export function slackMessage(transitions, { url = null, t = (k) => k } = {}) {
+  let ultimaHaSotto = false
   const lines = transitions.map((tr) => {
     const emoji = EMOJI[tr.kind] ?? EMOJI[tr.to] ?? EMOJI.down
     // Un alleggerimento arriva sullo stesso stato di un allarme (`degraded`): senza un'etichetta sua
     // si leggerebbe come un secondo rosso, cioè il contrario di quello che è successo.
     const stato = tr.kind === 'improvement' ? t('notify.status.improving') : t(`notify.status.${tr.to}`)
-    const parola = tr.kind === 'alert' ? causeLabel(tr, t) : ''
+    const { testa, sotto } = righeDettaglio(tr.detail)
+    // Un messaggio su più righe porta la sua testa, che dice già da dove viene il problema
+    // («Bedrock answers with errors…»): la parola della causa davanti la ripeterebbe.
+    const parola = tr.kind === 'alert' && !sotto.length ? causeLabel(tr, t) : ''
     const causa = parola ? ` · ${parola}` : ''
-    const pulito = cleanDetail(tr.detail)
-    const dettaglio = pulito ? `: ${pulito}` : ''
+    const pulito = cleanDetail(testa)
+    const dettaglio = pulito ? (sotto.length ? ` · ${pulito}` : `: ${pulito}`) : ''
     // Lo sforamento visto dalla sola finestra corta si DICE, invece di cambiare come suona la riga.
     // Prima quel flag serviva a non mettere il `<!channel>`, e tolto il tag sarebbe rimasto un dato
     // calcolato, propagato e provato che nessuno legge. Da qui in poi è una nota in coda, che è il
     // posto dello standard per la frase che dice cosa non sappiamo ancora.
     const forse = tr.provisional ? ` · ${t('notify.provisional')}` : ''
-    return `${mention()}${emoji} \`${tr.name}\`${envTag(tr.account)} ${stato}${causa}${dettaglio}${forse}`
+    ultimaHaSotto = sotto.length > 0
+    const riga = `${mention()}${emoji} \`${tr.name}\`${envTag(tr.account)} ${stato}${causa}${dettaglio}${forse}`
+    return [riga, ...sotto].join('\n')
   })
   // Il link chiude l'ultima riga con lo stesso "·" e la stessa etichetta dei messaggi di deploy, che
   // già rimandano qui: chi li legge riconosce la porta.
-  const link = url ? ` · <${url}|${t('notify.open')}>` : ''
+  // Sotto un messaggio su più righe il link va a capo, in fondo, come nei cron.
+  const link = url ? `${ultimaHaSotto ? '\n' : ' · '}<${url}|${t('notify.open')}>` : ''
   return { text: lines.join('\n') + link }
 }
 
