@@ -13,7 +13,8 @@ import {
   testoAttesa,
   oraLocale,
   giroAttesa,
-  TITOLO,
+  SEGNO,
+  TITOLO_VECCHIO,
   DEPLOY_IN_CORSO_MS,
   ramiAttesa,
   commitDaLeggere,
@@ -136,17 +137,27 @@ test('il messaggio: tace se niente aspetta, una riga per repository, gli errori 
     { linearUrl: 'https://linear.example/issue/', publicUrl: 'https://guard.example/' },
   )
   const righe = testo.split('\n')
-  assert.equal(righe[0], TITOLO)
-  assert.match(righe[1], /^• ⚠️ `admin`: non letto da GitHub \(.*HTTP 404\)/)
-  assert.equal(righe[2], '• 🔴 `api`: 2 commit in staging e non in produzione da 9 giorni (rossi-dev) · <https://linear.example/issue/ENG-1|ENG-1>')
-  assert.equal(righe[3], '<https://guard.example/api/attesa?format=testo|Il dettaglio in Dadaguard>')
+  assert.equal(righe[0], `⚠️ ${SEGNO} 2 repos wait for production · oldest 9 days`)
+  assert.match(righe[1], /^• `admin`: not read from GitHub \(.*HTTP 404\)/)
+  assert.equal(righe[2], '• `api`: 2 commits in staging, not in production for 9 days (rossi-dev) · <https://linear.example/issue/ENG-1|ENG-1> · over a week')
+  assert.equal(righe[3], 'action: release api or say in its ticket why it waits')
+  assert.equal(righe[4], '<https://guard.example/api/attesa?format=testo|details in Dadaguard>')
   assert.ok(!testo.includes('<!channel>'))
-  assert.match(messaggioAttesa([], { erroreGenerale: 'AccessDenied' }), /non si sono potuti leggere \(AccessDenied\)/)
+  assert.ok(!testo.includes('*'), 'niente grassetti')
+  assert.match(messaggioAttesa([], { erroreGenerale: 'AccessDenied' }), /^⏭️ `release-wait` \[PROD\] deploys not read \(AccessDenied\)/)
+})
+
+test('il messaggio: sotto la settimana è verde, oltre tre repository rimanda a Dadaguard', () => {
+  const r = (repo, giorni) => ({ repo, inAttesa: 1, giorni, autori: [], ticket: [] })
+  const verde = messaggioAttesa([r('web', 1)])
+  assert.equal(verde, `✅ ${SEGNO} 1 repo waits for production · oldest 1 day\n• \`web\`: 1 commit in staging, not in production for 1 day`)
+  const tanti = messaggioAttesa([r('a', 4), r('b', 3), r('c', 2), r('d', 1), r('e', 0)]).split('\n')
+  assert.deepEqual(tanti.slice(1), ['• `a`: 1 commit in staging, not in production for 4 days', '• `b`: 1 commit in staging, not in production for 3 days', '• +3 more in Dadaguard'])
 })
 
 test('il testo dell’API dice anche «allineato», senza la formattazione di Slack', () => {
   const t = testoAttesa([{ repo: 'web', inAttesa: 0, autori: [], ticket: [] }, { repo: 'api', inAttesa: 1, giorni: 0, autori: [], ticket: [], produzioneNonRilasciata: { punta: '2222222', deploy: '1111111', servizio: 'api' } }])
-  assert.equal(t, 'web: allineato\napi: 1 commit in staging e non in produzione da oggi · [PROD] ultimo deploy su 1111111, il ramo è a 2222222')
+  assert.equal(t, 'web: in line\napi: 1 commit in staging, not in production since today · [PROD] last deploy at 1111111, branch at 2222222')
 })
 
 test('l’ora locale: Roma d’inverno è UTC+1, e il sabato non è feriale', () => {
@@ -219,7 +230,7 @@ test('il giro: fuori orario non fa niente, all’ora giusta scrive una volta, e 
   assert.equal((await giroAttesa(cfgBase, { ...deps, ora: ORA })).inviato, true)
   assert.equal((await giroAttesa(cfgBase, { ...deps, ora: ORA + 5 * 60_000 })).motivo, 'già fatto oggi')
   assert.equal(scritti.length, 1)
-  assert.match(scritti[0].text, /^\*Cosa aspetta la produzione\*\n• `api`: 1 commit/)
+  assert.match(scritti[0].text, /^✅ `release-wait` \[PROD\] 1 repo waits for production[^\n]*\n• `api`: 1 commit/)
   assert.equal(scritti[0].channel, 'C1')
   await giroAttesa(cfgBase, { ...deps, ora: ORA + GIORNO })
   assert.equal(scritti.length, 2)
@@ -227,12 +238,12 @@ test('il giro: fuori orario non fa niente, all’ora giusta scrive una volta, e 
 
 test('il giro: dopo un riavvio la cronologia del canale impedisce il doppio messaggio, ma solo se è del bot', async () => {
   const ts = String((ORA - 10 * 60_000) / 1000)
-  const { api, scritti } = slackFinto([{ text: `${TITOLO}\n• ...`, ts, user: 'UBOT' }])
+  const { api, scritti } = slackFinto([{ text: `✅ ${SEGNO} 1 repo waits for production\n• ...`, ts, user: 'UBOT' }])
   const r = await giroAttesa(cfgBase, { leggiDeploy: async () => perAccount, github: githubFinto(), api, mem: {}, ora: ORA })
   assert.equal(r.motivo, 'già detto oggi')
   assert.equal(scritti.length, 0)
 
-  const citato = slackFinto([{ text: `${TITOLO} c'è stamattina?`, ts, user: 'UPERSONA' }])
+  const citato = slackFinto([{ text: `${SEGNO} c'è stamattina?`, ts, user: 'UPERSONA' }])
   await giroAttesa(cfgBase, { leggiDeploy: async () => perAccount, github: githubFinto(), api: citato.api, mem: {}, ora: ORA })
   assert.equal(citato.scritti.length, 1)
 })
@@ -377,4 +388,12 @@ test('il client GitHub: l’ultima promozione è la PR mergiata più recente da 
   const q = chiamate.find((u) => u.includes('/pulls?'))
   assert.match(q, /base=main/)
   assert.match(q, /head=acme%3Astaging/)
+})
+
+test('il giro: un messaggio del bot nella forma di prima conta ancora come già detto', async () => {
+  const ts = String((ORA - 10 * 60_000) / 1000)
+  const { api, scritti } = slackFinto([{ text: `${TITOLO_VECCHIO}\n• ...`, ts, user: 'UBOT' }])
+  const r = await giroAttesa(cfgBase, { leggiDeploy: async () => perAccount, github: githubFinto(), api, mem: {}, ora: ORA })
+  assert.equal(r.motivo, 'già detto oggi')
+  assert.equal(scritti.length, 0)
 })
