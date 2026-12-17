@@ -57,9 +57,9 @@ import { regioneDaUrl } from './eventi.js'
 // si raggruppa solo quello che si sa già.
 //
 // Dove: prima le regole dei canali (DADAGUARD_ALLARMI_CANALI), che prendono un allarme dal valore del
-// suo tag `dadaguard:slack` o dal suo nome breve; poi il tag `team` (o `dadaguard:team`), se è `data`,
-// manda nel canale della squadra data; sennò decide la regola delle squadre del quadro
-// (DADAGUARD_QUADRO_SQUADRE) sul nome; tutto il resto nel canale principale. Il rientro va dove è
+// suo tag `dadaguard:slack` o dal suo nome breve; poi la squadra, dal tag `team` (o `dadaguard:team`)
+// o, senza tag, dalla regola delle squadre del quadro (DADAGUARD_QUADRO_SQUADRE) sul nome, manda nel
+// canale di quella squadra (DADAGUARD_ALLARMI_SQUADRE_CANALI); tutto il resto nel canale principale. Il rientro va dove è
 // andato l'allarme, perché tag e nome sono gli stessi.
 //
 // La lingua: `DADAGUARD_ALLARMI_LANG`, inglese di default. Le DESCRIZIONI degli allarmi le scrive chi li
@@ -70,7 +70,11 @@ import { regioneDaUrl } from './eventi.js'
 //   DADAGUARD_ALLARMI_CANALE        id del canale (`C0…`) dove il bot scrive gli allarmi. Col bot il
 //                                   messaggio ha un thread, e i log ci vanno dentro. Senza, si usa il
 //                                   webhook principale e i log stanno in coda al messaggio, più corti
-//   DADAGUARD_ALLARMI_DATA_CANALE   il canale della squadra data (lo stesso del watchdog)
+//   DADAGUARD_ALLARMI_SQUADRE_CANALI  il canale degli allarmi di ogni squadra, scritto dal bot:
+//                                   `platform=C0AAA;product=C0BBB`. Una squadra che non c'è va nel
+//                                   canale principale
+//   DADAGUARD_ALLARMI_DATA_CANALE   il canale della squadra data (lo stesso del watchdog). Vale come
+//                                   `data=` della riga sopra, se lì `data` non c'è
 //   DADAGUARD_ALLARMI_CANALI        canali dedicati a una parte degli allarmi, scritti dal bot:
 //                                   `C0AAA=pipeline-a,ingest-*;C0BBB=pipeline-b,legacy-*`. Un elemento
 //                                   SENZA `*` è il valore del tag `dadaguard:slack` dell'allarme; uno
@@ -89,6 +93,7 @@ export function allarmiConfig(env = process.env) {
     coda: env.DADAGUARD_ALLARMI_CODA || null,
     canale: env.DADAGUARD_ALLARMI_CANALE || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
+    canaliSquadre: canaliDelleSquadre(env.DADAGUARD_ALLARMI_SQUADRE_CANALI),
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
@@ -236,6 +241,24 @@ export async function messaggioGiaScritto(canale, testo, { api, da }) {
 // tradurli. Pura.
 export function squadraDaTag(tag = {}) {
   return String(tag.team ?? tag[CHIAVI.team] ?? '').trim().toLowerCase()
+}
+
+// DADAGUARD_ALLARMI_SQUADRE_CANALI: `squadra=canale;…` → `{ squadra: canale }`, squadre in minuscolo.
+// Le coppie senza squadra o senza canale si scartano. Pura.
+export function canaliDelleSquadre(riga = '') {
+  const out = {}
+  for (const coppia of String(riga ?? '').split(';')) {
+    const [squadra, canale] = coppia.split('=').map((x) => x?.trim())
+    if (squadra && canale) out[squadra.toLowerCase()] = canale
+  }
+  return out
+}
+
+// Il canale della squadra: quello della mappa, e per `data` anche DADAGUARD_ALLARMI_DATA_CANALE.
+// `null` se la squadra non ne ha uno. Pura.
+export function canaleDellaSquadra(cfg = {}, squadra = '') {
+  if (!squadra) return null
+  return cfg.canaliSquadre?.[squadra] ?? (squadra === 'data' ? cfg.canaleData ?? null : null)
 }
 
 // Le regole di DADAGUARD_ALLARMI_CANALI, nell'ordine scritto: `canale=elemento,elemento;…`. Gli
@@ -844,10 +867,11 @@ export async function gestisci(a, cfg, deps = {}) {
 
   const squadra = squadraDaTag(tag) || squadraDiRegole(regoleSquadre(cfg.squadre), [], [stripOrgEnv(a.nome)])
   const dedicato = cfg.botToken ? canaleDaRegole(cfg.canali, tag, stripOrgEnv(a.nome)) : null
+  const diSquadra = cfg.botToken ? canaleDellaSquadra(cfg, squadra) : null
   const dove = dedicato
     ? { canale: dedicato }
-    : squadra === 'data' && cfg.canaleData && cfg.botToken
-      ? { canale: cfg.canaleData }
+    : diSquadra
+      ? { canale: diSquadra }
       : cfg.canale && cfg.botToken
         ? { canale: cfg.canale }
         : cfg.webhook

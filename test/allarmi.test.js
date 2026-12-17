@@ -29,6 +29,8 @@ import {
   padreAperto,
   regoleCanali,
   canaleDaRegole,
+  canaliDelleSquadre,
+  canaleDellaSquadra,
   interrotta,
   messaggioGiaScritto,
 } from '../server/notify/allarmi.js'
@@ -401,6 +403,39 @@ test('gestisci: tag team=data → canale data', async () => {
   const f = finti({ tag: [{ Key: 'team', Value: 'data' }] })
   await gestisci(normalizzaAllarme(evento()), cfg, f.deps)
   assert.equal(f.inviati[0].channel, 'CDATA')
+})
+
+test('canaliDelleSquadre: coppie squadra=canale, squadre in minuscolo, coppie vuote scartate', () => {
+  assert.deepEqual(canaliDelleSquadre('Platform=CPLAT; product = CPROD;=CX;data=;solo'), { platform: 'CPLAT', product: 'CPROD' })
+  assert.deepEqual(canaliDelleSquadre(undefined), {})
+})
+
+test('canaleDellaSquadra: la mappa vince, DATA_CANALE resta per data, il resto null', () => {
+  const c = { canaliSquadre: { platform: 'CPLAT' }, canaleData: 'CDATA' }
+  assert.equal(canaleDellaSquadra(c, 'platform'), 'CPLAT')
+  assert.equal(canaleDellaSquadra(c, 'data'), 'CDATA')
+  assert.equal(canaleDellaSquadra({ ...c, canaliSquadre: { data: 'CDATA2' } }, 'data'), 'CDATA2')
+  assert.equal(canaleDellaSquadra(c, 'product'), null)
+  assert.equal(canaleDellaSquadra(c, ''), null)
+})
+
+test('gestisci: ogni squadra nel suo canale, una squadra senza canale nel principale', async () => {
+  const conSquadre = { ...cfg, canaliSquadre: canaliDelleSquadre('platform=CPLAT;product=CPROD') }
+  for (const [team, atteso] of [['platform', 'CPLAT'], ['product', 'CPROD'], ['data', 'CDATA'], ['security', 'CMAIN']]) {
+    const f = finti({ tag: [{ Key: 'team', Value: team }] })
+    await gestisci(normalizzaAllarme(evento()), conSquadre, f.deps)
+    assert.equal(f.inviati[0].channel, atteso, team)
+  }
+  const senzaTag = finti()
+  await gestisci(normalizzaAllarme(evento()), conSquadre, senzaTag.deps)
+  assert.equal(senzaTag.inviati[0].channel, 'CMAIN')
+})
+
+test('gestisci: il rientro torna nel canale della squadra', async () => {
+  const conSquadre = { ...cfg, canaliSquadre: canaliDelleSquadre('platform=CPLAT') }
+  const f = finti({ tag: [{ Key: 'team', Value: 'platform' }], storia: [] })
+  await gestisci(normalizzaAllarme(evento({ stato: 'OK', prima: 'ALARM' })), conSquadre, f.deps)
+  assert.equal(f.inviati[0]?.channel, 'CPLAT')
 })
 
 test('gestisci: tag dadaguard:team=data → canale data', async () => {
