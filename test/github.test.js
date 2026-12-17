@@ -15,6 +15,7 @@ import {
   applicaTest,
   jobsRossi,
   runnerPerso,
+  annullatoDallaCoda,
   nuovoGithub,
   GIRI_PER_GITHUB,
 } from '../server/notify/github.js'
@@ -329,4 +330,17 @@ test('righeErrore: le righe prima del primo errore e gli errori, senza orari né
   assert.deepEqual(righeErrore(log), ['collected 12 items', 'FAILED tests/test_api.py::test_login - AssertionError: assert 500 == 200', '1 failed, 11 passed'])
   assert.deepEqual(righeErrore('tutto verde'), [])
   assert.deepEqual(righeErrore('2026-10-21T09:40:00Z ##[error]ruff: E501 line too long (password=hunter2)'), ['ruff: E501 line too long (password=***)'])
+})
+
+test('annullato dalla coda di concorrenza: un altro run ha preso il posto, il commit non è rosso', async () => {
+  const CODA = [{ message: 'Canceling since a higher priority waiting request for docs exists' }, { message: 'The operation was canceled.' }]
+  const annullato = () => [{ id: 61, name: 'docs', conclusion: 'cancelled' }]
+  const leggi = async (opts) => (await nuovoGithub(CFG, { fetch: githubFinto({ runs: () => [run(9, { conclusion: 'cancelled' })], ...opts }).fetch }).leggi(REPO, { ora: ORA })).get('produzione|acme/api')
+  assert.equal(await leggi({ jobs: annullato, annotazioni: () => CODA }), undefined, 'tolto dalla coda: niente allarme')
+  assert.equal((await leggi({ jobs: annullato, annotazioni: () => [{ message: 'The operation was canceled.' }] })).stato, 'fallito', 'annullato a mano: resta rosso')
+  assert.equal((await leggi({ jobs: annullato })).stato, 'fallito', 'annotazioni non lette: resta rosso')
+  const misto = await leggi({ jobs: () => [...annullato(), { id: 62, name: 'test', conclusion: 'failure' }], annotazioni: (p) => (p.includes('/61/') ? CODA : [{ message: 'Process completed with exit code 1.' }]) })
+  assert.equal(misto.stato, 'fallito', 'un job rosso davvero accanto a uno annullato: resta rosso')
+  assert.equal(annullatoDallaCoda([], []), false)
+  assert.equal(annullatoDallaCoda([{ conclusion: 'failure' }], [CODA.map((a) => a.message)]), false, 'solo i job annullati')
 })

@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Run annullato dalla coda di concorrenza: niente allarme** (17/12/2026). Un run tolto dal suo gruppo
+  di concorrenza (`Canceling since a higher priority waiting request`), per esempio da una pull request
+  partita subito dopo un merge, finiva nel canale come `deploy NOT started` sul servizio di quel
+  repository. Ora, se tutti i job rossi del commit portano quell'annotazione, il commit non è rosso.
+  Un annullamento a mano, o annotazioni non lette, restano rossi come prima.
 - **Runner perso e rilancio automatico: niente allarme mentre la CI rilancia** (15/12/2026). Con
   `DADAGUARD_GITHUB_RILANCIO_RUNNER_PERSI=1`, un run perso al primo tentativo non scrive niente per 15
   minuti dalla sua fine: se il rilancio passa, nessun messaggio; se fallisce, `runner lost again`; se
