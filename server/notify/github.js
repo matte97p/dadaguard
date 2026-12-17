@@ -73,6 +73,10 @@ const FALLITI = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure']
 // errore: la prima da sola non è un test rotto, la seconda sì.
 const RUNNER_PERSO = 'The self-hosted runner lost communication with the server'
 const PASSO_FALLITO = 'Process completed with exit code'
+// L'annotazione con cui GitHub chiude un job annullato dal gruppo di concorrenza: è partito un altro
+// run nella stessa coda (spesso di un altro ramo, anche una pull request) e questo è stato tolto.
+// Non è un test rotto e non dice niente del commit.
+const SUPERATO = 'Canceling since a higher priority waiting request'
 // I job dei run finiti tenuti in memoria per i tempi dei deploy: qualche decina di repository per le
 // ultime build di ognuno sta largamente sotto.
 const MAX_RUN_IN_MEMORIA = 2000
@@ -223,6 +227,17 @@ export function runnerPerso(annotazioni) {
     const m = (msgs ?? []).map((x) => String(x ?? ''))
     return m.some((x) => x.startsWith(RUNNER_PERSO)) && !m.some((x) => x.startsWith(PASSO_FALLITO))
   })
+}
+
+// Se TUTTI i job rossi sono stati annullati dal gruppo di concorrenza: un altro run ha preso il posto
+// di questo, e il commit non ha niente di rosso. Un job annullato a mano non porta l'annotazione e
+// resta rosso; un job senza annotazioni lette pure. Puro/testabile.
+export function annullatoDallaCoda(jobs, annotazioni) {
+  const rossi = (jobs ?? []).filter((j) => FALLITI.has(j.conclusion))
+  const lista = [...(annotazioni ?? [])]
+  if (!rossi.length || lista.length !== rossi.length) return false
+  if (!rossi.every((j) => j.conclusion === 'cancelled')) return false
+  return lista.every((msgs) => (msgs ?? []).some((x) => String(x ?? '').startsWith(SUPERATO)))
 }
 
 // Le righe che dicono perché un job è rosso, dal suo log: quelle marcate `##[error]` (tranne il
@@ -524,6 +539,18 @@ export function nuovoGithub(cfg, deps = {}) {
       try {
         const jobs = []
         for (const id of s.runFalliti) jobs.push(...(await jobsDi({ owner, repo, id, finito: true }, { ora })))
+        // Annullato dalla coda di concorrenza: un altro run ha preso il suo posto, non c'è niente di
+        // rosso da dire. Senza, un run di una pull request che toglie quello del ramo di rilascio
+        // finiva nel canale come «deploy NOT started».
+        const annullati = jobs.filter((j) => j.conclusion === 'cancelled' && j.id)
+        if (annullati.length && annullati.length === jobs.filter((j) => FALLITI.has(j.conclusion)).length) {
+          const annotazioni = []
+          for (const j of annullati) annotazioni.push(await annotazioniDi({ owner, repo, id: j.id }, { ora }).catch(() => null))
+          if (annotazioni.every(Boolean) && annullatoDallaCoda(annullati, annotazioni)) {
+            stati.delete(k)
+            continue
+          }
+        }
         const checks = jobsRossi(jobs)
         if (checks.length) s.checks = checks
         // Runner perso: l'allarme lo dice invece di «CI check failed». Un'annotazione non letta lascia
