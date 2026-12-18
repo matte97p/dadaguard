@@ -37,9 +37,16 @@ function diSquadraData(transition, { repoData = [], regole = null } = {}) {
 //           suo o il cui nome risponde a un suo glob (`DADAGUARD_QUADRO_SQUADRE`, la stessa riga del
 //           quadro dei deploy): un guasto di uno scraper lo deve vedere chi lo possiede, non il canale
 //           di tutti
-export function routeOf(transition, { notifyCronFailed = false, repoData = [], regole = null } = {}) {
+// A staging account, by its label: the same test as the `[STAGING]` tag of the messages. Pure.
+export function diStaging(transition) {
+  return /^(stag|stg)/i.test(String(transition?.account ?? '').trim())
+}
+
+export function routeOf(transition, { notifyCronFailed = false, repoData = [], regole = null, staging = false } = {}) {
   const isCron = TIPI_CRON.includes(transition.type) && transition.outcome != null
   if (isCron && transition.outcome === 'failed' && !notifyCronFailed) return null
+  // With a staging channel configured, staging never reaches the production channels, whatever team.
+  if (staging && diStaging(transition)) return 'staging'
   if (diSquadraData(transition, { repoData, regole })) return 'data'
   if (isCron && transition.kind === 'alert' && transition.outcome === 'missed') return 'cron'
   return 'main'
@@ -49,10 +56,10 @@ export function routeOf(transition, { notifyCronFailed = false, repoData = [], r
 // ricordato nello stato): un rosso che nessuno chiude lascia un canale pieno di allarmi di cui
 // non sai quali sono ancora aperti. Vale anche per gli alleggerimenti (`improvement`), che sono
 // aggiornamenti sullo stesso allarme: seguirlo altrove spezzerebbe il filo in due canali.
-export function splitByRoute(transitions, { routeMemory = {}, notifyCronFailed = false, repoData = [], regole = null } = {}) {
-  const out = { main: [], cron: [], data: [], skipped: [] }
+export function splitByRoute(transitions, { routeMemory = {}, notifyCronFailed = false, repoData = [], regole = null, staging = false } = {}) {
+  const out = { main: [], cron: [], data: [], staging: [], skipped: [] }
   for (const tr of transitions) {
-    const opts = { notifyCronFailed, repoData, regole }
+    const opts = { notifyCronFailed, repoData, regole, staging }
     const dest = tr.kind === 'alert' ? routeOf(tr, opts) : (routeMemory[tr.key] ?? routeOf(tr, opts))
     if (!dest) {
       out.skipped.push(tr)

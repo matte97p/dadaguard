@@ -35,6 +35,10 @@ import { configMessaggiPersonali, giroMessaggiPersonali } from './messaggiPerson
 //                                  Dividono il canale data: una risorsa della squadra il cui tag
 //                                  `dadaguard:slack` o il cui nome risponde a una regola va nel canale
 //                                  di quella regola, le altre nel canale data
+//   DADAGUARD_STAGING_CANALE       optional: channel id (`C0…`) for everything of a staging account,
+//                                  written by the bot (DADAGUARD_SLACK_BOT_TOKEN, invited there). Keeps
+//                                  staging out of the production channels. Missing → staging goes where
+//                                  production goes
 //   DADAGUARD_NOTIFY_CRON_FAILED   1 per riattivare anche i cron CADUTI (di norma taciuti: li scrive
 //                                  già il job stesso, con più dettaglio)
 //   DADAGUARD_WATCH_INTERVAL  secondi tra i giri (default 300: per i cron 5 minuti sono abbondanti,
@@ -63,6 +67,7 @@ export function watchConfig(env = process.env) {
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     webhookCron: env.DADAGUARD_SLACK_WEBHOOK_CRON || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
+    canaleStaging: env.DADAGUARD_STAGING_CANALE || null,
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
     repoData: quadroConfig(env).squadre.data ?? [],
@@ -173,7 +178,8 @@ export async function runOnce(cfg, deps = {}) {
       .filter(([, v]) => v?.route)
       .map(([k, v]) => [k, v.route]),
   )
-  const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData, regole: cfg.regole })
+  const staging = Boolean(cfg.canaleStaging && cfg.botToken)
+  const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData, regole: cfg.regole, staging })
   const destinazioni = [
     ['main', gruppi.main, cfg.webhook],
     // senza un webhook dedicato ai cron, «mai partito» va nel principale: meglio nel posto sbagliato
@@ -186,6 +192,7 @@ export async function runOnce(cfg, deps = {}) {
       lista,
       canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.webhook,
     ]),
+    ['staging', gruppi.staging, staging ? { canale: cfg.canaleStaging } : cfg.webhook],
   ]
 
   let ok = true
