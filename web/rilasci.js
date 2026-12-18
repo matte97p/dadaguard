@@ -5,6 +5,7 @@ import { esitoBuild } from './adattatori.js'
 import { isByHand } from './deployKinds.js'
 import { statoCron, motivoCorsa, statoReaper } from '../shared/cron.js'
 import { comandoAws, linkAws } from '../shared/accessoAws.js'
+import { filtriTag } from '../shared/tagFiltro.js'
 import { accessoPer } from './accesso.js'
 
 // ── Deploy ──────────────────────────────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ export const VISTE_CRON = ['elenco', 'andamento']
 export function vistaIniziale(search = '', salvata = null) {
   const q = new URLSearchParams(search || '')
   if (VISTE_CRON.includes(q.get('vista'))) return q.get('vista')
-  if (q.get('cron') || q.get('q') || soloProblemiDaUrl(search)) return 'elenco'
+  if (q.get('cron') || q.get('q') || soloProblemiDaUrl(search) || filtriTagDaUrl(search).length) return 'elenco'
   return VISTE_CRON.includes(salvata) ? salvata : 'elenco'
 }
 
@@ -114,6 +115,13 @@ export function vistaIniziale(search = '', salvata = null) {
 // della pagina Servizi (`filters.js`). Pura.
 export function soloProblemiDaUrl(search = '') {
   return new URLSearchParams(search || '').get('problems') === '1'
+}
+
+// `?tag=<chiave>:<valore>` (anche ripetuto, e valgono insieme) apre l'elenco dei soli cron coi tag
+// indicati: e' il link di un riepilogo che riguarda un gruppo di cron, per esempio quelli di un team.
+// Torna le stringhe `chiave:valore` valide, nell'ordine dell'indirizzo, senza doppioni. Pura.
+export function filtriTagDaUrl(search = '') {
+  return filtriTag(new URLSearchParams(search || '').getAll('tag')).map((f) => `${f.chiave}:${f.valore}`)
 }
 
 // Il reaper di un job, quando è un PROBLEMA: la riga prende il suo stato (`statoCron`), e il

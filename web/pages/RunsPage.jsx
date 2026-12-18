@@ -4,7 +4,7 @@ import { usePoll } from '../usePoll.js'
 import { fmtAgo, fmtMs, fmtSchedule } from '../format.js'
 import { matchesAny, isFiltering, queryCerca } from '../filters.js'
 import { rangoLivello } from '../adattatori.js'
-import { livelloCorsa, durataCorsa, durataTipica, motivoCorsa, statoCron, nomeCron, accorciaDalCentro, avvisoReaper, vistaIniziale, soloProblemiDaUrl } from '../rilasci.js'
+import { livelloCorsa, durataCorsa, durataTipica, motivoCorsa, statoCron, nomeCron, accorciaDalCentro, avvisoReaper, vistaIniziale, soloProblemiDaUrl, filtriTagDaUrl } from '../rilasci.js'
 import { contaCron, verdettoCron } from '../../shared/cron.js'
 import { useTick } from '../components/runBits.jsx'
 import RunTimeline from '../components/RunTimeline.jsx'
@@ -170,6 +170,15 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
   const [soloProblemi, setSoloProblemi] = useState(() =>
     typeof window === 'undefined' ? false : soloProblemiDaUrl(window.location.search),
   )
+  // Filtri per tag (`?tag=team:data`): li applica il server, che conosce i tag dei job. Ognuno e' una
+  // stringa `chiave:valore`; i menu (`data.filtriTag`) offrono le chiavi scelte da chi installa.
+  const [filtriTag, setFiltriTag] = useState(() =>
+    typeof window === 'undefined' ? [] : filtriTagDaUrl(window.location.search),
+  )
+  const chiaveDi = (f) => f.slice(0, f.lastIndexOf(':')).toLowerCase()
+  const scegliTag = (chiave, valore) =>
+    setFiltriTag((prima) => [...prima.filter((f) => chiaveDi(f) !== chiave.toLowerCase()), ...(valore ? [`${chiave}:${valore}`] : [])])
+  const queryTag = filtriTag.map((f) => `&tag=${encodeURIComponent(f)}`).join('')
   const [query, setQuery] = useState('')
   const [cercaServer, setCercaServer] = useState('')
   useEffect(() => {
@@ -205,7 +214,7 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
   // avanzare, ma senza chiamare AWS quando nessuno guarda. `refreshKey` = il tasto Aggiorna globale.
   // Con un cron scelto la ricerca non va al server: quel cron e' gia' l'unico chiesto.
   const { data, loading, error } = usePoll(
-    `/api/runs?minutes=${minutes}&lang=${lang}${soloCron ? `&cron=${encodeURIComponent(soloCron)}&limit=25` : queryCerca(cercaServer)}&k=${refreshKey ?? 0}`,
+    `/api/runs?minutes=${minutes}&lang=${lang}${soloCron ? `&cron=${encodeURIComponent(soloCron)}&limit=25` : queryCerca(cercaServer)}${queryTag}&k=${refreshKey ?? 0}`,
     { intervalMs: 30_000 },
   )
 
@@ -346,6 +355,28 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
         <button type="button" className="rl-chip" aria-pressed={soloProblemi} onClick={() => setSoloProblemi((v) => !v)}>
           {t('runs.onlyProblems')}
         </button>
+        {Object.entries(data?.filtriTag ?? {}).map(([chiave, valori]) => {
+          const attivo = filtriTag.find((f) => chiaveDi(f) === chiave.toLowerCase())
+          const scelto = attivo ? attivo.slice(attivo.lastIndexOf(':') + 1) : ''
+          const lista = scelto && !valori.some((v) => v.toLowerCase() === scelto.toLowerCase()) ? [...valori, scelto] : valori
+          return (
+            <select key={chiave} className="tp-select" aria-label={chiave} value={lista.find((v) => v.toLowerCase() === scelto.toLowerCase()) ?? ''} onChange={(e) => scegliTag(chiave, e.target.value)}>
+              <option value="">{t('runs.tagTutti', { chiave })}</option>
+              {lista.map((v) => (
+                <option key={v} value={v}>
+                  {chiave}: {v}
+                </option>
+              ))}
+            </select>
+          )
+        })}
+        {filtriTag
+          .filter((f) => !Object.keys(data?.filtriTag ?? {}).some((k) => k.toLowerCase() === chiaveDi(f)))
+          .map((f) => (
+            <button key={f} type="button" className="rl-chip" aria-pressed="true" onClick={() => setFiltriTag((prima) => prima.filter((x) => x !== f))} title={t('rilasci.togliFiltro')}>
+              {f} ✕
+            </button>
+          ))}
         {soloCron && (
           <button type="button" className="rl-chip" aria-pressed="true" onClick={() => setSoloCron(null)} title={t('rilasci.togliFiltro')}>
             {t('runs.onlyCron', { cron: soloCron.split('/').slice(1).join('/') })} ✕

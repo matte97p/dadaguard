@@ -17,7 +17,8 @@ import { cleanAwsReason } from './runtime/awsClient.js'
 import { swrMemo } from './util/swr.js'
 import { log } from './log.js'
 import { mapLimit } from './util/pool.js'
-import { cronCodice, vestiCron } from './codice.js'
+import { cronTags, vestiCron } from './codice.js'
+import { codiceDaTag } from '../shared/codice.js'
 
 const TTL_MS = Number(process.env.DADAGUARD_RUNS_TTL_MS) || 45_000
 const memo = swrMemo({
@@ -165,12 +166,13 @@ export async function runsOverview(
       const a = accounts[cron.account] ?? {}
       const aws = { profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: cron.region ?? a.region }
       const label = a.label ?? cron.account
-      // Il Codice si legge in parallelo alle corse e da cache (vedi server/codice.js): per un cron ECS è
-      // la stessa task definition che le corse leggono, e le due richieste condividono la promessa.
-      // Non lancia: senza tag il cron tiene il nome di oggi.
-      const codice = cronCodice(cron, aws)
+      // I tag (il Codice e il filtro per tag) si leggono in parallelo alle corse e da cache (vedi
+      // server/codice.js): per un cron ECS è la stessa task definition che le corse leggono, e le due
+      // richieste condividono la promessa. Non lancia: senza tag il cron tiene il nome di oggi.
+      const tags = cronTags(cron, aws)
       const riga = await rigaCron(cron, aws, a, label)
-      return { ...riga, codice: await codice }
+      const tagJob = await tags
+      return { ...riga, codice: codiceDaTag(tagJob), tags: tagJob }
     })
 
     return {

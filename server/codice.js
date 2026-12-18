@@ -19,7 +19,8 @@
 //   DADAGUARD_GITHUB_REF   il ramo dei link (default `main`)
 import { leggiTaskDef } from './runs.js'
 import { getLambdaTags } from './runtime/lambdaConfig.js'
-import { codiceDaTag, urlCodice, etichetteCron, piegaReaper } from '../shared/codice.js'
+import { urlCodice, etichetteCron, piegaReaper } from '../shared/codice.js'
+import { tagComeOggetto } from '../shared/tagFiltro.js'
 import { nomeBreve } from './notify/quadro.js'
 
 export function codiceConfig(env = process.env) {
@@ -29,17 +30,20 @@ export function codiceConfig(env = process.env) {
   }
 }
 
-// Il Codice di un cron, o null. Non lancia MAI: un tag è un'etichetta, e una lettura fallita (permesso,
-// throttling) non deve togliere la riga né le sue corse, solo lasciarle il nome di oggi.
-export async function cronCodice(cron, aws) {
+// I tag del job di un cron come `{ chiave: valore }`: la task definition di un ECS, la funzione di una
+// Lambda. Non lancia MAI: un tag è un'etichetta, e una lettura fallita (permesso, throttling) non deve
+// togliere la riga né le sue corse, solo lasciarle senza tag. Servono al Codice e al filtro per tag
+// della pagina (shared/tagFiltro.js), che li leggono una volta sola.
+export async function cronTags(cron, aws) {
   try {
-    if (cron?.type === 'ecs-scheduled' && cron.taskDefinition) return codiceDaTag((await leggiTaskDef(aws, cron.taskDefinition)).tags)
-    if (cron?.type === 'lambda' && cron.function) return codiceDaTag(await getLambdaTags(cron.function, aws))
+    if (cron?.type === 'ecs-scheduled' && cron.taskDefinition) return tagComeOggetto((await leggiTaskDef(aws, cron.taskDefinition)).tags)
+    if (cron?.type === 'lambda' && cron.function) return tagComeOggetto(await getLambdaTags(cron.function, aws))
   } catch {
     /* nessun tag leggibile: il cron tiene il nome di oggi */
   }
-  return null
+  return {}
 }
+
 
 // La lista dei cron pronta per la pagina: reaper dentro la riga del loro job, un'etichetta per riga
 // (il percorso del codice, o il nome dello schedule se il tag manca) e il link al codice. La chiave

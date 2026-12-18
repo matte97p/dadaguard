@@ -67,6 +67,7 @@ import { andamentoServizi, oreAndamento, payloadAndamento } from './andamentoSer
 import { spesaGiornaliera } from './meta/spesa.js'
 import { riepilogoLogin } from './meta/accessi.js'
 import { conDurataTipica } from './meta/cron.js'
+import { conFiltriTag, filtriTag, chiaviFiltro } from '../shared/tagFiltro.js'
 import { demoSpesaGiornaliera } from './demo.js'
 
 const PORT = process.env.PORT ?? 3001
@@ -1023,7 +1024,11 @@ app.get('/api/runs', async (req, res) => {
     })
     // `infra: true` sui cron della squadra infra (DADAGUARD_CORSE_INFRA): la pagina li mette in fondo,
     // in una sezione loro, come il canvas delle corse. Le squadre le conosce solo il server.
-    conEta(res, overview.generatedAt).json(conDurataTipica(conInfra(overview, corseConfig())))
+    // `?tag=<chiave>:<valore>` (anche più volte, in AND) tiene i soli cron con quei tag, e i menu dei
+    // filtri hanno le chiavi di DADAGUARD_FILTER_TAGS (shared/tagFiltro.js). Il filtro sta DOPO la
+    // cache: la stessa lettura serve tutte le combinazioni di filtri.
+    const filtrata = conFiltriTag(overview, { filtri: filtriTag(req.query.tag), chiavi: chiaviFiltro() })
+    conEta(res, overview.generatedAt).json(conDurataTipica(conInfra(filtrata, corseConfig())))
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
