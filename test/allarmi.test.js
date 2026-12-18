@@ -13,6 +13,8 @@ import {
   contoDaId,
   etichettaAmbiente,
   primaFrase,
+  partiDescrizione,
+  notificaSpenta,
   testoLog,
   gestisci,
   logGroupDi,
@@ -110,11 +112,40 @@ test('testoAllarme: la riga del canale, in inglese, senza trattini lunghi', () =
   const t = makeT('en')
   const a = normalizzaAllarme(evento())
   const s = testoAllarme(a, decidi(a), { ambiente: 'production', t })
-  assert.match(s, /^🚨 `ecs-backend-memoria` \[PROD\]: ECS backend: one task above 97% of its memory\. Fix: check the logs\. · <https:\/\/eu-central-1\.console\.aws\.amazon\.com\/cloudwatch\/home\?region=eu-central-1#alarmsV2:alarm\/acme-production-ecs-backend-memoria\|alarm>$/)
+  // Sul canale solo il fatto: l'azione va nella riga `action:`, la spiegazione nel thread.
+  assert.match(s, /^🚨 `ecs-backend-memoria` \[PROD\]: ECS backend: one task above 97% of its memory · <https:\/\/eu-central-1\.console\.aws\.amazon\.com\/cloudwatch\/home\?region=eu-central-1#alarmsV2:alarm\/acme-production-ecs-backend-memoria\|alarm>$/)
   assert.doesNotMatch(s, /—/)
   const r = normalizzaAllarme(evento({ stato: 'OK', prima: 'ALARM' }))
   // Sul rientro solo la prima frase: il resto parla del guasto.
   assert.match(testoAllarme(r, { tipo: 'rientro', emoji: '✅' }, { ambiente: 'production', t }), /^✅ `ecs-backend-memoria` \[PROD\] back to normal: ECS backend: one task above 97% of its memory · /)
+})
+
+test('partiDescrizione: fatto, spiegazione e azione', () => {
+  assert.deepEqual(partiDescrizione('Queue stuck: no message read for 10 minutes. Usually the worker died. It is the only alarm that sees it. Fix: restart the worker.'), {
+    fatto: 'Queue stuck: no message read for 10 minutes',
+    spiegazione: 'Usually the worker died. It is the only alarm that sees it.',
+    azione: 'restart the worker',
+  })
+  assert.deepEqual(partiDescrizione('Disk almost full'), { fatto: 'Disk almost full', spiegazione: '', azione: '' })
+  assert.equal(partiDescrizione('Too many 5xx. Action: check the logs').azione, 'check the logs')
+  // `transaction:` non e' un'etichetta: serve uno spazio o un segno prima.
+  assert.equal(partiDescrizione('Slow transaction: over 2s').azione, '')
+})
+
+test('notificaSpenta e zittito: notify=off vince anche sul tag team', () => {
+  assert.equal(notificaSpenta({ notify: 'off' }), true)
+  assert.equal(notificaSpenta({ 'dadaguard:notify': ' OFF ' }), true)
+  assert.equal(notificaSpenta({ notify: 'on' }), false)
+  assert.equal(zittito({ ActionsEnabled: true, AlarmActions: [] }, { team: 'platform', notify: 'off' }), true)
+})
+
+test('gestisci: acceso → action in fondo alla riga, spiegazione in testa al thread', async () => {
+  const a = normalizzaAllarme(evento({ descrizione: 'Queue stuck: no message read for 10 minutes. Usually the worker died. Fix: restart the worker.' }))
+  const f = finti()
+  await gestisci(a, cfg, f.deps)
+  assert.match(f.inviati[0].text, /^🚨 `ecs-backend-memoria` \[PROD\]: Queue stuck: no message read for 10 minutes · [^\n]*(\n[^\n]*)*\naction: restart the worker$/)
+  assert.doesNotMatch(f.inviati[0].text, /Usually the worker died/)
+  assert.match(f.inviati[1].text, /^Usually the worker died\.\n/)
 })
 
 test('primaFrase', () => {
@@ -533,7 +564,8 @@ test('gestisci: senza bot si usa il webhook, coi log a capo', async () => {
   await gestisci(normalizzaAllarme(evento()), { ...cfg, botToken: null }, f.deps)
   assert.equal(f.inviati.length, 1)
   assert.equal(f.inviati[0].via, 'hook')
-  assert.match(f.inviati[0].text, /^🚨 [^\n]*\nLogs from/)
+  // Senza thread: titolo, azione, poi i log a capo.
+  assert.match(f.inviati[0].text, /^🚨 [^\n]*\naction: check the logs\nLogs from/)
 })
 
 test('gestisci: bot giù e nessun webhook → false, si riprova', async () => {
