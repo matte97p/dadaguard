@@ -124,7 +124,7 @@ mai un servizio rosso:
 | `dadaguard:posthog` | `shop-checkout-api` | link «Log in PostHog» in «Apri altrove» (vedi sotto) |
 | `dadaguard:severity` | `warn` | «Adesso»: un allarme CloudWatch che misura un arretrato, non un guasto, passa da «Rotto» a «Da guardare». Solo `warn` ha effetto, senza tag l'allarme resta rosso |
 | `dadaguard:standby` | `failover del worker pagamenti` | «Sprechi»: un'istanza EC2 o un database fermi apposta escono dagli sprechi e restano elencati come riserva, col motivo |
-| `dadaguard:notify` (o `notify`) | `off` | allarmi su Slack: un allarme CloudWatch col tag non viene scritto, nemmeno se ha il tag `team`. Per gli allarmi che servono a CloudWatch o a un riepilogo, quando un altro messaggio dice già la stessa cosa |
+| `dadaguard:notify` (o `notify`) | `off` | allarmi su Slack: un allarme CloudWatch col tag non viene scritto, nemmeno se ha il tag `team`. Per gli allarmi che servono a CloudWatch o a un riepilogo, quando un altro messaggio dice già la stessa cosa. Se Dadaguard ne aveva già scritto il 🚨 prima del tag, il ✅ del rientro lo scrive lo stesso |
 
 Con un progetto PostHog i servizi che portano il tag `dadaguard:posthog` guadagnano il link ai **log**
 di PostHog in «Apri altrove», già filtrato su quel servizio e sull'ultima ora. Il valore del tag è il
