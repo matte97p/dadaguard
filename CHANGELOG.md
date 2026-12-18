@@ -6,6 +6,15 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Pagine lente dopo ogni rilascio: ora si precalcolano all'avvio** (18/12/2026). L'andamento dei cron,
+  lo storico del guscio, la topologia, la rete, l'accesso SSO e lo storico dei deploy a 30 giorni si
+  calcolavano solo alla prima richiesta, quindi il primo che li apriva dopo un rilascio aspettava il
+  giro intero (decine di secondi, minuti per lo storico dei deploy). Ora una coda li scalda uno alla
+  volta dopo l'avvio, e `/readyz` aspetta anche lo storico e l'andamento dei cron a 7 giorni, che
+  chiede ogni apertura. Lo storico (`/api/history`) passa alla cache che a scadenza consegna il giro
+  vecchio invece di far aspettare ogni cinque minuti; rete e accesso SSO, che non avevano cache, la
+  prendono (dieci minuti). Nuova variabile `DADAGUARD_FUSO` (default `Europe/Rome`): il fuso con cui
+  si scalda l'andamento dei cron.
 - **Run annullato dalla coda di concorrenza: niente allarme** (17/12/2026). Un run tolto dal suo gruppo
   di concorrenza (`Canceling since a higher priority waiting request`), per esempio da una pull request
   partita subito dopo un merge, finiva nel canale come `deploy NOT started` sul servizio di quel

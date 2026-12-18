@@ -88,7 +88,7 @@ app.get('/healthz', (_req, res) => res.json({ ok: true, mode: MODE }))
 // È l'health check del container: un rilascio a rotazione tiene il task vecchio finché questo non
 // risponde 200. Non chiama AWS nemmeno lui.
 const pronto = creaPronto({
-  attesi: isDemo ? [] : ['status', 'runs'],
+  attesi: isDemo ? [] : ['status', 'runs', 'history', 'cron-storico'],
   maxMs: Number(process.env.DADAGUARD_READY_MAX_MS) || 240_000,
 })
 app.get('/readyz', (_req, res) => {
@@ -817,32 +817,48 @@ const topologyMemo = swrMemo({
   onError: (err, key) => log.error('topologia: rinfresco in background fallito', { key, err: err.message }),
 })
 
+const topologyCached = (deboli) =>
+  topologyMemo(deboli ? 'topology' : 'topology:veloce', async () => {
+    const { accounts, services } = await resolveServices()
+    return deduceTopology(services, accounts, { deboli })
+  })
+
 app.get('/api/topology', async (req, res) => {
   try {
     if (isDemo) return res.json(demoTopology())
-    const { accounts, services } = await resolveServices()
     // DUE GIRI, non uno. Misurato sulla flotta vera: env+eventi 12,9s · load balancer 10,1s · IAM 43,2s ·
     // security group 17,5s. Le ultime due valgono 60 secondi su 84 e producono SOLO archi tratteggiati
     // («questo ruolo ha il permesso su quello»): veri, ma non sono un flusso, e non vale un minuto di
     // attesa prima di vedere qualcosa. La pagina chiede prima il giro veloce e poi, se serve, quello
     // completo: che intanto riempie la sua cache.
     const deboli = req.query.deboli !== '0'
-    const chiave = deboli ? 'topology' : 'topology:veloce'
     // Dieci minuti: la topologia cambia con un apply Terraform, non col traffico. E a scadenza non si
     // aspetta: il giro veloce misurato da Cloudflare costa 9,6 secondi, e con la cache che bloccava li
     // pagava chiunque aprisse la pagina dopo dieci minuti di silenzio, cioè quasi tutti.
-    const { value, at } = await topologyMemo(chiave, () => deduceTopology(services, accounts, { deboli }))
+    const { value, at } = await topologyCached(deboli)
     conEta(res, at).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
 })
 
+// La rete (VPC, subnet, peering) cambia con un apply, come la topologia: stessa cache, che a scadenza
+// consegna il giro vecchio. Prima non ne aveva, e ogni apertura della pagina rifaceva il giro intero.
+const networkMemo = swrMemo({
+  ttlMs: 600_000,
+  onError: (err, key) => log.error('rete: rinfresco in background fallito', { key, err: err.message }),
+})
+const networkCached = () =>
+  networkMemo('network', async () => {
+    const { accounts, services } = await resolveServices()
+    return networkTopology(services, accounts)
+  })
+
 app.get('/api/network', async (_req, res) => {
   try {
     if (isDemo) return res.json(demoNetwork())
-    const { accounts, services } = await resolveServices()
-    res.json(await networkTopology(services, accounts))
+    const { value, at } = await networkCached()
+    conEta(res, at).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -936,11 +952,23 @@ app.get('/api/iam/access', async (req, res) => {
 })
 
 // Vista "Accesso SSO": Identity Center → permission set → utenti/gruppi assegnati, per account.
+// Assegnazioni e permission set cambiano a mano, di rado: dieci minuti di cache, che a scadenza consegna
+// il giro vecchio. Senza, ogni apertura rileggeva Identity Center account per account.
+const ssoMemo = swrMemo({
+  ttlMs: 600_000,
+  onError: (err, key) => log.error('accesso SSO: rinfresco in background fallito', { key, err: err.message }),
+})
+const ssoCached = () =>
+  ssoMemo('sso', async () => {
+    const { accounts } = await resolveServices()
+    return ssoAccess(accounts)
+  })
+
 app.get('/api/iam/sso', async (_req, res) => {
   try {
     if (isDemo) return res.json(demoSsoAccess())
-    const { accounts } = await resolveServices()
-    res.json(await ssoAccess(accounts))
+    const { value, at } = await ssoCached()
+    conEta(res, at).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1122,17 +1150,24 @@ app.get('/api/quotas', async (req, res) => {
 // I deploy arrivano dalla stessa cache di /api/deploys, allargata a 48 ore perche' il confronto con
 // ieri ne ha bisogno. Cinque minuti di cache: lo storico non cambia a ogni refresh, e GetMetricData si
 // paga a metrica.
-const HISTORY_TTL = Number(process.env.DADAGUARD_HISTORY_TTL_MS) || 5 * 60_000
+// A scadenza NON si aspetta: la chiede il guscio dell'app, quindi ogni pagina, e con una cache che
+// bloccava il giro intero lo pagava chiunque arrivasse dopo cinque minuti di silenzio.
+const historyMemo = swrMemo({
+  ttlMs: Number(process.env.DADAGUARD_HISTORY_TTL_MS) || 5 * 60_000,
+  onError: (err, key) => log.error('storico: rinfresco in background fallito', { key, err: err.message }),
+})
+const historyCached = (ore, lang) =>
+  historyMemo(`history:${ore}`, async () => {
+    const [{ accounts, services }, deploys] = await Promise.all([resolveServices(), deploysCached(lang, 48).then((r) => r.value)])
+    const queryable = Object.fromEntries(Object.entries(accounts).filter(([, a]) => isQueryable(a)))
+    return storicoFlotta({ accounts: queryable, services, deploys, ore })
+  })
 app.get('/api/history', async (req, res) => {
   try {
     const ore = entroLimiti('history', req.query.ore)
     if (isDemo) return res.json(demoHistory(ore))
-    const value = await cached(`history:${ore}`, HISTORY_TTL, async () => {
-      const [{ accounts, services }, deploys] = await Promise.all([resolveServices(), deploysCached(req.query.lang, 48).then((r) => r.value)])
-      const queryable = Object.fromEntries(Object.entries(accounts).filter(([, a]) => isQueryable(a)))
-      return storicoFlotta({ accounts: queryable, services, deploys, ore })
-    })
-    res.json(value)
+    const { value, at } = await historyCached(ore, req.query.lang)
+    conEta(res, at).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1332,16 +1367,51 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         .then(() => log.info('deploy: cache scaldata'))
         .catch((err) => log.error('deploy: scaldata iniziale fallita', { err: err.message }))
     }, 60_000).unref()
-    // Lo storico dei tempi a 7 giorni (la finestra con cui l'andamento di Deploy si apre): a cache
-    // fredda costa fino a qualche minuto, e senza scaldata lo pagherebbe il primo che apre la vista
-    // dopo ogni rilascio. Dopo, la cache consegna il giro vecchio e rinfresca dietro.
+    // Le altre viste che a cache fredda costano decine di secondi o minuti, IN FILA e non insieme: si
+    // contendono le stesse quote di CloudWatch, e insieme arriverebbero tutte piu' tardi. In testa le due
+    // che chiede ogni apertura (lo storico sta nel guscio, l'andamento dei cron nella home) e che per
+    // questo tengono chiuso `/readyz`; dopo, quelle che si aprono a richiesta. Ogni passo finito, bene o
+    // male, passa al successivo: un errore lo ritenta la prima richiesta, come prima. Le cache sono
+    // stale-while-revalidate, quindi una volta piene restano calde: a scadenza consegnano il giro vecchio
+    // e rinfrescano dietro.
     setTimeout(() => {
-      storicoMemo('storico:7', () => leggiStorico(7, 'it'))
-        .then(() => log.info('storico deploy: cache scaldata'))
-        .catch((err) => log.error('storico deploy: scaldata iniziale fallita', { err: err.message }))
+      scaldaInFila([
+        ['storico', () => historyCached(entroLimiti('history'), 'it'), 'history'],
+        ['andamento cron 7 giorni', () => scaldaCronStorico(7), 'cron-storico'],
+        ['storico deploy 7 giorni', () => storicoMemo('storico:7', () => leggiStorico(7, 'it'))],
+        ['andamento cron 30 giorni', () => scaldaCronStorico(30)],
+        ['topologia veloce', () => topologyCached(false)],
+        ['topologia completa', () => topologyCached(true)],
+        ['rete', () => networkCached()],
+        ['accesso SSO', () => ssoCached()],
+        ['storico deploy 30 giorni', () => storicoMemo('storico:30', () => leggiStorico(30, 'it'))],
+      ])
     }, 90_000).unref()
   }
 })
+
+// L'andamento dei cron ha il fuso nella chiave (le fasce partono dalla mezzanotte di chi guarda): si
+// scalda quello del team, `DADAGUARD_FUSO` (default Europe/Rome). Chi guarda da un altro fuso paga il
+// primo giro come prima.
+const FUSO_SCALDATA = process.env.DADAGUARD_FUSO || 'Europe/Rome'
+async function scaldaCronStorico(giorni) {
+  const { accounts } = await resolveServices()
+  return storicoCron(accounts, { giorni, tz: FUSO_SCALDATA, t: makeT('it'), lang: 'it' })
+}
+
+async function scaldaInFila(passi) {
+  for (const [nome, scalda, segnale] of passi) {
+    const t0 = Date.now()
+    try {
+      await scalda()
+      log.info(`${nome}: cache scaldata`, { ms: Date.now() - t0 })
+    } catch (err) {
+      log.error(`${nome}: scaldata iniziale fallita`, { err: err.message })
+    } finally {
+      if (segnale) pronto.fatto(segnale)
+    }
+  }
+}
 
 // Keep-alive SOPRA quello del proxy davanti. Il default di Node chiude una connessione inattiva dopo 5
 // secondi; cloudflared (il sidecar che porta il traffico qui) la tiene buona per 90 e la riusa. Quando
