@@ -4,7 +4,7 @@ import { usePoll } from '../usePoll.js'
 import { fmtAgo, fmtMs, fmtSchedule } from '../format.js'
 import { matchesAny, isFiltering, queryCerca } from '../filters.js'
 import { rangoLivello } from '../adattatori.js'
-import { livelloCorsa, durataCorsa, durataTipica, motivoCorsa, statoCron, nomeCron, accorciaDalCentro, avvisoReaper, vistaIniziale } from '../rilasci.js'
+import { livelloCorsa, durataCorsa, durataTipica, motivoCorsa, statoCron, nomeCron, accorciaDalCentro, avvisoReaper, vistaIniziale, soloProblemiDaUrl } from '../rilasci.js'
 import { contaCron, verdettoCron } from '../../shared/cron.js'
 import { useTick } from '../components/runBits.jsx'
 import RunTimeline from '../components/RunTimeline.jsx'
@@ -167,7 +167,9 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
       return 'cron'
     }
   })
-  const [soloProblemi, setSoloProblemi] = useState(false)
+  const [soloProblemi, setSoloProblemi] = useState(() =>
+    typeof window === 'undefined' ? false : soloProblemiDaUrl(window.location.search),
+  )
   const [query, setQuery] = useState('')
   const [cercaServer, setCercaServer] = useState('')
   useEffect(() => {

@@ -99,13 +99,21 @@ export function accorciaDalCentro(testo, max = 38) {
 // (cosa gira adesso, com'e' finita ognuna). Si parte dall'ELENCO, come nella pagina Deploy: chi apre
 // Cron di solito cerca la corsa fallita di stanotte, non un grafico di sette giorni. Un link con una
 // domanda precisa (`?cron=` dal canvas delle corse in Slack, `?q=` da una ricerca) apre l'elenco anche
-// se l'ultima volta si era scelto l'andamento. `?vista=` vince su tutto; poi l'ultima scelta. Pura.
+// se l'ultima volta si era scelto l'andamento, e cosi' `?problems=1`. `?vista=` vince su tutto; poi
+// l'ultima scelta. Pura.
 export const VISTE_CRON = ['elenco', 'andamento']
 export function vistaIniziale(search = '', salvata = null) {
   const q = new URLSearchParams(search || '')
   if (VISTE_CRON.includes(q.get('vista'))) return q.get('vista')
-  if (q.get('cron') || q.get('q')) return 'elenco'
+  if (q.get('cron') || q.get('q') || soloProblemiDaUrl(search)) return 'elenco'
   return VISTE_CRON.includes(salvata) ? salvata : 'elenco'
+}
+
+// `?problems=1` apre l'elenco dei cron col chip «solo problemi» acceso: e' il link di un riepilogo che ha
+// gia' trovato qualcosa da guardare, e chi lo apre deve vedere quei cron, non tutti. Stesso parametro
+// della pagina Servizi (`filters.js`). Pura.
+export function soloProblemiDaUrl(search = '') {
+  return new URLSearchParams(search || '').get('problems') === '1'
 }
 
 // Il reaper di un job, quando è un PROBLEMA: la riga prende il suo stato (`statoCron`), e il

@@ -26,7 +26,7 @@ import {
 } from '../server/cronStorico.js'
 import { griglia } from '../shared/tempiSerie.js'
 import { quantilePesato, serieCron, kpiCron, righeTabella, perCron, rallentato, sommaFasce } from '../shared/cronSerie.js'
-import { vistaIniziale } from '../web/rilasci.js'
+import { vistaIniziale, soloProblemiDaUrl } from '../web/rilasci.js'
 import { demoStoricoCron } from '../server/demo.js'
 
 const MIN = 60_000
@@ -422,6 +422,13 @@ test('vista iniziale: andamento, tranne i link che portano un cron o una ricerca
   assert.equal(vistaIniziale('?vista=andamento&cron=prod/job', null), 'andamento')
   assert.equal(vistaIniziale('', 'elenco'), 'elenco')
   assert.equal(vistaIniziale('', 'boh'), 'elenco')
+  assert.equal(vistaIniziale('?problems=1', 'andamento'), 'elenco')
+})
+
+test('solo problemi: acceso dal link con ?problems=1, spento altrimenti', () => {
+  assert.equal(soloProblemiDaUrl('?problems=1&account=prod'), true)
+  assert.equal(soloProblemiDaUrl('?problems=0'), false)
+  assert.equal(soloProblemiDaUrl(''), false)
 })
 
 test('demo: deterministica, passa dalle funzioni vere, con fallite, saltate e un job rallentato', () => {
