@@ -212,11 +212,19 @@ export function decidi(a, { storia = null, severita = null } = {}) {
 // apposta per parlare solo da qui, e tacerlo vorrebbe dire non dirlo a nessuno. Puro.
 export function zittito(x, tag = {}) {
   if (x?.ActionsEnabled === false) return true
+  if (notificaSpenta(tag)) return true
   // Un allarme che comanda lo scaling scala, non avvisa: il nome non basta a riconoscerlo (solo quelli
   // del target tracking hanno un prefisso fisso), lo dice l'azione `:scalingPolicy:`.
   if (isAutoscalingAlarm(x)) return true
   if (squadraDaTag(tag)) return false
   return ![...(x?.AlarmActions ?? []), ...(x?.OKActions ?? []), ...(x?.InsufficientDataActions ?? [])].length
+}
+
+// Il tag `notify=off` (o `dadaguard:notify=off`): l'allarme serve a chi guarda CloudWatch o a un
+// riepilogo, e un altro messaggio dice gia' la stessa cosa su Slack. Vince anche sul tag `team`, che
+// spesso arriva dai tag di default del provider e non e' una scelta di chi ha creato l'allarme. Pura.
+export function notificaSpenta(tag = {}) {
+  return String(tag.notify ?? tag['dadaguard:notify'] ?? '').trim().toLowerCase() === 'off'
 }
 
 // Una chiamata interrotta dal nostro timeout (l'AbortController di `chiamaSlack`) non dice com'è
@@ -335,6 +343,23 @@ export function primaFrase(s = '') {
 
 const MAX_DESCRIZIONE = 600
 
+// Le etichette con cui una descrizione introduce cosa fare: `Fix: …`, `Action: …` (anche in italiano).
+const RE_AZIONE = /(?:^|[\s.;:])(?:fix|action|azione|rimedio)\s*:\s*/gi
+
+// Una descrizione in tre parti, per la riga del canale: il FATTO (la prima frase), la SPIEGAZIONE (il
+// resto, che va nel thread) e l'AZIONE (quello che segue l'ultima etichetta `Fix:`/`Action:`). Chi
+// legge il canale di notte deve trovare cosa e' successo e cosa fare, non come funziona l'allarme. Pura.
+export function partiDescrizione(s = '') {
+  const t = String(s).replace(/\s+/g, ' ').trim()
+  let ultimo = null
+  for (const m of t.matchAll(RE_AZIONE)) ultimo = m
+  const prima = ultimo ? t.slice(0, ultimo.index).trim() : t
+  const azione = ultimo ? t.slice(ultimo.index + ultimo[0].length).trim().replace(/[.\s]+$/, '') : ''
+  const fatto = primaFrase(prima)
+  const spiegazione = prima.slice(prima.indexOf(fatto) + fatto.length).replace(/^[.!?\s]+/, '').trim()
+  return { fatto, spiegazione, azione }
+}
+
 export function linkAllarme(a) {
   if (!a?.regione || !a?.nome) return null
   return `https://${a.regione}.console.aws.amazon.com/cloudwatch/home?region=${a.regione}#alarmsV2:alarm/${encodeURIComponent(a.nome)}`
@@ -348,15 +373,33 @@ export function testoAllarme(a, decisione, { ambiente = null, t = (k) => k, url 
   const stato = decisione.tipo === 'acceso' ? '' : ` ${t(`allarmi.${decisione.tipo}`)}`
   const testa = `${decisione.emoji} \`${soggetto}\`${envTag(ambiente)}${stato}`
   const descr = a.descrizione || a.motivo
+  // Acceso: solo il fatto; la spiegazione va nel thread e l'azione in fondo (`rigaAzione`). Senza
+  // descrizione resta il motivo di CloudWatch, che e' gia' una frase sola.
   const corpo =
     decisione.tipo === 'rientro'
       ? primaFrase(a.descrizione)
       : decisione.tipo === 'nuovo'
         ? t('allarmi.nuovoDettaglio')
-        : String(descr).replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIZIONE)
+        : decisione.tipo === 'acceso' && a.descrizione
+          ? partiDescrizione(a.descrizione).fatto.slice(0, MAX_DESCRIZIONE)
+          : String(descr).replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIZIONE)
   const link = linkAllarme(a)
   const coda = [link ? `<${link}|${t('allarmi.apri')}>` : null, url ? `<${url}|${t('notify.open')}>` : null].filter(Boolean).join(' · ')
   return `${testa}${corpo ? `: ${corpo}` : ''}${coda ? ` · ${coda}` : ''}`
+}
+
+// La riga `action:` di un allarme acceso, dalla descrizione. `null` se la descrizione non dice cosa fare.
+export function rigaAzione(a, decisione) {
+  if (decisione?.tipo !== 'acceso' || !a?.descrizione) return null
+  const { azione } = partiDescrizione(a.descrizione)
+  return azione ? `action: ${azione.slice(0, MAX_DESCRIZIONE)}` : null
+}
+
+// La spiegazione di un allarme acceso, in testa al thread: come funziona e perche' conta. `null` se la
+// descrizione e' una frase sola.
+export function spiegazioneThread(a, decisione) {
+  if (decisione?.tipo !== 'acceso' || !a?.descrizione) return null
+  return partiDescrizione(a.descrizione).spiegazione.slice(0, 2 * MAX_DESCRIZIONE) || null
 }
 
 // ── I log ──────────────────────────────────────────────────────────────────────────────────────────
@@ -935,7 +978,12 @@ export async function gestisci(a, cfg, deps = {}) {
     ])
     const contesto = testoContesto({ cosa, ultima, ritmo, rilascio, quando: a.quando, t })
     if (padre) contesto.unshift(t('allarmi.conseguenza', { causa: stripOrgEnv(padre.nome) || padre.nome }))
+    const azione = rigaAzione(a, decisione)
+    if (azione) contesto.push(azione)
     if (contesto.length) testoIntero = `${testo}\n${contesto.join('\n')}`
+    // La spiegazione sopra i log, nello stesso thread: chi vuole capire la trova, chi legge il canale no.
+    const spiegazione = spiegazioneThread(a, decisione)
+    if (spiegazione) thread = thread ? `${spiegazione}\n${thread}` : spiegazione
   }
 
   const inviaBot = deps.chiamaSlack ?? chiamaSlack
