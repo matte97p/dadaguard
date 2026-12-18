@@ -143,6 +143,21 @@ Permessi di sola lettura in più rispetto a prima: `tag:GetResources` (tag) e
 `cloudwatch:DescribeAlarmHistory` (storico della disponibilità). Senza, quei campi restano vuoti e la
 pagina lo dice; niente si rompe.
 
+### Filtrare i cron per tag
+L'elenco dei cron (`/cron`) accetta `?tag=<chiave>:<valore>` e mostra solo le corse dei job che portano
+quel tag AWS, per esempio `/cron?tag=team:payments`. Più `tag` nello stesso indirizzo valgono insieme
+(`?tag=team:payments&tag=tier:batch`). Chiave e valore si separano all'**ultimo** `:`, quindi una chiave
+con lo spazio dei nomi funziona (`?tag=acme:team:payments`); maiuscole e spazi ai bordi non contano. Si
+combina con `?problems=1`, ed è il link giusto per un riepilogo che riguarda un solo gruppo di cron.
+
+Il tag si legge dove Dadaguard lo legge già per il Codice: la task definition di un cron ECS, i tag della
+funzione di un cron Lambda. Nessun permesso in più.
+
+Per avere un **menu** per chiave nella pagina, elenca le chiavi in `DADAGUARD_FILTER_TAGS` (separate da
+virgola, per esempio `DADAGUARD_FILTER_TAGS=team,owner`): ogni menu offre i valori visti nei cron. Senza
+la variabile non c'è nessun menu, ma il parametro dell'indirizzo funziona lo stesso. Al browser arrivano
+solo i valori delle chiavi scelte, mai gli altri tag dei job.
+
 In modalità local-first `services.yaml` è anche **editabile dalla dashboard** (aggiungere/togliere servizi dalla watchlist riscrive il file). In cloud la config è read-only e arriva da SSM.
 
 ## Deploy
