@@ -882,7 +882,10 @@ export async function gestisci(a, cfg, deps = {}) {
   try {
     const conf = (await cw.send(new DescribeAlarmsCommand({ AlarmNames: [a.nome], AlarmTypes: ['MetricAlarm', 'CompositeAlarm'] })))
     const x = conf.MetricAlarms?.[0] ?? conf.CompositeAlarms?.[0]
-    if (x && zittito(x, tag)) {
+    // Who opens, closes: an alarm silenced after its 🚨 was posted (a `notify=off` applied while it
+    // fired) still gets its ✅, or the channel keeps an open alarm that nobody closes.
+    const daChiudere = a.stato === 'OK' && (deps.aperti ?? APERTI).has(a.nome)
+    if (x && zittito(x, tag) && !daChiudere) {
       log.info('allarmi: zittito da chi l ha creato, non si dice', { allarme: a.nome })
       return true
     }

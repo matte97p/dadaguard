@@ -801,3 +801,22 @@ test('testoContesto: cosa si rompe in prima riga', () => {
   const cosa = { testa: "import source 'fonte_a', record '…' failed", n: 3, classi: [{ classe: 'ShapeError', n: 2 }, { classe: 'CodeError', n: 1 }] }
   assert.deepEqual(testoContesto({ cosa, quando: '2026-03-10T09:12:00Z', t }), ["What breaks: `import source 'fonte_a', record '…' failed` (3×: ShapeError 2, CodeError 1)"])
 })
+
+// Who opens, closes: notify=off applied while the alarm fired silences new 🚨, not the ✅ of one already posted.
+test('gestisci: zittito dopo il 🚨 → il rientro si dice lo stesso, un OK mai aperto no', async () => {
+  const nome = 'acme-production-job-run-failed'
+  const aperti = new Map([[nome, { ts: '9.9', canale: 'CMAIN', quando: Date.now(), figlio: false }]])
+  const zitto = { tag: [{ Key: 'notify', Value: 'off' }], storia: [] }
+  const f = finti(zitto)
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...f.deps, aperti })
+  assert.match(f.inviati[0].text, /^✅/)
+  assert.equal(aperti.has(nome), false)
+
+  const g = finti(zitto)
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'ALARM' })), cfg, { ...g.deps, aperti })
+  assert.equal(g.inviati.length, 0)
+
+  const h = finti(zitto)
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...h.deps, aperti })
+  assert.equal(h.inviati.length, 0)
+})
