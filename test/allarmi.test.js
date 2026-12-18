@@ -35,6 +35,10 @@ import {
   canaleDellaSquadra,
   interrotta,
   messaggioGiaScritto,
+  chiaveSlack,
+  testaSlack,
+  canaliAllarmi,
+  riapriDaSlack,
 } from '../server/notify/allarmi.js'
 import { makeT } from '../server/i18n.js'
 
@@ -819,4 +823,72 @@ test('gestisci: zittito dopo il 🚨 → il rientro si dice lo stesso, un OK mai
   const h = finti(zitto)
   await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...h.deps, aperti })
   assert.equal(h.inviati.length, 0)
+})
+
+test('testaSlack: firing and recovery lines of the bot, nothing else', () => {
+  assert.deepEqual(testaSlack('🚨 `api-5xx` [PROD]: too many errors · <https://x|alarm>'), { chiave: 'slack:api-5xx [PROD]', aperto: true })
+  assert.deepEqual(testaSlack('⚠️ `queue-age` [STAGING]\nLast 24h: 3'), { chiave: 'slack:queue-age [STAGING]', aperto: true })
+  assert.deepEqual(testaSlack(':rotating_light: `api-5xx` [PROD]: x'), { chiave: 'slack:api-5xx [PROD]', aperto: true })
+  assert.deepEqual(testaSlack('✅ `api-5xx` [PROD] back to normal: x'), { chiave: 'slack:api-5xx [PROD]', aperto: false })
+  assert.deepEqual(testaSlack('🚨 `local-job`: x'), { chiave: 'slack:local-job', aperto: true })
+  assert.equal(testaSlack('⚠️ `queue-age` [PROD] no data: x'), null)
+  assert.equal(testaSlack('Logs from /ecs/acme/api, 10:00 to 10:15 UTC:'), null)
+  assert.equal(chiaveSlack('acme-production-api-5xx', 'production'), 'slack:api-5xx [PROD]')
+})
+
+test('canaliAllarmi: every channel of the config, once', () => {
+  const c = { canale: 'CMAIN', canaleData: 'CDATA', canaliSquadre: { platform: 'CPLAT', data: 'CDATA' }, canali: regoleCanali('CPIPE=pipeline-*') }
+  assert.deepEqual(canaliAllarmi(c), ['CMAIN', 'CDATA', 'CPLAT', 'CPIPE'])
+})
+
+test('riapriDaSlack: open 🚨 at the top and in threads, closed ones and other bots left out', async () => {
+  const ora = 1_000_000_000_000
+  const s = ora / 1000
+  const storia = {
+    CMAIN: [
+      { ts: String(s - 50), bot_id: 'B1', text: '✅ `db-slow` [PROD] back to normal' },
+      { ts: String(s - 100), bot_id: 'B1', text: '🚨 `db-slow` [PROD]: slow queries' },
+      { ts: String(s - 200), bot_id: 'B1', text: '🚨 `api-5xx` [PROD]: errors', reply_count: 3, thread_ts: String(s - 200) },
+      { ts: String(s - 300), bot_id: 'B9', text: '🚨 `other-bot` [PROD]: x' },
+      { ts: String(s - 400), bot_id: 'B1', text: '⚠️ `queue-age` [PROD] no data' },
+    ],
+  }
+  const risposte = [
+    { ts: String(s - 200), bot_id: 'B1', text: '🚨 `api-5xx` [PROD]: errors' },
+    { ts: String(s - 199), bot_id: 'B1', text: 'Logs from /ecs/acme/api' },
+    { ts: String(s - 150), bot_id: 'B1', text: '🚨 `web-5xx` [PROD]: errors' },
+    { ts: String(s - 140), bot_id: 'B1', text: '🚨 `cdn-5xx` [PROD]: errors' },
+    { ts: String(s - 120), bot_id: 'B1', text: '✅ `cdn-5xx` [PROD] back to normal' },
+  ]
+  const chiamate = []
+  const api = async (m, corpo) => {
+    chiamate.push(m)
+    if (m === 'auth.test') return { bot_id: 'B1' }
+    if (m === 'conversations.replies') return { messages: risposte }
+    if (corpo.channel === 'CROTTO') throw new Error('slack conversations.history: not_in_channel')
+    return { messages: storia[corpo.channel] ?? [] }
+  }
+  const aperti = new Map()
+  const n = await riapriDaSlack({ canale: 'CMAIN', canaliSquadre: { data: 'CROTTO' } }, { api, aperti, ora })
+  assert.equal(n, 2)
+  assert.deepEqual(aperti.get('slack:api-5xx [PROD]'), { ts: String(s - 200), canale: 'CMAIN', quando: (s - 200) * 1000, figlio: false })
+  assert.deepEqual(aperti.get('slack:web-5xx [PROD]'), { ts: String(s - 200), canale: 'CMAIN', quando: (s - 150) * 1000, figlio: true })
+  assert.deepEqual(chiamate, ['auth.test', 'conversations.history', 'conversations.replies', 'conversations.history'])
+})
+
+test('gestisci: after a restart, an alarm rebuilt from Slack closes in its thread, even with notify=off', async () => {
+  const nome = 'acme-production-job-run-failed'
+  const aperti = new Map([['slack:job-run-failed [PROD]', { ts: '7.7', canale: 'CMAIN', quando: Date.now(), figlio: true }]])
+  const f = finti({ tag: [{ Key: 'notify', Value: 'off' }], storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...f.deps, aperti })
+  assert.match(f.inviati[0].text, /^✅/)
+  assert.equal(f.inviati[0].thread_ts, '7.7')
+  assert.equal(aperti.size, 0)
+})
+
+test('gestisci: after a restart, a downstream alarm joins the thread of its cause rebuilt from Slack', async () => {
+  const aperti = new Map([['slack:db-down [PROD]', { ts: '5.5', canale: 'CMAIN', quando: Date.now(), figlio: false }]])
+  const f = finti({ tag: [{ Key: 'depends-on', Value: 'acme-production-db-down' }] })
+  await gestisci(normalizzaAllarme(evento()), cfg, { ...f.deps, aperti })
+  assert.equal(f.inviati[0].thread_ts, '5.5')
 })

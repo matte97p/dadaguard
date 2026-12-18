@@ -323,12 +323,79 @@ export function causeDichiarate(tag = {}) {
 }
 
 // La prima delle cause che ha un messaggio aperto in testa al canale (non in un thread), recente. Pura.
-export function padreAperto(cause = [], aperti = new Map(), ora = Date.now()) {
+// `chiaveDi` maps a cause name to the key of a message rebuilt from Slack (`chiaveSlack`), when there is one.
+export function padreAperto(cause = [], aperti = new Map(), ora = Date.now(), chiaveDi = null) {
   for (const nome of cause) {
-    const x = aperti.get(nome)
+    const x = aperti.get(nome) ?? (chiaveDi ? aperti.get(chiaveDi(nome)) : undefined)
     if (x && !x.figlio && ora - x.quando < MAX_APERTO_MS) return { nome, ...x }
   }
   return null
+}
+
+// ── After a restart ─────────────────────────────────────────────────────────────────────────────────
+
+// APERTI lives in memory, so a restart empties it: the ✅ of an alarm that fired before the restart would
+// leave its thread, a downstream alarm would not join its cause's thread, and an alarm with notify=off
+// would never close. The channel still knows which 🚨 were posted and not closed, so the map is rebuilt
+// from there. The line shows the short name and the environment only: rebuilt entries use this key. Pure.
+export function chiaveSlack(nome, ambiente = null) {
+  return `slack:${stripOrgEnv(nome) || nome}${envTag(ambiente)}`
+}
+
+const EMOJI_SLACK = { ':rotating_light:': '🚨', ':warning:': '⚠️', ':white_check_mark:': '✅' }
+
+// The head of a bot line: `{ chiave, aperto: true }` for a firing alarm (🚨, or ⚠️ with no state word),
+// `{ chiave, aperto: false }` for a recovery (✅), `null` for anything else: log lines in a thread,
+// "no data" lines, other text. Slack may return the emoji as a shortcode. Pure.
+export function testaSlack(testo = '') {
+  let s = String(testo ?? '')
+  for (const [codice, emoji] of Object.entries(EMOJI_SLACK)) if (s.startsWith(codice)) s = emoji + s.slice(codice.length)
+  const m = /^(🚨|⚠️|✅) `([^`\n]+)`((?: \[[^\]\n]+\])?)(.*)/.exec(s)
+  if (!m) return null
+  const chiave = `slack:${m[2]}${m[3]}`
+  if (m[1] === '✅') return { chiave, aperto: false }
+  return /^(:|\s·|$)/.test(m[4]) ? { chiave, aperto: true } : null
+}
+
+// Every channel an alarm can be posted to with the bot. Pure.
+export function canaliAllarmi(cfg = {}) {
+  const tutti = [cfg.canale, cfg.canaleData, ...Object.values(cfg.canaliSquadre ?? {}), ...(cfg.canali ?? []).map((r) => r.canale)]
+  return [...new Set(tutti.filter(Boolean))]
+}
+
+const perTs = (a, b) => Number(a.ts) - Number(b.ts)
+
+// Rebuilds the open alarms from the channels: the bot's firing lines of the last MAX_APERTO_MS with no
+// recovery after them, at the top of the channel and inside their threads. A channel that cannot be
+// read is skipped: alarms keep working, only without the thread. Returns how many are open.
+export async function riapriDaSlack(cfg, { api, aperti = APERTI, ora = Date.now() } = {}) {
+  const io = await api('auth.test', {}).then((r) => r.bot_id ?? null, () => null)
+  const nostro = (m) => m.bot_id && (!io || m.bot_id === io)
+  for (const canale of canaliAllarmi(cfg)) {
+    try {
+      const r = await api('conversations.history', { channel: canale, oldest: String(Math.floor((ora - MAX_APERTO_MS) / 1000)), limit: '200' })
+      const inTesta = (r.messages ?? []).filter((m) => nostro(m) && (!m.thread_ts || m.thread_ts === m.ts)).sort(perTs)
+      for (const m of inTesta) {
+        const testa = testaSlack(m.text)
+        if (!testa) continue
+        if (!testa.aperto) {
+          aperti.delete(testa.chiave)
+          continue
+        }
+        aperti.set(testa.chiave, { ts: m.ts, canale, quando: Number(m.ts) * 1000, figlio: false })
+        if (!m.reply_count) continue
+        const rr = await api('conversations.replies', { channel: canale, ts: m.ts, limit: '200' })
+        for (const x of (rr.messages ?? []).filter((x) => nostro(x) && x.ts !== m.ts).sort(perTs)) {
+          const figlio = testaSlack(x.text)
+          if (figlio?.aperto) aperti.set(figlio.chiave, { ts: m.ts, canale, quando: Number(x.ts) * 1000, figlio: true })
+          else if (figlio) aperti.delete(figlio.chiave)
+        }
+      }
+    } catch (err) {
+      log.warn('allarmi: canale non riletto', { canale, err: err.message })
+    }
+  }
+  return aperti.size
 }
 
 // ── Il testo ───────────────────────────────────────────────────────────────────────────────────────
@@ -884,7 +951,7 @@ export async function gestisci(a, cfg, deps = {}) {
     const x = conf.MetricAlarms?.[0] ?? conf.CompositeAlarms?.[0]
     // Who opens, closes: an alarm silenced after its 🚨 was posted (a `notify=off` applied while it
     // fired) still gets its ✅, or the channel keeps an open alarm that nobody closes.
-    const daChiudere = a.stato === 'OK' && (deps.aperti ?? APERTI).has(a.nome)
+    const daChiudere = a.stato === 'OK' && ((deps.aperti ?? APERTI).has(a.nome) || (deps.aperti ?? APERTI).has(chiaveSlack(a.nome, etichettaAmbiente(conto?.chiave, a.nome))))
     if (x && zittito(x, tag) && !daChiudere) {
       log.info('allarmi: zittito da chi l ha creato, non si dice', { allarme: a.nome })
       return true
@@ -961,7 +1028,7 @@ export async function gestisci(a, cfg, deps = {}) {
   let padre = null
   if (decisione.tipo === 'acceso') {
     const cause = causeDichiarate(tag)
-    padre = padreAperto(cause, aperti)
+    padre = padreAperto(cause, aperti, Date.now(), (n) => chiaveSlack(n, etichettaAmbiente(conto?.chiave, n)))
     if (!padre && cause.length) {
       try {
         const r = await cw.send(new DescribeAlarmsCommand({ AlarmNames: cause, AlarmTypes: ['MetricAlarm', 'CompositeAlarm'] }))
@@ -994,7 +1061,8 @@ export async function gestisci(a, cfg, deps = {}) {
   if (dove.canale) {
     try {
       // Il thread a monte, per un allarme a catena o per il rientro di uno che ci era finito.
-      const mio = aperti.get(a.nome)
+      const chiave = chiaveSlack(a.nome, etichettaAmbiente(conto?.chiave, a.nome))
+      const mio = aperti.get(a.nome) ?? aperti.get(chiave)
       const sotto =
         padre?.ts && padre.canale === dove.canale
           ? padre.ts
@@ -1022,7 +1090,8 @@ export async function gestisci(a, cfg, deps = {}) {
       const radice = sotto ?? r.ts
       if (thread) await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }))
       if (decisione.tipo === 'acceso' && radice) aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: Date.now(), figlio: Boolean(sotto) })
-      else if (decisione.tipo === 'rientro') aperti.delete(a.nome)
+      if (decisione.tipo === 'acceso' || decisione.tipo === 'rientro') aperti.delete(chiave)
+      if (decisione.tipo === 'rientro') aperti.delete(a.nome)
       log.info('allarmi: detto', { allarme: a.nome, stato: a.stato, canale: dove.canale, log: Boolean(thread), sotto: sotto ? (padre?.nome ?? 'a monte') : null })
       return true
     } catch (err) {
@@ -1047,6 +1116,13 @@ export function ascoltaAllarmi(cfg, deps = {}) {
   let attivo = true
   let erroreDetto = null
   ;(async () => {
+    if (cfg.botToken) {
+      const api = (metodo, corpo) => (deps.chiamaSlack ?? chiamaSlack)(metodo, corpo, cfg.botToken)
+      await (deps.riapri ?? riapriDaSlack)(cfg, { api }).then(
+        (n) => log.info('allarmi: aperti ripresi da Slack', { aperti: n }),
+        (err) => log.warn('allarmi: aperti non ripresi da Slack', { err: err.message }),
+      )
+    }
     log.info('allarmi: ascolto attivo', { coda: cfg.coda.split('/').pop() })
     while (attivo) {
       try {

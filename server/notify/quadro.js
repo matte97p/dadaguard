@@ -1254,7 +1254,7 @@ export function listeDaScrivere(q, cfg, { ora = Date.now() } = {}) {
 
 // I metodi di sola lettura vogliono i parametri nell'indirizzo, gli altri accettano JSON.
 // ⚠️ `files.info` in POST JSON risponde `invalid_arguments`: vuole la query string.
-const GET = new Set(['auth.test', 'conversations.info', 'conversations.history', 'files.info', 'files.list'])
+const GET = new Set(['auth.test', 'conversations.info', 'conversations.history', 'conversations.replies', 'files.info', 'files.list'])
 
 // Una chiamata alla Web API, senza SDK (come `postSlack`). Slack risponde 200 anche sugli errori, col
 // motivo in `error`: si controlla `ok`, non lo status HTTP.
