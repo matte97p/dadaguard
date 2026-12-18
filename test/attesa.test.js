@@ -40,6 +40,9 @@ test('la configurazione: ora valida o 8, repository in più e prefissi dei ticke
   assert.equal(c.ora, 8)
   assert.deepEqual(c.extra, [{ owner: 'acme', repo: 'sito' }, { owner: 'acme', repo: 'admin' }])
   assert.deepEqual(c.team, ['ENG', 'OPS'])
+  assert.equal(c.sogliaGiorni, 1)
+  assert.equal(attesaConfig({ DADAGUARD_ATTESA_GIORNI: '3' }).sogliaGiorni, 3)
+  assert.equal(attesaConfig({ DADAGUARD_ATTESA_GIORNI: 'x' }).sogliaGiorni, 1)
   assert.deepEqual(ramiAttesa({ prod: 'produzione', dev: 'staging' }), { produzione: 'prod', staging: 'dev' })
   assert.deepEqual(ramiAttesa(undefined), { produzione: 'main', staging: 'staging' })
 })
@@ -140,19 +143,31 @@ test('il messaggio: tace se niente aspetta, una riga per repository, gli errori 
   assert.equal(righe[0], `⚠️ ${SEGNO} 2 repos wait for production · oldest 9 days`)
   assert.match(righe[1], /^• `admin`: not read from GitHub \(.*HTTP 404\)/)
   assert.equal(righe[2], '• `api`: 2 commits in staging, not in production for 9 days (rossi-dev) · <https://linear.example/issue/ENG-1|ENG-1> · over a week')
-  assert.equal(righe[3], 'action: release api or say in its ticket why it waits')
+  assert.equal(righe[3], 'action: the authors release api or say in the ticket why it waits')
   assert.equal(righe[4], '<https://guard.example/api/attesa?format=testo|details in Dadaguard>')
   assert.ok(!testo.includes('<!channel>'))
   assert.ok(!testo.includes('*'), 'niente grassetti')
   assert.match(messaggioAttesa([], { erroreGenerale: 'AccessDenied' }), /^⏭️ `release-wait` \[PROD\] deploys not read \(AccessDenied\)/)
 })
 
-test('il messaggio: sotto la settimana è verde, oltre tre repository rimanda a Dadaguard', () => {
+test('il messaggio: verde sotto la soglia, ⚠️ con l’azione da un giorno di attesa, oltre tre repository rimanda a Dadaguard', () => {
   const r = (repo, giorni) => ({ repo, inAttesa: 1, giorni, autori: [], ticket: [] })
-  const verde = messaggioAttesa([r('web', 1)])
-  assert.equal(verde, `✅ ${SEGNO} 1 repo waits for production · oldest 1 day\n• \`web\`: 1 commit in staging, not in production for 1 day`)
+  const verde = messaggioAttesa([r('web', 0)])
+  assert.equal(verde, `✅ ${SEGNO} 1 repo waits for production\n• \`web\`: 1 commit in staging, not in production since today`)
+  const giallo = messaggioAttesa([r('web', 1)])
+  assert.equal(
+    giallo,
+    `⚠️ ${SEGNO} 1 repo waits for production · oldest 1 day\n• \`web\`: 1 commit in staging, not in production for 1 day\naction: the authors release web or say in the ticket why it waits`,
+  )
+  // La soglia la sceglie chi installa: con tre giorni, un giorno di attesa resta verde.
+  assert.match(messaggioAttesa([r('web', 1)], { sogliaGiorni: 3 }), /^✅ /)
   const tanti = messaggioAttesa([r('a', 4), r('b', 3), r('c', 2), r('d', 1), r('e', 0)]).split('\n')
-  assert.deepEqual(tanti.slice(1), ['• `a`: 1 commit in staging, not in production for 4 days', '• `b`: 1 commit in staging, not in production for 3 days', '• +3 more in Dadaguard'])
+  assert.deepEqual(tanti.slice(1), [
+    '• `a`: 1 commit in staging, not in production for 4 days',
+    '• `b`: 1 commit in staging, not in production for 3 days',
+    '• +3 more in Dadaguard',
+    'action: the authors release a, b, c or say in the ticket why it waits',
+  ])
 })
 
 test('il testo dell’API dice anche «allineato», senza la formattazione di Slack', () => {
@@ -230,7 +245,7 @@ test('il giro: fuori orario non fa niente, all’ora giusta scrive una volta, e 
   assert.equal((await giroAttesa(cfgBase, { ...deps, ora: ORA })).inviato, true)
   assert.equal((await giroAttesa(cfgBase, { ...deps, ora: ORA + 5 * 60_000 })).motivo, 'già fatto oggi')
   assert.equal(scritti.length, 1)
-  assert.match(scritti[0].text, /^✅ `release-wait` \[PROD\] 1 repo waits for production[^\n]*\n• `api`: 1 commit/)
+  assert.match(scritti[0].text, /^⚠️ `release-wait` \[PROD\] 1 repo waits for production[^\n]*\n• `api`: 1 commit/)
   assert.equal(scritti[0].channel, 'C1')
   await giroAttesa(cfgBase, { ...deps, ora: ORA + GIORNO })
   assert.equal(scritti.length, 2)
