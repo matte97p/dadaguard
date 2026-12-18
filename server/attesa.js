@@ -27,6 +27,8 @@
 //                               `ABC-123` nel titolo del commit, ma nel nome del ramo (minuscolo per
 //                               convenzione) solo questi: `fix/utf-8` non è il ticket UTF-8
 //   DADAGUARD_ATTESA_LINEAR_URL facoltativa: prefisso del link ai ticket (`https://linear.app/<ws>/issue/`)
+//   DADAGUARD_ATTESA_GIORNI     facoltativa: dopo quanti giorni di attesa il messaggio passa a ⚠️ con
+//                               un'`action:` (default 1). Sotto, ✅: è il ritmo normale dei rilasci
 //   DADAGUARD_PUBLIC_URL        il link in fondo al messaggio
 // Quale ramo è quale ambiente lo dice la GitHub App (DADAGUARD_GITHUB_RAMI, vedi notify/github.js): un
 // posto solo, così il quadro e questo messaggio chiamano staging lo stesso ramo.
@@ -40,6 +42,10 @@ const GIORNO_MS = 86_400_000
 // Oltre una settimana la riga prende il 🔴: è il punto in cui «lo rilasciamo domani» è diventato
 // «ce ne siamo dimenticati».
 export const VECCHIO_MS = 7 * GIORNO_MS
+// Dopo quanti giorni un commit che aspetta la produzione non è più «il ritmo normale»: il messaggio
+// passa a ⚠️ e chiede un'azione. Un ✅ con un repository fermo da tre giorni si leggeva come «tutto a
+// posto», ed era proprio la riga da guardare.
+export const SOGLIA_GIORNI = 1
 // Una punta di ramo appena spostata non ha ancora il suo deploy: è in corso, non mancato.
 export const DEPLOY_IN_CORSO_MS = 45 * 60_000
 // Le PR lette per repository, una per commit: i più VECCHI (decidono da quanto si aspetta) e i più
@@ -69,6 +75,7 @@ const lista = (v) =>
 
 export function attesaConfig(env = process.env) {
   const ora = Number(env.DADAGUARD_ATTESA_ORA)
+  const soglia = Number(env.DADAGUARD_ATTESA_GIORNI)
   return {
     canale: env.DADAGUARD_ATTESA_CANALE || null,
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
@@ -79,6 +86,7 @@ export function attesaConfig(env = process.env) {
     team: lista(env.DADAGUARD_ATTESA_TEAM).map((x) => x.toUpperCase()),
     linearUrl: env.DADAGUARD_ATTESA_LINEAR_URL || null,
     publicUrl: env.DADAGUARD_PUBLIC_URL || null,
+    sogliaGiorni: Number.isInteger(soglia) && soglia >= 0 ? soglia : SOGLIA_GIORNI,
   }
 }
 
@@ -318,7 +326,7 @@ export function rigaAttesa(x, { linearUrl = null } = {}) {
 }
 
 // Il messaggio intero, o `null` quando non c'è niente da dire. Puro.
-export function messaggioAttesa(righe = [], { linearUrl = null, publicUrl = null, erroreGenerale = null } = {}) {
+export function messaggioAttesa(righe = [], { linearUrl = null, publicUrl = null, erroreGenerale = null, sogliaGiorni = SOGLIA_GIORNI } = {}) {
   const link = publicUrl ? `\n<${publicUrl.replace(/\/$/, '')}/api/attesa?format=testo|details in Dadaguard>` : ''
   if (erroreGenerale) {
     return `⏭️ ${SEGNO} deploys not read (${erroreGenerale}): what waits for production is unknown today\n` +
@@ -326,9 +334,9 @@ export function messaggioAttesa(righe = [], { linearUrl = null, publicUrl = null
   }
   const dette = righe.filter(daDire).sort((a, b) => Number(Boolean(b.errore)) - Number(Boolean(a.errore)) || (b.giorni ?? -1) - (a.giorni ?? -1))
   if (!dette.length) return null
-  // ⚠️ quando qualcosa aspetta da più di una settimana o non si è letto: lì c'è da fare. Sotto la
-  // settimana è il ritmo normale dei rilasci, ✅.
-  const vecchi = dette.filter((x) => x.vecchio)
+  // ⚠️ quando qualcosa aspetta da almeno `sogliaGiorni` giorni o non si è letto: lì c'è da fare. Sotto
+  // la soglia è il ritmo normale dei rilasci, ✅. Oltre la settimana la riga dice anche «over a week».
+  const vecchi = dette.filter((x) => x.vecchio || (x.inAttesa > 0 && (x.giorni ?? 0) >= sogliaGiorni))
   const illeggibili = dette.filter((x) => x.errore)
   const giorni = Math.max(...dette.map((x) => x.giorni ?? 0))
   const fatto = `${dette.length} ${plurale(dette.length, 'repo waits', 'repos wait')} for production` +
@@ -338,7 +346,7 @@ export function messaggioAttesa(righe = [], { linearUrl = null, publicUrl = null
     ? [...dette.slice(0, RIGHE_CORPO - 1).map((x) => `• ${rigaAttesa(x, { linearUrl })}`), `• +${dette.length - RIGHE_CORPO + 1} more in Dadaguard`]
     : dette.map((x) => `• ${rigaAttesa(x, { linearUrl })}`)
   const azione = emoji === '✅' ? []
-    : vecchi.length ? [`action: release ${vecchi.map((x) => x.repo).slice(0, 3).join(', ')} or say in its ticket why it waits`]
+    : vecchi.length ? [`action: the authors release ${vecchi.map((x) => x.repo).slice(0, 3).join(', ')} or say in the ticket why it waits`]
     : ['action: check that the Dadaguard GitHub App can read these repos']
   return [`${emoji} ${SEGNO} ${fatto}`, ...corpo, ...azione].join('\n') + link
 }
