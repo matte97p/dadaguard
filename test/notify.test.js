@@ -1378,3 +1378,17 @@ test('il canale data lo scrive il bot, e senza bot gli allarmi data restano nel 
   assert.deepEqual(senzaBot.bot, [])
   assert.deepEqual(senzaBot.hook, ['https://hooks/principale'])
 })
+
+test('instradamento: con un canale di staging, staging non arriva mai nei canali di produzione', () => {
+  const st = (over) => tr({ account: 'Staging', key: 'stg/x', ...over })
+  assert.equal(routeOf(st({ type: 'bedrock' }), { staging: true }), 'staging')
+  assert.equal(routeOf(st({ type: 'lambda', outcome: 'missed' }), { staging: true }), 'staging')
+  assert.equal(routeOf(st({ type: 'lambda', outcome: 'failed' }), { staging: true }), null)
+  assert.equal(routeOf(st({ type: 'bedrock' })), 'main')
+  assert.equal(routeOf(tr({ type: 'bedrock' }), { staging: true }), 'main')
+  const g = splitByRoute([st({ type: 'ecs' }), tr({ type: 'ecs' })], { staging: true })
+  assert.deepEqual([g.staging.length, g.main.length], [1, 1])
+  // the recovery goes back where the alert went, even if the channel is configured later
+  const r = splitByRoute([st({ kind: 'recovery', type: 'ecs' })], { staging: true, routeMemory: { 'stg/x': 'main' } })
+  assert.equal(r.main.length, 1)
+})
