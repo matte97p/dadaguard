@@ -40,6 +40,10 @@ import {
   testaSlack,
   canaliAllarmi,
   riapriDaSlack,
+  chiusuraAMano,
+  chiHaChiuso,
+  testaDaChiave,
+  controllaChiusure,
 } from '../server/notify/allarmi.js'
 import { makeT } from '../server/i18n.js'
 
@@ -919,4 +923,111 @@ test('gestisci: un allarme di staging va nel canale di staging, prima di regole 
   const senza = conAccount(finti({ tag }))
   await gestisci(daStaging({ nome: 'acme-staging-ecs-backend-memoria' }), { ...conStaging, canaleStaging: null }, senza.deps)
   assert.equal(senza.inviati[0].channel, 'CPIPE')
+})
+
+// The ✅ answers its own 🚨 in the thread, not only when the 🚨 was itself in someone else's thread.
+test('gestisci: the ✅ of an alarm posted at the top of the channel goes in its thread', async () => {
+  const nome = 'acme-production-api-5xx'
+  const aperti = new Map()
+  const f = finti()
+  await gestisci(normalizzaAllarme(evento({ nome })), cfg, { ...f.deps, aperti })
+  assert.equal(f.inviati[0].thread_ts, undefined)
+  assert.equal(aperti.get(nome).figlio, false)
+  const g = finti({ storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...g.deps, aperti })
+  assert.match(g.inviati[0].text, /^✅ `api-5xx` \[PROD\] back to normal/)
+  assert.equal(g.inviati[0].thread_ts, '123.456')
+  assert.equal(aperti.size, 0)
+})
+
+test('gestisci: an alarm the channel never saw fire recovers at the top, as before', async () => {
+  const f = finti({ storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome: 'acme-production-api-5xx', stato: 'OK', prima: 'ALARM' })), cfg, { ...f.deps, aperti: new Map() })
+  assert.equal(f.inviati[0].thread_ts, undefined)
+})
+
+test('chiusuraAMano: close=manual, with or without the prefix', () => {
+  assert.equal(chiusuraAMano({ 'dadaguard:close': 'manual' }), true)
+  assert.equal(chiusuraAMano({ close: ' Manual ' }), true)
+  assert.equal(chiusuraAMano({ close: 'auto' }), false)
+  assert.equal(chiusuraAMano({}), false)
+})
+
+test('gestisci: close=manual → the OK is a ⏳ in the thread, and the alarm stays open', async () => {
+  const nome = 'acme-production-worker-failed-runs'
+  const tag = [{ Key: 'dadaguard:close', Value: 'manual' }]
+  const aperti = new Map()
+  const f = finti({ tag })
+  await gestisci(normalizzaAllarme(evento({ nome })), cfg, { ...f.deps, aperti })
+  const g = finti({ tag, storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...g.deps, aperti })
+  assert.equal(g.inviati.length, 1)
+  assert.equal(g.inviati[0].thread_ts, '123.456')
+  assert.match(g.inviati[0].text, /^⏳ `worker-failed-runs` \[PROD\] quiet again, not closed: it did not happen again/)
+  assert.doesNotMatch(g.inviati[0].text, /✅ `/)
+  assert.deepEqual(testaSlack(g.inviati[0].text), { chiave: 'slack:worker-failed-runs [PROD]', aperto: true, attesa: true })
+  const x = aperti.get(nome)
+  assert.equal(x.attesa, true)
+  assert.equal(x.ts, '123.456')
+  assert.equal(x.testa, '`worker-failed-runs` [PROD]')
+
+  // Firing again while it waits: the new 🚨 joins the same thread, and the alarm is firing, not waiting.
+  const h = finti({ tag })
+  await gestisci(normalizzaAllarme(evento({ nome })), cfg, { ...h.deps, aperti })
+  assert.equal(h.inviati[0].thread_ts, '123.456')
+  assert.equal(aperti.get(nome).attesa, undefined)
+  assert.equal(aperti.get(nome).ts, '123.456')
+})
+
+test('chiHaChiuso: a ✅ reaction on the 🚨, or a person writing ✅ in the thread; bots and other emoji do not count', () => {
+  const ts = '1.1'
+  assert.equal(chiHaChiuso([{ ts, reactions: [{ name: 'eyes', users: ['U1'] }, { name: 'white_check_mark', users: ['U2'] }] }], ts), 'U2')
+  assert.equal(chiHaChiuso([{ ts }, { ts: '1.2', bot_id: 'B1', text: '✅ `x` closed' }, { ts: '1.3', user: 'U3', text: 'rerun done ✅' }], ts), 'U3')
+  assert.equal(chiHaChiuso([{ ts }, { ts: '1.3', user: 'U3', text: 'looking at it' }], ts), null)
+  assert.equal(chiHaChiuso([], ts), null)
+})
+
+test('testaDaChiave: the name as the channel shows it', () => {
+  assert.equal(testaDaChiave('slack:api-5xx [PROD]'), '`api-5xx` [PROD]')
+  assert.equal(testaDaChiave('slack:api-5xx'), '`api-5xx`')
+})
+
+test('controllaChiusure: closes only the waiting alarms a person marked, with the ✅ in their thread', async () => {
+  const aperti = new Map([
+    ['acme-production-a', { ts: '1.1', canale: 'C', quando: 0, figlio: false, attesa: true, testa: '`a` [PROD]' }],
+    ['slack:b [PROD]', { ts: '2.2', canale: 'C', quando: 0, figlio: false, attesa: true }],
+    ['acme-production-c', { ts: '3.3', canale: 'C', quando: 0, figlio: false }],
+  ])
+  const inviati = []
+  const api = async (metodo, corpo) => {
+    if (metodo === 'chat.postMessage') return (inviati.push(corpo), { ts: '9.9' })
+    if (corpo.ts === '1.1') return { messages: [{ ts: '1.1', reactions: [{ name: 'white_check_mark', users: ['U7'] }] }] }
+    if (corpo.ts === '2.2') return { messages: [{ ts: '2.2' }] }
+    throw new Error('should not read a firing alarm')
+  }
+  assert.equal(await controllaChiusure({ lang: 'en' }, { api, aperti }), 1)
+  assert.deepEqual(inviati, [{ channel: 'C', thread_ts: '1.1', text: '✅ `a` [PROD] closed by hand: <@U7> marked it handled', unfurl_links: false }])
+  assert.deepEqual(testaSlack(inviati[0].text), { chiave: 'slack:a [PROD]', aperto: false })
+  assert.deepEqual([...aperti.keys()], ['slack:b [PROD]', 'acme-production-c'])
+})
+
+test('riapriDaSlack: a ⏳ in the thread of its own 🚨 keeps the alarm open and waiting; a ✅ there closes it', async () => {
+  const s = Math.floor(Date.now() / 1000)
+  const api = async (metodo, corpo) => {
+    if (metodo === 'auth.test') return { bot_id: 'B1' }
+    if (metodo === 'conversations.history')
+      return {
+        messages: [
+          { ts: String(s - 300), bot_id: 'B1', text: '🚨 `runs-failed` [PROD]: a run failed', reply_count: 2, thread_ts: String(s - 300) },
+          { ts: String(s - 200), bot_id: 'B1', text: '🚨 `api-5xx` [PROD]: errors', reply_count: 2, thread_ts: String(s - 200) },
+        ],
+      }
+    if (corpo.ts === String(s - 300)) return { messages: [{ ts: String(s - 300), bot_id: 'B1' }, { ts: String(s - 290), bot_id: 'B1', text: 'Logs from x' }, { ts: String(s - 100), bot_id: 'B1', text: '⏳ `runs-failed` [PROD] quiet again, not closed: …' }] }
+    return { messages: [{ ts: String(s - 200), bot_id: 'B1' }, { ts: String(s - 50), bot_id: 'B1', text: '✅ `api-5xx` [PROD] back to normal: errors' }] }
+  }
+  const aperti = new Map()
+  await riapriDaSlack({ canale: 'CMAIN' }, { api, aperti })
+  assert.deepEqual([...aperti.keys()], ['slack:runs-failed [PROD]'])
+  assert.equal(aperti.get('slack:runs-failed [PROD]').attesa, true)
+  assert.equal(aperti.get('slack:runs-failed [PROD]').ts, String(s - 300))
 })

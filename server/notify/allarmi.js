@@ -233,6 +233,14 @@ export function notificaSpenta(tag = {}) {
   return String(tag.notify ?? tag['dadaguard:notify'] ?? '').trim().toLowerCase() === 'off'
 }
 
+// The tag `close=manual` (or `dadaguard:close=manual`): an alarm that counts events (failed runs, lost
+// files) goes back to OK on its own once a window passes with no new event, but the lost work is still
+// lost. Its OK is not a recovery: the thread says the alarm went quiet, and the ✅ comes only when a
+// person marks it handled (`controllaChiusure`). Pure.
+export function chiusuraAMano(tag = {}) {
+  return String(tag.close ?? tag['dadaguard:close'] ?? '').trim().toLowerCase() === 'manual'
+}
+
 // Una chiamata interrotta dal nostro timeout (l'AbortController di `chiamaSlack`) non dice com'è
 // finita: Slack può aver già pubblicato il messaggio. Pura.
 export function interrotta(err) {
@@ -318,6 +326,8 @@ const MAX_APERTO_MS = 6 * 3_600_000
 
 // Gli allarmi detti col bot e non ancora rientrati: nome → `{ ts, canale, quando, figlio }`. `figlio`
 // dice che il messaggio sta nel thread di un altro. In memoria: dopo un riavvio si riparte vuoti.
+// `attesa: true` marks a `close=manual` alarm that went quiet and waits for a person to close it;
+// `testa` is its name as the channel shows it (`\`name\` [PROD]`), for the closing line.
 const APERTI = new Map()
 
 // I nomi del tag `depends-on`, separati da spazi (le virgole AWS non le accetta nei valori). Pura.
@@ -348,18 +358,20 @@ export function chiaveSlack(nome, ambiente = null) {
   return `slack:${stripOrgEnv(nome) || nome}${envTag(ambiente)}`
 }
 
-const EMOJI_SLACK = { ':rotating_light:': '🚨', ':warning:': '⚠️', ':white_check_mark:': '✅' }
+const EMOJI_SLACK = { ':rotating_light:': '🚨', ':warning:': '⚠️', ':white_check_mark:': '✅', ':hourglass_flowing_sand:': '⏳' }
 
 // The head of a bot line: `{ chiave, aperto: true }` for a firing alarm (🚨, or ⚠️ with no state word),
+// `{ chiave, aperto: true, attesa: true }` for a `close=manual` alarm gone quiet (⏳),
 // `{ chiave, aperto: false }` for a recovery (✅), `null` for anything else: log lines in a thread,
 // "no data" lines, other text. Slack may return the emoji as a shortcode. Pure.
 export function testaSlack(testo = '') {
   let s = String(testo ?? '')
   for (const [codice, emoji] of Object.entries(EMOJI_SLACK)) if (s.startsWith(codice)) s = emoji + s.slice(codice.length)
-  const m = /^(🚨|⚠️|✅) `([^`\n]+)`((?: \[[^\]\n]+\])?)(.*)/.exec(s)
+  const m = /^(🚨|⚠️|✅|⏳) `([^`\n]+)`((?: \[[^\]\n]+\])?)(.*)/.exec(s)
   if (!m) return null
   const chiave = `slack:${m[2]}${m[3]}`
   if (m[1] === '✅') return { chiave, aperto: false }
+  if (m[1] === '⏳') return { chiave, aperto: true, attesa: true }
   return /^(:|\s·|$)/.test(m[4]) ? { chiave, aperto: true } : null
 }
 
@@ -388,12 +400,14 @@ export async function riapriDaSlack(cfg, { api, aperti = APERTI, ora = Date.now(
           aperti.delete(testa.chiave)
           continue
         }
-        aperti.set(testa.chiave, { ts: m.ts, canale, quando: Number(m.ts) * 1000, figlio: false })
+        aperti.set(testa.chiave, { ts: m.ts, canale, quando: Number(m.ts) * 1000, figlio: false, ...(testa.attesa ? { attesa: true } : {}) })
         if (!m.reply_count) continue
         const rr = await api('conversations.replies', { channel: canale, ts: m.ts, limit: '200' })
         for (const x of (rr.messages ?? []).filter((x) => nostro(x) && x.ts !== m.ts).sort(perTs)) {
           const figlio = testaSlack(x.text)
-          if (figlio?.aperto) aperti.set(figlio.chiave, { ts: m.ts, canale, quando: Number(x.ts) * 1000, figlio: true })
+          // ⏳ in the thread of its own 🚨: the alarm is still open, now waiting for a person.
+          if (figlio?.attesa && aperti.has(figlio.chiave)) aperti.get(figlio.chiave).attesa = true
+          else if (figlio?.aperto) aperti.set(figlio.chiave, { ts: m.ts, canale, quando: Number(x.ts) * 1000, figlio: figlio.chiave !== testa.chiave })
           else if (figlio) aperti.delete(figlio.chiave)
         }
       }
@@ -402,6 +416,52 @@ export async function riapriDaSlack(cfg, { api, aperti = APERTI, ora = Date.now(
     }
   }
   return aperti.size
+}
+
+// ── Closed by hand ──────────────────────────────────────────────────────────────────────────────────
+
+// How often the quiet `close=manual` alarms are checked for a person's ✅.
+const CHIUSURE_MS = 2 * 60_000
+const REAZIONI_CHIUSURA = new Set(['white_check_mark', 'heavy_check_mark', 'ballot_box_with_check'])
+const RE_SPUNTA = /✅|✔️|☑️|:white_check_mark:|:heavy_check_mark:|:ballot_box_with_check:/
+
+// Who closed an alarm by hand, from its thread (`conversations.replies`, the 🚨 first): the first person
+// with a ✅ reaction on the 🚨, or the first person who wrote a ✅ in the thread. `null` if nobody. Pure.
+export function chiHaChiuso(messaggi = [], ts) {
+  const radice = messaggi.find((m) => m.ts === ts)
+  const reazione = (radice?.reactions ?? []).find((r) => REAZIONI_CHIUSURA.has(r.name) && r.users?.length)
+  if (reazione) return reazione.users[0]
+  const risposta = messaggi.find((m) => m.ts !== ts && !m.bot_id && m.user && RE_SPUNTA.test(m.text ?? ''))
+  return risposta?.user ?? null
+}
+
+// The name as the channel shows it, from a key rebuilt from Slack: `slack:api-5xx [PROD]` → `` `api-5xx` [PROD] ``. Pure.
+export function testaDaChiave(chiave = '') {
+  const m = /^slack:(.+?)((?: \[[^\]]+\])?)$/.exec(chiave)
+  return m ? `\`${m[1]}\`${m[2]}` : `\`${chiave}\``
+}
+
+// Closes the quiet `close=manual` alarms that a person marked handled: the ✅ goes in the thread of the
+// 🚨, and the alarm leaves the open ones. A thread that cannot be read is tried again next round.
+// Returns how many were closed.
+export async function controllaChiusure(cfg, { api, aperti = APERTI, t = makeT(cfg.lang) } = {}) {
+  let chiusi = 0
+  for (const [chiave, x] of [...aperti]) {
+    if (!x.attesa) continue
+    try {
+      const r = await api('conversations.replies', { channel: x.canale, ts: x.ts, limit: '200' })
+      const chi = chiHaChiuso(r.messages ?? [], x.ts)
+      if (!chi) continue
+      const testo = `✅ ${x.testa ?? testaDaChiave(chiave)} ${t('allarmi.chiuso')}: ${t('allarmi.chiusoDettaglio', { chi: `<@${chi}>` })}`
+      await api('chat.postMessage', { channel: x.canale, thread_ts: x.ts, text: testo, unfurl_links: false })
+      aperti.delete(chiave)
+      chiusi++
+      log.info('allarmi: chiuso a mano', { allarme: chiave })
+    } catch (err) {
+      log.warn('allarmi: chiusura a mano non letta', { allarme: chiave, err: err.message })
+    }
+  }
+  return chiusi
 }
 
 // ── Il testo ───────────────────────────────────────────────────────────────────────────────────────
@@ -453,6 +513,8 @@ export function testoAllarme(a, decisione, { ambiente = null, t = (k) => k, url 
       ? primaFrase(a.descrizione)
       : decisione.tipo === 'nuovo'
         ? t('allarmi.nuovoDettaglio')
+        : decisione.tipo === 'quieto'
+          ? t('allarmi.quietoDettaglio')
         : decisione.tipo === 'acceso' && a.descrizione
           ? partiDescrizione(a.descrizione).fatto.slice(0, MAX_DESCRIZIONE)
           : String(descr).replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIZIONE)
@@ -983,7 +1045,8 @@ export async function gestisci(a, cfg, deps = {}) {
       storia = { primaDelBuco: 'ALARM', allarmeNatoSenzaDati: false }
     }
   }
-  const decisione = decidi(a, { storia, severita: tag.severity })
+  let decisione = decidi(a, { storia, severita: tag.severity })
+  if (decisione?.tipo === 'rientro' && chiusuraAMano(tag)) decisione = { tipo: 'quieto', emoji: '⏳' }
   if (!decisione) {
     log.info('allarmi: cambio di stato taciuto', { allarme: a.nome, da: a.prima, a: a.stato })
     return true
@@ -1078,12 +1141,10 @@ export async function gestisci(a, cfg, deps = {}) {
       // Il thread a monte, per un allarme a catena o per il rientro di uno che ci era finito.
       const chiave = chiaveSlack(a.nome, etichettaAmbiente(conto?.chiave, a.nome))
       const mio = aperti.get(a.nome) ?? aperti.get(chiave)
-      const sotto =
-        padre?.ts && padre.canale === dove.canale
-          ? padre.ts
-          : decisione.tipo === 'rientro' && mio?.figlio && mio.canale === dove.canale
-            ? mio.ts
-            : null
+      // The ✅ (and the ⏳ of a `close=manual` alarm) always answers in the thread of the 🚨 it closes;
+      // a 🚨 that fires again while its alarm waits to be closed by hand joins the same thread.
+      const nelMio = mio?.canale === dove.canale && (decisione.tipo === 'rientro' || decisione.tipo === 'quieto' || (decisione.tipo === 'acceso' && mio.attesa))
+      const sotto = padre?.ts && padre.canale === dove.canale ? padre.ts : nelMio ? mio.ts : null
       const partito = Date.now()
       let r
       try {
@@ -1104,8 +1165,11 @@ export async function gestisci(a, cfg, deps = {}) {
       }
       const radice = sotto ?? r.ts
       if (thread) await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }))
-      if (decisione.tipo === 'acceso' && radice) aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: Date.now(), figlio: Boolean(sotto) })
-      if (decisione.tipo === 'acceso' || decisione.tipo === 'rientro') aperti.delete(chiave)
+      const testa = `\`${stripOrgEnv(a.nome) || a.nome}\`${envTag(ambiente)}`
+      if (decisione.tipo === 'acceso' && radice) aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: Date.now(), figlio: Boolean(padre?.ts && sotto === padre.ts), testa })
+      if (decisione.tipo === 'quieto' && radice)
+        aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: mio?.quando ?? Date.now(), figlio: mio?.figlio ?? false, attesa: true, testa })
+      if (decisione.tipo === 'acceso' || decisione.tipo === 'rientro' || decisione.tipo === 'quieto') aperti.delete(chiave)
       if (decisione.tipo === 'rientro') aperti.delete(a.nome)
       log.info('allarmi: detto', { allarme: a.nome, stato: a.stato, canale: dove.canale, log: Boolean(thread), sotto: sotto ? (padre?.nome ?? 'a monte') : null })
       return true
@@ -1130,6 +1194,7 @@ export function ascoltaAllarmi(cfg, deps = {}) {
   const visti = new Map() // id evento → quando
   let attivo = true
   let erroreDetto = null
+  let timerChiusure = null
   ;(async () => {
     if (cfg.botToken) {
       const api = (metodo, corpo) => (deps.chiamaSlack ?? chiamaSlack)(metodo, corpo, cfg.botToken)
@@ -1137,6 +1202,13 @@ export function ascoltaAllarmi(cfg, deps = {}) {
         (n) => log.info('allarmi: aperti ripresi da Slack', { aperti: n }),
         (err) => log.warn('allarmi: aperti non ripresi da Slack', { err: err.message }),
       )
+    }
+    if (cfg.botToken && !deps.unGiro && attivo) {
+      const api = (metodo, corpo) => (deps.chiamaSlack ?? chiamaSlack)(metodo, corpo, cfg.botToken)
+      timerChiusure = setInterval(() => {
+        controllaChiusure(cfg, { api }).catch((err) => log.warn('allarmi: chiusure a mano non controllate', { err: err.message }))
+      }, deps.chiusureMs ?? CHIUSURE_MS)
+      timerChiusure.unref?.()
     }
     log.info('allarmi: ascolto attivo', { coda: cfg.coda.split('/').pop() })
     while (attivo) {
@@ -1168,6 +1240,7 @@ export function ascoltaAllarmi(cfg, deps = {}) {
   return {
     ferma() {
       attivo = false
+      if (timerChiusure) clearInterval(timerChiusure)
     },
   }
 }
