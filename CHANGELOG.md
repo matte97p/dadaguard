@@ -5,6 +5,19 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ## [Unreleased]
 
+### Changed
+- **Il ✅ di un allarme risponde sempre nel thread del suo 🚨** (21/12/2026). Prima ci finiva solo un
+  allarme a catena; uno partito da solo chiudeva in testa al canale, lontano dal 🚨 e dai suoi log.
+  Resta in testa al canale solo il rientro di un allarme di cui Dadaguard non conosce il 🚨 (scritto
+  prima delle ultime 6 ore, o col solo webhook).
+
+### Added
+- **Tag `dadaguard:close=manual`: un allarme che conta eventi si chiude a mano** (21/12/2026). Un
+  allarme sulle corse fallite torna OK da solo dopo una finestra senza corse rosse, e il ✅ sembrava
+  dire che qualcuno aveva sistemato. Col tag, al rientro nel thread esce un ⏳ (quiet again, not
+  closed) e l'allarme resta aperto; il ✅ lo scrive Dadaguard quando una persona mette una reazione ✅
+  sul 🚨 o risponde nel thread con ✅. Anche dopo un riavvio: il ⏳ si rilegge dal canale.
+
 ### Fixed
 - **Pagine lente dopo ogni rilascio: ora si precalcolano all'avvio** (18/12/2026). L'andamento dei cron,
   lo storico del guscio, la topologia, la rete, l'accesso SSO e lo storico dei deploy a 30 giorni si
