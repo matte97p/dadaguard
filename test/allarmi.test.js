@@ -34,6 +34,7 @@ import {
   canaliDelleSquadre,
   eStaging,
   canaleDellaSquadra,
+  rigaSenzaTeam,
   interrotta,
   messaggioGiaScritto,
   chiaveSlack,
@@ -1030,4 +1031,24 @@ test('riapriDaSlack: a ⏳ in the thread of its own 🚨 keeps the alarm open an
   assert.deepEqual([...aperti.keys()], ['slack:runs-failed [PROD]'])
   assert.equal(aperti.get('slack:runs-failed [PROD]').attesa, true)
   assert.equal(aperti.get('slack:runs-failed [PROD]').ts, String(s - 300))
+})
+
+test('rigaSenzaTeam: solo un allarme acceso, senza team, nel canale principale', () => {
+  const cfg = { canale: 'CMAIN' }
+  const acceso = { tipo: 'acceso' }
+  const t = (k) => k
+  assert.equal(rigaSenzaTeam(acceso, {}, { canale: 'CMAIN' }, cfg, t), 'allarmi.senzaTeam')
+  assert.equal(rigaSenzaTeam(acceso, { team: 'platform' }, { canale: 'CMAIN' }, cfg, t), null)
+  assert.equal(rigaSenzaTeam(acceso, { 'dadaguard:team': 'data' }, { canale: 'CMAIN' }, cfg, t), null)
+  assert.equal(rigaSenzaTeam(acceso, {}, { canale: 'CALTRO' }, cfg, t), null)
+  assert.equal(rigaSenzaTeam(acceso, {}, { webhook: 'https://example.test/hook' }, cfg, t), null)
+  assert.equal(rigaSenzaTeam({ tipo: 'rientro' }, {}, { canale: 'CMAIN' }, cfg, t), null)
+})
+
+test('rigaSenzaTeam: la frase esiste in italiano e in inglese', () => {
+  for (const lang of ['it', 'en']) {
+    const riga = rigaSenzaTeam({ tipo: 'acceso' }, {}, { canale: 'C' }, { canale: 'C' }, makeT(lang))
+    assert.match(riga, /`team`/)
+    assert.notEqual(riga, 'allarmi.senzaTeam')
+  }
 })

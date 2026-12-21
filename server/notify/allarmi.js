@@ -73,7 +73,8 @@ import { regioneDaUrl } from './eventi.js'
 //                                   webhook principale e i log stanno in coda al messaggio, più corti
 //   DADAGUARD_ALLARMI_SQUADRE_CANALI  il canale degli allarmi di ogni squadra, scritto dal bot:
 //                                   `platform=C0AAA;product=C0BBB`. Una squadra che non c'è va nel
-//                                   canale principale
+//                                   canale principale. Un allarme acceso che ci arriva senza tag
+//                                   `team` lo dice in una riga, con l'etichetta da aggiungere
 //   DADAGUARD_ALLARMI_DATA_CANALE   il canale della squadra data (lo stesso del watchdog). Vale come
 //                                   `data=` della riga sopra, se lì `data` non c'è
 //   DADAGUARD_ALLARMI_CANALI        canali dedicati a una parte degli allarmi, scritti dal bot:
@@ -521,6 +522,15 @@ export function testoAllarme(a, decisione, { ambiente = null, t = (k) => k, url 
   const link = linkAllarme(a)
   const coda = [link ? `<${link}|${t('allarmi.apri')}>` : null, url ? `<${url}|${t('notify.open')}>` : null].filter(Boolean).join(' · ')
   return `${testa}${corpo ? `: ${corpo}` : ''}${coda ? ` · ${coda}` : ''}`
+}
+
+// La riga che dice quale etichetta manca: un allarme acceso senza tag `team` (né `dadaguard:team`) che
+// finisce nel canale principale, cioè che nessuna regola ha mandato altrove. Chi lo legge sa cosa
+// aggiungere all'allarme perché arrivi alla sua squadra. `null` negli altri casi. Pura.
+export function rigaSenzaTeam(decisione, tag = {}, dove = {}, cfg = {}, t = (k) => k) {
+  if (decisione?.tipo !== 'acceso' || squadraDaTag(tag)) return null
+  if (!dove?.canale || dove.canale !== cfg.canale) return null
+  return t('allarmi.senzaTeam')
 }
 
 // La riga `action:` di un allarme acceso, dalla descrizione. `null` se la descrizione non dice cosa fare.
@@ -1126,6 +1136,9 @@ export async function gestisci(a, cfg, deps = {}) {
     ])
     const contesto = testoContesto({ cosa, ultima, ritmo, rilascio, quando: a.quando, t })
     if (padre) contesto.unshift(t('allarmi.conseguenza', { causa: stripOrgEnv(padre.nome) || padre.nome }))
+    // L'etichetta che manca prima di `action:`, che resta l'ultima riga.
+    const senzaTeam = rigaSenzaTeam(decisione, tag, dove, cfg, t)
+    if (senzaTeam) contesto.push(senzaTeam)
     const azione = rigaAzione(a, decisione)
     if (azione) contesto.push(azione)
     if (contesto.length) testoIntero = `${testo}\n${contesto.join('\n')}`
