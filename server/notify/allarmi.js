@@ -56,7 +56,8 @@ import { regioneDaUrl } from './eventi.js'
 // la riga c'è lo stesso, ma il messaggio è nuovo. Se il valle arriva prima del monte, esce da solo:
 // si raggruppa solo quello che si sa già.
 //
-// Dove: prima le regole dei canali (DADAGUARD_ALLARMI_CANALI), che prendono un allarme dal valore del
+// Dove: un allarme di staging nel canale di staging (DADAGUARD_STAGING_CANALE), se c'è; poi le
+// regole dei canali (DADAGUARD_ALLARMI_CANALI), che prendono un allarme dal valore del
 // suo tag `dadaguard:slack` o dal suo nome breve; poi la squadra, dal tag `team` (o `dadaguard:team`)
 // o, senza tag, dalla regola delle squadre del quadro (DADAGUARD_QUADRO_SQUADRE) sul nome, manda nel
 // canale di quella squadra (DADAGUARD_ALLARMI_SQUADRE_CANALI); tutto il resto nel canale principale. Il rientro va dove è
@@ -83,6 +84,10 @@ import { regioneDaUrl } from './eventi.js'
 //                                   prima regola che prende l'allarme, e vince sulla squadra: serve a
 //                                   dividere il canale di una squadra in più canali. Un allarme che
 //                                   nessuna regola prende va dove andava prima
+//   DADAGUARD_STAGING_CANALE        lo stesso canale del watchdog: ogni allarme di un account di staging
+//                                   va lì, scritto dal bot, e vince su regole e squadre. Così staging
+//                                   non finisce mai nei canali di produzione. Senza, staging va dove va
+//                                   la produzione
 //   DADAGUARD_SLACK_BOT_TOKEN       il bot del quadro, che deve essere nei canali
 //   DADAGUARD_ALLARMI_LANG          `en` (default) o `it`
 
@@ -95,6 +100,7 @@ export function allarmiConfig(env = process.env) {
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
     canaliSquadre: canaliDelleSquadre(env.DADAGUARD_ALLARMI_SQUADRE_CANALI),
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
+    canaleStaging: env.DADAGUARD_STAGING_CANALE || null,
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     botToken: env.DADAGUARD_SLACK_BOT_TOKEN || null,
     squadre: quadroConfig(env).squadre,
@@ -916,6 +922,11 @@ export function contoDaId(accounts = {}, id) {
   return null
 }
 
+// Vero se l'ambiente dell'etichetta è uno staging (`staging`, `stg`, `stage`). Pura.
+export function eStaging(ambiente) {
+  return /^(stag|stg)/i.test(String(ambiente ?? '').trim())
+}
+
 // L'ambiente per l'etichetta `[PROD]`: dalla chiave dell'account (`acme-production` dalla scoperta org,
 // o `production` scritto in config), sennò dal nome dell'allarme. Pura.
 export function etichettaAmbiente(chiave, nome) {
@@ -978,10 +989,14 @@ export async function gestisci(a, cfg, deps = {}) {
     return true
   }
 
+  const ambiente = etichettaAmbiente(conto?.chiave, a.nome)
   const squadra = squadraDaTag(tag) || squadraDiRegole(regoleSquadre(cfg.squadre), [], [stripOrgEnv(a.nome)])
+  const diStaging = cfg.botToken && cfg.canaleStaging && eStaging(ambiente) ? cfg.canaleStaging : null
   const dedicato = cfg.botToken ? canaleDaRegole(cfg.canali, tag, stripOrgEnv(a.nome)) : null
   const diSquadra = cfg.botToken ? canaleDellaSquadra(cfg, squadra) : null
-  const dove = dedicato
+  const dove = diStaging
+    ? { canale: diStaging }
+    : dedicato
     ? { canale: dedicato }
     : diSquadra
       ? { canale: diSquadra }
@@ -994,7 +1009,7 @@ export async function gestisci(a, cfg, deps = {}) {
     log.warn('allarmi: nessuna destinazione configurata', { allarme: a.nome })
     return true
   }
-  const testo = testoAllarme(a, decisione, { ambiente: etichettaAmbiente(conto?.chiave, a.nome), t, url: cfg.publicUrl })
+  const testo = testoAllarme(a, decisione, { ambiente, t, url: cfg.publicUrl })
 
   // I log e il contesto solo su un allarme acceso: su un rientro o un buco di dati non c'è niente da cercare.
   let thread = null
