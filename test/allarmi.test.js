@@ -32,6 +32,7 @@ import {
   regoleCanali,
   canaleDaRegole,
   canaliDelleSquadre,
+  eStaging,
   canaleDellaSquadra,
   interrotta,
   messaggioGiaScritto,
@@ -891,4 +892,31 @@ test('gestisci: after a restart, a downstream alarm joins the thread of its caus
   const f = finti({ tag: [{ Key: 'depends-on', Value: 'acme-production-db-down' }] })
   await gestisci(normalizzaAllarme(evento()), cfg, { ...f.deps, aperti })
   assert.equal(f.inviati[0].thread_ts, '5.5')
+})
+
+test('eStaging: staging, stg e stage sì, la produzione no', () => {
+  for (const x of ['staging', 'STG', 'stage', ' staging ']) assert.equal(eStaging(x), true, x)
+  for (const x of ['production', 'prod', 'security', '', null]) assert.equal(eStaging(x), false, String(x))
+})
+
+test('gestisci: un allarme di staging va nel canale di staging, prima di regole e squadre; la produzione no', async () => {
+  const conStaging = { ...cfg, canaliSquadre: canaliDelleSquadre('platform=CPLAT'), canali: regoleCanali('CPIPE=pipeline-a'), canaleStaging: 'CSTG' }
+  const tag = [{ Key: 'team', Value: 'platform' }, { Key: 'dadaguard:slack', Value: 'pipeline-a' }]
+  // L'evento di un account di staging: l'ambiente viene dalla chiave dell'account.
+  const daStaging = (x) => ({ ...normalizzaAllarme(evento(x)), conto: '222222222222' })
+  const conAccount = (f) => (f.deps.servizi.accounts['acme-staging'] = { accountId: '222222222222', roleArn: 'arn:aws:iam::222222222222:role/r' }, f)
+  const acceso = conAccount(finti({ tag }))
+  await gestisci(daStaging({ nome: 'acme-staging-ecs-backend-memoria' }), conStaging, acceso.deps)
+  assert.equal(acceso.inviati[0].channel, 'CSTG')
+  assert.match(acceso.inviati[0].text, /\[STAGING\]/)
+  const rientro = conAccount(finti({ tag, storia: [] }))
+  await gestisci(daStaging({ nome: 'acme-staging-ecs-backend-memoria', stato: 'OK', prima: 'ALARM' }), conStaging, rientro.deps)
+  assert.equal(rientro.inviati[0]?.channel, 'CSTG')
+  const produzione = finti({ tag })
+  await gestisci(normalizzaAllarme(evento()), conStaging, produzione.deps)
+  assert.equal(produzione.inviati[0].channel, 'CPIPE')
+  // Senza il canale di staging, staging va dove va la produzione.
+  const senza = conAccount(finti({ tag }))
+  await gestisci(daStaging({ nome: 'acme-staging-ecs-backend-memoria' }), { ...conStaging, canaleStaging: null }, senza.deps)
+  assert.equal(senza.inviati[0].channel, 'CPIPE')
 })
