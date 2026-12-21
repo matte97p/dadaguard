@@ -94,6 +94,15 @@ test('ses: i tile dicono la stessa cosa dello stato, non un confronto loro', asy
   assert.equal(r.metrics.find((x) => x.label === t('m.bounce')).tone, undefined)
 })
 
+test('ses: un solo invio rimbalzato non allarma, anche se è il 100%', async () => {
+  // Un bounce è un destinatario che non esiste, non un servizio giù: «tutto fallito» su un invio non
+  // dice niente della reputazione, e l'allarme stampava una regola (il 5%) che non era scattata.
+  const r = await ses({ send: 1, bounce: 1, complaint: 0 })
+  assert.equal(r.status, 'up')
+  assert.equal(r.alert, undefined)
+  assert.equal(r.metrics.find((x) => x.label === t('m.bounce')).tone, undefined)
+})
+
 test('ses: sopra il campione la soglia di AWS conta, e il tile diventa rosso', async () => {
   const r = await ses({ send: 100, bounce: 8, complaint: 0 })
   assert.equal(r.status, 'degraded')

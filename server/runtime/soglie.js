@@ -96,7 +96,13 @@ export const PROFILI = {
   // Reputazione imposta da un FORNITORE: non la scegliamo noi, la sceglie chi può sospenderci
   // l'account (SES sospende sopra ~5% di bounce e ~0,1% di complaint). La percentuale è l'unica
   // condizione e il numero va tenuto sotto quello del fornitore, non tarato a gusto.
-  reputazione: { min: null, rate: 0.05, campione: CAMPIONE_MINIMO, raffica: false, tuttoFallitoAllarma: true },
+  //
+  // ⚠️ Niente `tuttoFallitoAllarma`, a differenza di `utente`: lì «tutte le richieste fallite» vuol
+  // dire servizio giù, qui un bounce vuol dire un indirizzo che non esiste. Con un solo invio nella
+  // finestra, un solo bounce è il 100% e accendeva l'allarme stampando la regola del 5%, che non
+  // era quella scattata. Il fornitore misura la reputazione su volumi ben più larghi del campione
+  // minimo: sotto, non c'è niente che lui possa sospendere.
+  reputazione: { min: null, rate: 0.05, campione: CAMPIONE_MINIMO, raffica: false },
 }
 
 // Un numero dichiarato in config, o il default. Un valore che numero non è (una stringa, un `null`,
