@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { abbinaBattiti, abbinaFallimenti, eBattito, eFallimento, esitiDaBattito, istantiBattiti, istantiFallimenti, queryBattiti, PERIODO_MS } from '../server/battitoCron.js'
+import { abbinaBattiti, abbinaFallimenti, eBattito, eFallimento, esitiDaBattito, istantiBattiti, istantiFallimenti, istantiSuccessi, queryBattiti, PERIODO_MS } from '../server/battitoCron.js'
 
 const MIN = 60_000
 const ORA = 60 * MIN
@@ -158,4 +158,17 @@ test('esitiDaBattito: senza battito, la corsa con il punto di fallimento e’ fa
   const e = esitiDaBattito([corsa(12), corsa(19)], { fallite }, { ora: 19 * GIORNO + 10 * MIN, cadenzaMs: 7 * GIORNO })
   assert.deepEqual(Object.fromEntries(e), { s19: 'ko' })
   assert.equal(esitiDaBattito([corsa(12), corsa(19)], { fallite: [] }, { ora, cadenzaMs: 7 * GIORNO }).size, 0)
+})
+
+test('istantiSuccessi: sulla metrica del fallimento, i punti che il suo allarme non fa suonare', () => {
+  const specifiche = [
+    { soglia: 1, operatore: 'LessThanThreshold' },
+    { soglia: 0, operatore: 'LessThanOrEqualToThreshold' },
+  ]
+  const r = [
+    { Id: 's0', Timestamps: [new Date(2 * PERIODO_MS), new Date(PERIODO_MS)], Values: [1, 0] },
+    { Id: 's1', Timestamps: [new Date(PERIODO_MS), new Date(3 * PERIODO_MS)], Values: [0, 1] },
+    { Id: 'f0', Timestamps: [new Date(PERIODO_MS)], Values: [1] },
+  ]
+  assert.deepEqual(istantiSuccessi(r, specifiche), [[2 * PERIODO_MS], [3 * PERIODO_MS]], 'solo le query `s`, solo i punti sani')
 })

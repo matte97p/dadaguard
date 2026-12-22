@@ -398,6 +398,14 @@ export async function conEsito(logs, logGroup, corse, ora = Date.now(), { cerca 
   const out = []
   for (const r of corse) {
     const k = `${logGroup}|${r.stream}`
+    // Una corsa che il job ha DICHIARATO riuscita (battito, o successo sulla metrica del fallimento) e'
+    // riuscita anche con un codice d'uscita diverso da zero: chi scrive quel punto ha gia' letto il codice
+    // e ha deciso che quel valore e' un risultato (per esempio «ho trovato quello che cercavo»), non un
+    // guasto. Il resto dell'esito ECS vince come prima.
+    if (noti?.get(r.stream) === 'ok') {
+      out.push({ ...r, esito: 'ok', fonteEsito: 'battito' })
+      continue
+    }
     // Prima l'esito certo dell'API ECS (codice d'uscita, OOM), se qualcuno l'ha letto mentre il task
     // c'era: vince anche su un esito dal log gia' in memoria, che senza errori diceva «riuscita».
     if (esitiEcs.has(k)) {
