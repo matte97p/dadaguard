@@ -173,24 +173,38 @@ const primaFascia = (corse) => {
   return i < 0 ? 0 : i
 }
 
+// Il cron e' NATO dentro la finestra: la prima corsa non sta nella prima fascia. Allora anche la fascia
+// della prima corsa e' dubbia, perche' gli scatti attesi prima della nascita non erano dovuti. Un cron
+// ogni dieci minuti creato a meta' di una fascia di sei ore mostrava una decina di «non partiti» del
+// tutto inventati, e la home li metteva fra le cose da sistemare per un giorno intero. Se la prima corsa sta
+// nella prima fascia il cron puo' essere piu' vecchio della finestra, e quella fascia si conta. Pura.
+const natoNellaFinestra = (corse) => primaFascia(corse) > 0
+
 // Saltate per CONTEGGIO: attese meno fatte, fascia per fascia. Per Lambda e per i `rate(...)`, dove si
 // sa quante corse ci sono state ma non quando. Le ripetizioni di un'invocazione fallita (EventBridge
 // ritenta due volte) contano come corse: in una fascia con un fallimento ritentato una saltata si puo'
 // nascondere, mai inventare. Pura.
+// Nella fascia in cui il cron e' nato non si sa QUANDO e' nato, quindi quante corse gli si dovevano:
+// resta null (una saltata nascosta, mai inventata).
 export function saltatePerConteggio(attese, corse) {
   const da = primaFascia(corse)
-  return attese.map((a, i) => (a == null || corse[i] == null || i < da ? null : Math.max(0, a - corse[i])))
+  const dubbia = natoNellaFinestra(corse) ? da : -1
+  return attese.map((a, i) => (a == null || corse[i] == null || i < da || i === dubbia ? null : Math.max(0, a - corse[i])))
 }
 
 // Saltate per SCATTO: ogni scatto atteso e' coperto se una corsa e' partita fra lui (meno l'anticipo) e
 // lo scatto dopo. Per ECS, dove l'inizio di ogni corsa si sa: contare per fascia sbaglierebbe ogni volta
 // che uno scatto delle 23:59 parte alle 00:01, una saltata ieri e una corsa in piu' oggi. `inizi` in
 // ordine crescente. Pura.
+// Qui l'inizio di ogni corsa si sa: se il cron e' nato nella finestra, gli scatti prima della sua prima
+// corsa non si contano (o non erano dovuti, o li ha coperti proprio quella corsa).
 export function saltatePerScatto(scatti, inizi, corse, g, { coperto = vuote(g, true) } = {}) {
   const da = primaFascia(corse)
   const fuori = corse.map((c, i) => (c == null || !coperto[i] || i < da ? null : 0))
+  const nascita = natoNellaFinestra(corse) && inizi.length ? inizi[0] : -Infinity
   let j = 0
   scatti.forEach((t, k) => {
+    if (t <= nascita) return
     const fino = (scatti[k + 1] ?? t + 6 * ORA) - ANTICIPO_MS
     while (j < inizi.length && inizi[j] < t - ANTICIPO_MS) j++
     if (j < inizi.length && inizi[j] < fino) return void j++
