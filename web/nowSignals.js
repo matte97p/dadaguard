@@ -13,6 +13,7 @@
 // soglie qui dentro sono decisioni di prodotto, non dettagli.
 
 import { compactBuildReason } from './format.js'
+import { familyPrefixes, splitFamily } from './serviceName.js'
 import { kpiAndamento, livelloErrori } from '../shared/serviziSerie.js'
 import { unisciConti, tabellaServizi } from '../shared/spesaSerie.js'
 import { statoRilascio } from '../shared/rilascio.js'
@@ -577,4 +578,28 @@ export function countByLevel(signals = []) {
   const n = { crit: 0, bad: 0, warn: 0, fixed: 0, info: 0 }
   for (const s of signals) if (s.level in n) n[s.level] += 1
   return n
+}
+
+// Teste di famiglia delle righe di «Adesso», per account: le stesse regole della lista dei servizi
+// (familyPrefixes), applicate ai titoli. Mescolando gli account il prefisso comune si riduce al minimo
+// e la testa non compatta più niente. I modelli Bedrock hanno un nome parlante e restano fuori dal
+// conteggio, come nella lista dei servizi.
+export function famiglieDelleRighe(righe = []) {
+  const perAccount = new Map()
+  for (const r of righe) {
+    if (r?.servizio?.type === 'bedrock') continue
+    const k = r?.accountKey ?? '-'
+    if (!perAccount.has(k)) perAccount.set(k, [])
+    perAccount.get(k).push(String(r?.title ?? ''))
+  }
+  for (const [k, titoli] of perAccount) perAccount.set(k, familyPrefixes(titoli))
+  return perAccount
+}
+
+// Il titolo di una riga diviso in { famiglia, coda }; senza famiglia la coda è il titolo intero.
+export function nomeDivisoInFamiglia(riga, famiglie) {
+  const titolo = String(riga?.title ?? '')
+  if (riga?.servizio?.type === 'bedrock') return { famiglia: null, coda: titolo }
+  const { family, tail } = splitFamily(titolo, famiglie?.get(riga?.accountKey ?? '-'))
+  return { famiglia: family, coda: tail }
 }

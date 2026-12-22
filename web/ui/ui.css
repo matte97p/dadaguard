@@ -414,6 +414,9 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.ui-nome-testa {
+  color: var(--faint);
+}
 .ui-name small {
   display: block;
   font-weight: 400;
@@ -1577,6 +1580,27 @@
   }
   .ui-lista-compatta .ui-row .ui-nm > .ui-name {
     min-width: 0;
+  }
+  /* Testa e coda di un nome lungo (NomeLungo): la testa si stringe per prima, con un peso mille
+     volte quello della coda, e la coda si taglia solo quando da sola non ci sta. */
+  .ui-lista-compatta .ui-row .ui-nome {
+    display: flex;
+    min-width: 0;
+  }
+  .ui-lista-compatta .ui-row .ui-nome-testa,
+  .ui-lista-compatta .ui-row .ui-nome-coda {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Con la larghezza minima resta almeno «…»: a zero la testa spariva e il nome sembrava intero. */
+  .ui-lista-compatta .ui-row .ui-nome-testa {
+    flex: 0 1000 auto;
+    min-width: 1.4em;
+  }
+  .ui-lista-compatta .ui-row .ui-nome-coda {
+    flex: 0 1 auto;
   }
 }
 /* L'icona del tipo davanti al nome costa 40px a riga: sotto i 1280px sono 40px tolti al nome. */

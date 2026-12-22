@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Verdetto, Card, Dot, Lista, Sezione, RigaProblema, BarraUptime, Drawer, Rimedio, ListaLink, Pill } from '../ui/index.js'
-import { buildSignals, AREE, areaDi, contaPerArea } from '../nowSignals.js'
+import { Verdetto, Card, Dot, Lista, Sezione, RigaProblema, BarraUptime, Drawer, Rimedio, ListaLink, Pill, NomeLungo } from '../ui/index.js'
+import { buildSignals, AREE, areaDi, contaPerArea, famiglieDelleRighe, nomeDivisoInFamiglia } from '../nowSignals.js'
 import { displayName } from '../serviceName.js'
 import { fmtAgo } from '../format.js'
 import { matchesAny } from '../filters.js'
@@ -332,6 +332,9 @@ export default function NowPage({
         const spesaInLista = solo && area === 'spesa'
         const principali = spesaInLista ? filtrate : filtrate.filter((r) => !inSpesa(r))
         const spese = solo && area ? [] : filtrate.filter(inSpesa)
+        // Teste di famiglia per account, come nella lista dei servizi: senza, il nome tagliato in fondo
+        // perdeva la parte che distingue una riga dall'altra.
+        const famiglie = famiglieDelleRighe(filtrate)
         const riga = (r) => (
           <RigaProblema
             key={r.id}
@@ -340,7 +343,7 @@ export default function NowPage({
             livello={r.livello}
             etichetta={etichetta(r)}
             icona={r.servizio ? SIGLA[r.servizio.type] ?? '·' : SIGLA_KIND[r.kind] ?? '·'}
-            nome={r.title}
+            nome={<NomeLungo {...nomeDivisoInFamiglia(r, famiglie)} title={r.title} />}
             sotto={[r.accountLabel, r.servizio?.type ? tipo(r.servizio.type, t) : t(`now.kind.${r.kind}`)].filter(Boolean).join(' · ')}
             cosa={r.detail || t(`now.kind.${r.kind}`)}
             owner={ownerLabel(r)}
