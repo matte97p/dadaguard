@@ -12,6 +12,11 @@ All notable changes to Dadaguard are documented here. Format based on
   prima delle ultime 6 ore, o col solo webhook).
 
 ### Added
+- **Costi: menu Categoria per leggere la spesa con qualunque Cost Category** (22/12/2026). Prima la
+  pagina usava solo la category di `DADAGUARD_COST_CATEGORY`; ora il menu elenca tutte quelle che
+  Cost Explorer conosce (`ce:GetCostCategories`, sei ore di cache) e filtro, lente per livello e
+  andamento seguono quella scelta. Senza il permesso, o con una sola category, il menu non compare e
+  la pagina resta com'era.
 - **Tag `dadaguard:close=manual`: un allarme che conta eventi si chiude a mano** (21/12/2026). Un
   allarme sulle corse fallite torna OK da solo dopo una finestra senza corse rosse, e il ✅ sembrava
   dire che qualcuno aveva sistemato. Col tag, al rientro nel thread esce un ⏳ (quiet again, not

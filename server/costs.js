@@ -1,4 +1,4 @@
-import { CostExplorerClient, GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer'
+import { CostExplorerClient, GetCostAndUsageCommand, GetCostCategoriesCommand } from '@aws-sdk/client-cost-explorer'
 import { clientOpts } from './runtime/awsClient.js'
 import { monthEndProjection } from '../shared/spesaSerie.js'
 
@@ -20,13 +20,13 @@ export function monthRange(month, now) {
   return { start, end }
 }
 
-export async function getCosts({ profile, roleArn, externalId, month, accountId, type }) {
+export async function getCosts({ profile, roleArn, externalId, month, accountId, type, categoryName = COST_CATEGORY }) {
   const ce = new CostExplorerClient(clientOpts({ profile, roleArn, externalId, region: 'us-east-1' }))
 
   const { start, end } = monthRange(month, new Date())
   // Consolidated billing: il payer vede i costi di TUTTA l'org → senza filtro il suo card sommerebbe
   // anche gli altri account (doppioni). Quando l'id è noto, restringi al singolo account (LINKED_ACCOUNT).
-  const filter = buildFilter({ accountId, type })
+  const filter = buildFilter({ accountId, type, categoryName })
 
   // paginazione: con molti servizi i Groups arrivano su più pagine (NextPageToken) → vanno
   // accumulati tutti, altrimenti il consumo risulta troncato (e il netto sbagliato).
@@ -140,10 +140,10 @@ export function aggregateTrend(resultsByTime = [], nowMonth = null) {
   })
 }
 
-export async function getCostTrend({ profile, roleArn, externalId, accountId, months = 13, type, now = new Date() }) {
+export async function getCostTrend({ profile, roleArn, externalId, accountId, months = 13, type, categoryName = COST_CATEGORY, now = new Date() }) {
   const ce = new CostExplorerClient(clientOpts({ profile, roleArn, externalId, region: 'us-east-1' }))
   const { start, end } = trendRange(now, months)
-  const filter = buildFilter({ accountId, type })
+  const filter = buildFilter({ accountId, type, categoryName })
   const results = []
   let pageToken
   do {
@@ -253,12 +253,12 @@ export function aggregateDaily(resultsByTime = [], { start, end } = {}) {
   }
 }
 
-export async function getCostDaily({ profile, roleArn, externalId, accountId, type, giorni = 30, now = new Date() }) {
+export async function getCostDaily({ profile, roleArn, externalId, accountId, type, categoryName = COST_CATEGORY, giorni = 30, now = new Date() }) {
   const ce = new CostExplorerClient(clientOpts({ profile, roleArn, externalId, region: 'us-east-1' }))
   const { start, end } = dailyRange(now, giorni)
   // Stesso filtro degli altri: sul payer, senza `accountId`, Cost Explorer risponde con tutta l'org e
   // la sua riga sommerebbe gli altri account (doppioni).
-  const filter = buildFilter({ accountId, type })
+  const filter = buildFilter({ accountId, type, categoryName })
   const results = []
   let pageToken
   do {
@@ -333,8 +333,40 @@ const NOT_RECORDS = { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit'
 
 // Cost Category «Livello» (da noi: compute, database, storage, llms, deploy…): è il filtro "TYPE"
 // della pagina di analytics. Sovrascrivibile perché il NOME della category è una scelta di chi
-// l'ha creata, non una costante di AWS.
+// l'ha creata, non una costante di AWS. È la PREDEFINITA: le altre category dell'account si
+// scelgono dal menu, e il loro elenco si deduce da Cost Explorer (getCostCategoryNames).
 export const COST_CATEGORY = process.env.DADAGUARD_COST_CATEGORY || 'Livello'
+
+// Le Cost Category che esistono, lette da Cost Explorer invece che scritte in config: chi ne crea
+// una nuova la ritrova nel menu senza toccare niente. GetCostCategories senza nome restituisce i
+// NOMI delle category con spesa nella finestra; tredici mesi coprono anche una category nata da
+// poco o usata a tratti. Si paga come ogni chiamata di Cost Explorer: chi la usa la tiene in cache.
+export async function getCostCategoryNames({ profile, roleArn, externalId, now = new Date() }) {
+  const ce = new CostExplorerClient(clientOpts({ profile, roleArn, externalId, region: 'us-east-1' }))
+  const { start, end } = trendRange(now, 13)
+  const nomi = new Set()
+  let pageToken
+  do {
+    const res = await ce.send(new GetCostCategoriesCommand({ TimePeriod: { Start: start, End: end }, NextPageToken: pageToken }))
+    for (const n of res.CostCategoryNames ?? []) if (n) nomi.add(n)
+    pageToken = res.NextPageToken
+  } while (pageToken)
+  return [...nomi]
+}
+
+// L'elenco per il menu: la predefinita sempre (è quella che si usa quando non si sceglie, anche se
+// Cost Explorer non ha risposto), poi le altre in ordine alfabetico, senza doppioni. Puro/testabile.
+export function ordinaCategorie(nomi = [], predefinita = COST_CATEGORY) {
+  const altre = [...new Set(nomi)].filter((n) => n && n !== predefinita).sort((a, b) => a.localeCompare(b))
+  return [predefinita, ...altre]
+}
+
+// La category di una richiesta: quella chiesta solo se esiste davvero, altrimenti la predefinita.
+// Un nome qualsiasi non arriva a Cost Explorer: ogni chiamata si paga, e una category inesistente
+// risponde tutto «non categorizzato», che si legge come un dato invece che come un errore.
+export function scegliCategoria(richiesta, nomi = [], predefinita = COST_CATEGORY) {
+  return typeof richiesta === 'string' && nomi.includes(richiesta) ? richiesta : predefinita
+}
 
 // Il filtro di una richiesta, in un posto solo. `And` di Cost Explorer vuole ALMENO DUE termini:
 // con un termine si passa quello nudo, con zero si passa `undefined` (nessun filtro) — mandare un
@@ -359,10 +391,10 @@ export function notCreditsOrTax(accountFilter) {
   return accountFilter ? { And: [accountFilter, NOT_RECORDS] } : NOT_RECORDS
 }
 
-export async function getCostByComponent({ profile, roleArn, externalId, accountId, month, type, tagKey = COMPONENT_TAG }) {
+export async function getCostByComponent({ profile, roleArn, externalId, accountId, month, type, categoryName = COST_CATEGORY, tagKey = COMPONENT_TAG }) {
   const ce = new CostExplorerClient(clientOpts({ profile, roleArn, externalId, region: 'us-east-1' }))
   const { start, end } = monthRange(month, new Date())
-  const filter = buildFilter({ accountId, type, onlyUsage: true })
+  const filter = buildFilter({ accountId, type, categoryName, onlyUsage: true })
   const groups = []
   let pageToken
   do {

@@ -8,7 +8,7 @@ import { loadConfig } from './config.js'
 import { addServices, removeService } from './watchlist.js'
 import { findWaste } from './waste.js'
 import { efficienza } from './efficienza/index.js'
-import { getCosts, monthEndProjection, getCostTrend, getCostByComponent, getCostByCategory, getCostDaily, giorniSpesa, COMPONENT_TAG, COST_CATEGORY } from './costs.js'
+import { getCosts, monthEndProjection, getCostTrend, getCostByComponent, getCostByCategory, getCostDaily, giorniSpesa, getCostCategoryNames, ordinaCategorie, scegliCategoria, COMPONENT_TAG, COST_CATEGORY } from './costs.js'
 import { cached } from './util/ttlcache.js'
 import { isQueryable, accessoDi } from './accounts.js'
 import { linkAws } from '../shared/accessoAws.js'
@@ -255,6 +255,46 @@ app.get('/api/efficienza', async (req, res) => {
 // niente di reale e evita di ripagare la stessa risposta a ogni apertura della pagina.
 const COSTS_TTL = 60 * 60 * 1000
 
+// Le Cost Category si deducono da Cost Explorer, non da una lista in config: una chiamata per account
+// ogni sei ore, perché cambiano quando qualcuno ne crea una, non a ogni apertura della pagina. Un
+// account senza `ce:GetCostCategories` non toglie le category viste dagli altri; se nessuno risponde
+// resta la sola predefinita, cioè la pagina com'era prima del menu.
+const CATEGORIE_TTL = 6 * 60 * 60 * 1000
+function nomiCategorie() {
+  if (isDemo) return Promise.resolve(ordinaCategorie([]))
+  const { accounts } = loadConfig()
+  return cached('cost-category-names', CATEGORIE_TTL, async () => {
+    const nomi = new Set()
+    await Promise.all(
+      Object.values(accounts)
+        .filter(isQueryable)
+        .map(async (a) => {
+          try {
+            for (const n of await getCostCategoryNames({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId })) nomi.add(n)
+          } catch {
+            // Permesso mancante o Cost Explorer giù su un account: contano gli altri.
+          }
+        }),
+    )
+    return ordinaCategorie([...nomi])
+  })
+}
+// Senza scelta, o con la predefinita, non si legge l'elenco: chi non apre il menu non paga la discovery.
+const categoriaDi = async (req) => {
+  const chiesta = req.query.category
+  if (!chiesta || chiesta === COST_CATEGORY) return COST_CATEGORY
+  return scegliCategoria(chiesta, await nomiCategorie())
+}
+
+// L'elenco per il menu della category: la predefinita per prima.
+app.get('/api/costs/category-names', async (req, res) => {
+  try {
+    res.json({ names: await nomiCategorie(), default: COST_CATEGORY })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 // Costi: spesa MTD per servizio AWS, per account. On-demand (Cost Explorer è a pagamento).
 app.get('/api/costs', async (req, res) => {
   try {
@@ -263,13 +303,14 @@ app.get('/api/costs', async (req, res) => {
     const { accounts } = loadConfig()
     const month = req.query.month // 'YYYY-MM' opzionale (default: mese corrente)
     const type = req.query.type // filtro Cost Category (es. 'database'); assente/'all' = tutto
+    const categoryName = await categoriaDi(req)
     const out = {}
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const cost = await cached(`costs:${key}:${month ?? 'now'}:${type ?? 'all'}`, COSTS_TTL, () =>
-            getCosts({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, month, accountId: a.accountId, type }),
+          const cost = await cached(`costs:${key}:${month ?? 'now'}:${categoryName}:${type ?? 'all'}`, COSTS_TTL, () =>
+            getCosts({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, month, accountId: a.accountId, type, categoryName }),
           )
           // Proiezione di fine mese: run-rate deterministico sui giorni trascorsi (niente ML/GetCostForecast,
           // niente chiamata extra a pagamento né permesso in più). `null` per un mese già chiuso → la UI la
@@ -295,13 +336,14 @@ app.get('/api/costs/trend', async (req, res) => {
     const { accounts } = loadConfig()
     const months = Math.min(24, Math.max(3, Number(req.query.months) || 13))
     const type = req.query.type
+    const categoryName = await categoriaDi(req)
     const out = {}
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const trend = await cached(`trend:${key}:${months}:${type ?? 'all'}`, COSTS_TTL, () =>
-            getCostTrend({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, months, type }),
+          const trend = await cached(`trend:${key}:${months}:${categoryName}:${type ?? 'all'}`, COSTS_TTL, () =>
+            getCostTrend({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, months, type, categoryName }),
           )
           out[key] = { label: a.label ?? key, color: a.color ?? null, ...trend }
         } catch (err) {
@@ -324,13 +366,14 @@ app.get('/api/costs/components', async (req, res) => {
     const { accounts } = loadConfig()
     const month = req.query.month
     const type = req.query.type
+    const categoryName = await categoriaDi(req)
     const out = {}
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const byComp = await cached(`components:${key}:${month ?? 'now'}:${type ?? 'all'}`, COSTS_TTL, () =>
-            getCostByComponent({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, month, type }),
+          const byComp = await cached(`components:${key}:${month ?? 'now'}:${categoryName}:${type ?? 'all'}`, COSTS_TTL, () =>
+            getCostByComponent({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, month, type, categoryName }),
           )
           out[key] = { label: a.label ?? key, color: a.color ?? null, ...byComp }
         } catch (err) {
@@ -353,17 +396,18 @@ app.get('/api/costs/categories', async (req, res) => {
     const t = makeT(req.query.lang)
     const { accounts } = loadConfig()
     const month = req.query.month
+    const categoryName = await categoriaDi(req)
     const out = {}
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const byCat = await cached(`categories:${key}:${month ?? 'now'}`, COSTS_TTL, () =>
-            getCostByCategory({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, month }),
+          const byCat = await cached(`categories:${key}:${month ?? 'now'}:${categoryName}`, COSTS_TTL, () =>
+            getCostByCategory({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, month, categoryName }),
           )
           out[key] = { label: a.label ?? key, color: a.color ?? null, ...byCat }
         } catch (err) {
-          out[key] = { label: a.label ?? key, error: cleanAwsReason(err, t), categoryName: COST_CATEGORY }
+          out[key] = { label: a.label ?? key, error: cleanAwsReason(err, t), categoryName }
         }
       }),
     )
@@ -390,14 +434,15 @@ app.get('/api/costs/daily', async (req, res) => {
     if (isDemo) return res.json(demoCostDaily(giorni, type))
     const t = makeT(req.query.lang)
     const { accounts } = loadConfig()
+    const categoryName = await categoriaDi(req)
     const out = {}
     const quando = []
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const { value, at } = await spesaGiorniMemo(`daily:${key}:${giorni}:${type ?? 'all'}`, () =>
-            getCostDaily({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, type, giorni }),
+          const { value, at } = await spesaGiorniMemo(`daily:${key}:${giorni}:${categoryName}:${type ?? 'all'}`, () =>
+            getCostDaily({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, type, categoryName, giorni }),
           )
           quando.push(at)
           out[key] = { label: a.label ?? key, color: a.color ?? null, ...value }

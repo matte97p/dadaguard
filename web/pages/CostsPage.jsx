@@ -3,7 +3,7 @@ import { Card, Lista, Sezione, Meter, Rimedio } from '../ui/index.js'
 import CostTrend from '../components/CostTrend.jsx'
 import SpesaGiorni from './SpesaGiorni.jsx'
 import { mergeTrend } from '../format.js'
-import { soldi, leggi, meseCorrente } from './spesaKit.js'
+import { soldi, leggi, meseCorrente, parametroCategoria } from './spesaKit.js'
 
 // Quante voci mostra «Dove va» prima di raccogliere il resto in «Altro»: cinque si leggono a colpo
 // d'occhio, la sesta si scorre. La lista intera sta in Ripartizioni.
@@ -134,7 +134,11 @@ const giornoCorto = (g) => {
 // Cost Explorer è a pagamento: ogni vista chiede SOLO i suoi dati, e al cambio di mese o livello.
 export default function CostsPage({ accountLabels, t = (k) => k, lang, section = 'summary' }) {
   const [month, setMonth] = useState(() => meseCorrente())
-  const [type, setType] = useState('all') // filtro Livello (Cost Category)
+  // Quale Cost Category guida il filtro e la lente per livello: '' = la predefinita del server
+  // (DADAGUARD_COST_CATEGORY). L'elenco arriva da Cost Explorer, non da una lista scritta qui.
+  const [categoria, setCategoria] = useState('')
+  const [categorie, setCategorie] = useState(null)
+  const [type, setType] = useState('all') // un valore della category scelta, o tutti
   const [data, setData] = useState(null)
   const [giorni, setGiorni] = useState(null)
   const [trend, setTrend] = useState(null)
@@ -149,14 +153,24 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
 
   // Le chiamate rispondono SEMPRE ({ dati } o { errore }), quindi `null` vuol dire solo «sta
   // arrivando»: senza questa distinzione «non c'è niente» e «aspetta» si leggono uguali.
+  const cat = parametroCategoria(categoria)
+
   useEffect(() => {
-    if (section !== 'summary' && !(section === 'breakdown' && lens === 'service')) return undefined
     let vivo = true
-    leggi(`/api/costs?month=${month}&type=${type}&lang=${lang}`).then((r) => vivo && setData(r))
+    leggi('/api/costs/category-names').then((r) => vivo && setCategorie(r.dati ?? null))
     return () => {
       vivo = false
     }
-  }, [section, month, type, lang, lens])
+  }, [])
+
+  useEffect(() => {
+    if (section !== 'summary' && !(section === 'breakdown' && lens === 'service')) return undefined
+    let vivo = true
+    leggi(`/api/costs?month=${month}&type=${type}${cat}&lang=${lang}`).then((r) => vivo && setData(r))
+    return () => {
+      vivo = false
+    }
+  }, [section, month, type, cat, lang, lens])
 
   // La spesa giornaliera è un extra del riepilogo: se il server non la manda ancora, il resto resta.
   useEffect(() => {
@@ -174,31 +188,32 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
     if (section !== 'trend' || vista !== 'mesi') return undefined
     let vivo = true
     setTrend(null)
-    leggi(`/api/costs/trend?type=${type}&lang=${lang}`).then((r) => vivo && setTrend(r))
+    leggi(`/api/costs/trend?type=${type}${cat}&lang=${lang}`).then((r) => vivo && setTrend(r))
     return () => {
       vivo = false
     }
-  }, [section, type, lang, vista])
+  }, [section, type, cat, lang, vista])
 
   useEffect(() => {
     if (!(section === 'breakdown' && lens === 'component')) return undefined
     let vivo = true
-    leggi(`/api/costs/components?month=${month}&type=${type}&lang=${lang}`).then((r) => vivo && setComps(r))
+    leggi(`/api/costs/components?month=${month}&type=${type}${cat}&lang=${lang}`).then((r) => vivo && setComps(r))
     return () => {
       vivo = false
     }
-  }, [section, month, type, lang, lens])
+  }, [section, month, type, cat, lang, lens])
 
   // I livelli NON si filtrano per livello: questa è la vista che li mostra, e dà anche i valori al
   // menu, così sapere quali livelli esistono non costa una chiamata in più. Per questo si fa su ogni
   // scheda: il menu Livello c'è anche dove la ripartizione non si vede.
   useEffect(() => {
     let vivo = true
-    leggi(`/api/costs/categories?month=${month}&lang=${lang}`).then((r) => vivo && setCats(r))
+    setCats(null)
+    leggi(`/api/costs/categories?month=${month}${cat}&lang=${lang}`).then((r) => vivo && setCats(r))
     return () => {
       vivo = false
     }
-  }, [month, lang])
+  }, [month, cat, lang])
 
   const visibile = (acc) => !accountLabels || accountLabels.has(acc?.label)
   const accounts = Object.entries(data?.dati ?? {}).filter(([, acc]) => visibile(acc))
@@ -215,7 +230,7 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
       }
     }
     return [
-      { value: 'all', label: t('costs.type.all') },
+      { value: 'all', label: categoria ? t('costs.type.allValues') : t('costs.type.all') },
       ...[...seen.entries()].sort((a, b) => b[1] - a[1]).map(([value]) => ({ value, label: value })),
     ]
   })()
@@ -231,8 +246,28 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   const filtri = (
     <div className="sp-filtri">
       <span>{section === 'trend' && vista === 'giorni' ? t('spesa.g.desc') : t(`costs.desc.${section}`)}</span>
+      {/* Il menu della category compare solo se ce n'è più d'una: con la sola predefinita sarebbe un
+          filtro inerte. Cambiarla riparte da «tutti»: i valori di una category non esistono nell'altra. */}
+      {(categorie?.names?.length ?? 0) > 1 && (
+        <label>
+          {t('costs.categoria')}
+          <select
+            value={categoria || categorie.default}
+            onChange={(e) => {
+              setCategoria(e.target.value === categorie.default ? '' : e.target.value)
+              setType('all')
+            }}
+          >
+            {categorie.names.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
-        {t('costs.type')}
+        {categoria || t('costs.type')}
         <select value={type} onChange={(e) => setType(e.target.value)}>
           {typeOptions.map((o) => (
             <option key={o.value} value={o.value}>
@@ -282,7 +317,7 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
             ))}
           </div>
           {vista === 'giorni' ? (
-            <SpesaGiorni accountLabels={accountLabels} type={type} t={t} lang={lang} />
+            <SpesaGiorni accountLabels={accountLabels} type={type} categoria={categoria} t={t} lang={lang} />
           ) : (
             <Andamento trend={trend} visibile={visibile} metric={trendMetric} setMetric={setTrendMetric} t={t} lang={lang} />
           )}
@@ -293,7 +328,7 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
           <div className="ui-seg" style={{ alignSelf: 'flex-start' }} role="group">
             {[
               ['service', t('costs.svc.title')],
-              ['level', t('costs.cat.title')],
+              ['level', categoria ? t('costs.cat.titleAltra', { cat: categoria }) : t('costs.cat.title')],
               ['component', t('costs.comp.title')],
             ].map(([k, label]) => (
               <button key={k} type="button" aria-pressed={lens === k} onClick={() => setLens(k)}>
@@ -302,10 +337,16 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
             ))}
           </div>
           <p className="ui-mute" style={{ margin: 0 }}>
-            {lens === 'service' ? t('costs.svc.desc') : lens === 'level' ? t('costs.cat.lensDesc') : t('costs.comp.lensDesc')}
+            {lens === 'service'
+              ? t('costs.svc.desc')
+              : lens === 'level'
+                ? categoria
+                  ? t('costs.cat.lensDescAltra', { cat: categoria })
+                  : t('costs.cat.lensDesc')
+                : t('costs.comp.lensDesc')}
           </p>
           {lens === 'service' && (statoCosti ?? <PerServizio accounts={accounts} t={t} lang={lang} />)}
-          {lens === 'level' && <PerLivello cats={cats} visibile={visibile} type={type} t={t} lang={lang} />}
+          {lens === 'level' && <PerLivello cats={cats} visibile={visibile} type={type} categoria={categoria} t={t} lang={lang} />}
           {lens === 'component' && <PerComponente comps={comps} visibile={visibile} t={t} lang={lang} />}
         </>
       )}
@@ -529,7 +570,7 @@ function PerServizio({ accounts, t, lang }) {
 // diventano i suoi servizi: `/api/costs/categories` raggruppa già per [livello, servizio], quindi il
 // drill-down non costa una chiamata in più. La chiamata resta NON filtrata: è lei a dare i valori al
 // menu, e filtrarla lo svuoterebbe.
-function PerLivello({ cats, visibile, type, t, lang }) {
+function PerLivello({ cats, visibile, type, categoria, t, lang }) {
   if (!cats) return <p className="ui-mute">{t('spend.carico')}</p>
   if (cats.errore) return <Rimedio livello="warn" titolo={t('spend.costi.errore')} testo={cats.errore} t={t} />
   const list = Object.entries(cats.dati ?? {}).filter(([, a]) => !a.error && visibile(a))
@@ -552,7 +593,7 @@ function PerLivello({ cats, visibile, type, t, lang }) {
           <Sezione key={key} titolo={acc.label} sotto={drill ? t('costs.cat.inside', { level: type }) : null}>
             <ListaRipartizione
               rows={rows}
-              headLabel={drill ? t('costs.th.service') : t('costs.th.level')}
+              headLabel={drill ? t('costs.th.service') : categoria ? categoria.toLowerCase() : t('costs.th.level')}
               t={t}
               lang={lang}
               empty={drill ? t('costs.cat.emptyLevel', { level: type }) : t('costs.comp.none')}

@@ -161,7 +161,7 @@ data "aws_iam_policy_document" "readonly" {
   statement {
     sid       = "CostExplorer" # sezione costi (Cost Explorer, endpoint us-east-1)
     effect    = "Allow"
-    actions   = ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetSavingsPlansCoverage"]
+    actions   = ["ce:GetCostAndUsage", "ce:GetCostCategories", "ce:GetCostForecast", "ce:GetSavingsPlansCoverage"]
     resources = ["*"]
   }
 

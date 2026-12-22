@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Card, Lista, Tessere, Tessera, GraficoEventi, PiccoliMultipli, Legenda } from '../ui/index.js'
 import { etichettaFascia, numero } from '../grafici.js'
-import { soldi, leggi } from './spesaKit.js'
+import { soldi, leggi, parametroCategoria } from './spesaKit.js'
 import {
   unisciConti,
   ultimi,
@@ -97,7 +97,7 @@ function TabellaSpesa({ righe, finestra, t, lang }) {
   )
 }
 
-export default function SpesaGiorni({ accountLabels, type = 'all', t = (k) => k, lang }) {
+export default function SpesaGiorni({ accountLabels, type = 'all', categoria = '', t = (k) => k, lang }) {
   const [giorni, setGiorni] = useState(30)
   const [servizio, setServizio] = useState('')
   useSchermoPieno()
@@ -107,11 +107,11 @@ export default function SpesaGiorni({ accountLabels, type = 'all', t = (k) => k,
   useEffect(() => {
     let vivo = true
     setRisposta(null)
-    leggi(`/api/costs/daily?giorni=${giorni}&type=${encodeURIComponent(type)}&lang=${lang}`).then((r) => vivo && setRisposta(r))
+    leggi(`/api/costs/daily?giorni=${giorni}&type=${encodeURIComponent(type)}${parametroCategoria(categoria)}&lang=${lang}`).then((r) => vivo && setRisposta(r))
     return () => {
       vivo = false
     }
-  }, [giorni, type, lang])
+  }, [giorni, type, categoria, lang])
 
   const visibile = (acc) => !accountLabels || accountLabels.has(acc?.label)
   const conti = Object.values(risposta?.dati ?? {})

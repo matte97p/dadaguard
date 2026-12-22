@@ -115,7 +115,7 @@
     {
       "Sid": "CostExplorer",
       "Effect": "Allow",
-      "Action": ["ce:GetCostAndUsage", "ce:GetCostForecast", "ce:GetSavingsPlansCoverage"],
+      "Action": ["ce:GetCostAndUsage", "ce:GetCostCategories", "ce:GetCostForecast", "ce:GetSavingsPlansCoverage"],
       "Resource": "*"
     },
     {
