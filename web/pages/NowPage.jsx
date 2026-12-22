@@ -32,7 +32,7 @@ import {
 // successo». Con 1.25fr contro 1.9fr, in una lista larga circa 1100px, al nome restavano 190px di testo
 // e la coda di un nome lungo si tagliava anche dopo aver stretto la testa; «cosa è successo» va a capo
 // e non perde niente, il nome tagliato sì.
-const COLONNE_ADESSO = '110px minmax(0, 1.75fr) minmax(0, 1.4fr) 96px 86px 104px'
+const COLONNE_ADESSO = '110px minmax(0, 1.85fr) minmax(0, 1.3fr) 96px 86px 104px'
 
 // Sigla del tipo nella casellina accanto al nome: dice DA DOVE arriva la riga prima di leggerla.
 const SIGLA = {
