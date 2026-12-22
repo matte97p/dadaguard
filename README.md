@@ -202,8 +202,10 @@ flotta da sé e scrive su Slack **quando qualcosa attraversa il confine problema
 guasto, e `→ stato sconosciuto` è un problema del controllo, non del servizio.
 
 ```bash
-DADAGUARD_SLACK_WEBHOOK=https://hooks.slack.com/services/...   # senza questo il watcher non parte
+DADAGUARD_SLACK_WEBHOOK=https://hooks.slack.com/services/...   # senza questo (o DADAGUARD_WATCH_CANALE) il watcher non parte
 DADAGUARD_SLACK_WEBHOOK_CRON=https://hooks.slack.com/...       # opzionale: solo «cron mai partito»
+DADAGUARD_WATCH_CANALE=C0123456789       # opzionale: al posto del webhook, scritto dal bot; solo così al rientro la riga diventa ✅
+DADAGUARD_WATCH_CANALE_CRON=C0123456789  # opzionale: lo stesso per «cron mai partito»
 DADAGUARD_STAGING_CANALE=C0123456789   # opzionale: tutto ciò che è di un account di staging, scritto dal bot in quel canale
 DADAGUARD_NOTIFY_CRON_FAILED=1 # opzionale: notifica anche i cron CADUTI (di norma taciuti)
 DADAGUARD_WATCH_INTERVAL=300   # secondi tra i giri (default 300; ogni giro costa chiamate AWS)

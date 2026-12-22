@@ -175,6 +175,9 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
       pending: null,
       ...(before.route ? { route: before.route } : {}),
       ...(before.alerted ? { alerted: true } : {}),
+      // Il messaggio che ha aperto l'allarme (`{ canale, ts }`, solo se l'ha scritto il bot): al rientro
+      // la sua riga diventa ✅, quindi si conserva come `route`.
+      ...(before.msg ? { msg: before.msg } : {}),
     }
     const from = stateClass(confirmed)
     const to = stateClass(osservato)

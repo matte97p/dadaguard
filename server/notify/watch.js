@@ -4,7 +4,7 @@ import { publishStatus, statusFor } from '../statusCache.js'
 import { makeT } from '../i18n.js'
 import { log } from '../log.js'
 import { diffStates, snapshot, conDettagliDa } from './diff.js'
-import { slackMessage, postSlack, messaggioAccessi } from './slack.js'
+import { slackMessage, postSlack, messaggioAccessi, rigaRientrata } from './slack.js'
 import { loadConfig } from '../config.js'
 import { statoAccessi, segnali, daAnnunciare, CALMA_MS, soglieDevEnv } from '../accessi.js'
 import { splitByRoute } from './route.js'
@@ -21,12 +21,18 @@ import { configMessaggiPersonali, giroMessaggiPersonali } from './messaggiPerson
 // Gira nel SERVER, non nel browser: il polling della dashboard esiste solo mentre qualcuno la tiene
 // aperta, e alle 4 del mattino non c'è nessuno.
 //
-// Configurazione (tutta opzionale: senza webhook il watcher non parte e non chiama AWS):
+// Configurazione (tutta opzionale: senza webhook né canale del bot il watcher non parte e non chiama AWS):
 //   DADAGUARD_SLACK_WEBHOOK        destinazione di ciò che nessun altro dice (ECS, endpoint, secret,
 //                                  drift, backup, certificati, sicurezza, Bedrock, Cloudflare)
 //   DADAGUARD_SLACK_WEBHOOK_CRON   opzionale: destinazione del solo «cron mai partito» — il buco del
 //                                  canale dei cron, dove la squadra guarda già. Assente → va nel
 //                                  webhook principale
+//   DADAGUARD_WATCH_CANALE         optional: channel id (`C0…`) that takes the place of DADAGUARD_SLACK_WEBHOOK,
+//                                  written by the bot (DADAGUARD_SLACK_BOT_TOKEN, invited there). A message
+//                                  sent with a webhook cannot be edited, one written by the bot can: only
+//                                  then does the line of a recovered alarm turn ✅ in the message that
+//                                  opened it. Wins over the webhook; without the token the webhook stays
+//   DADAGUARD_WATCH_CANALE_CRON    optional: the same for DADAGUARD_SLACK_WEBHOOK_CRON («cron never started»)
 //   DADAGUARD_ALLARMI_DATA_CANALE  opzionale: id del canale (`C0…`) degli allarmi della squadra data.
 //                                  Ci scrive il bot del quadro (DADAGUARD_SLACK_BOT_TOKEN, invitato nel
 //                                  canale), quindi niente webhook in più; quali risorse sono della
@@ -66,6 +72,8 @@ export function watchConfig(env = process.env) {
   return {
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     webhookCron: env.DADAGUARD_SLACK_WEBHOOK_CRON || null,
+    canale: env.DADAGUARD_WATCH_CANALE || null,
+    canaleCron: env.DADAGUARD_WATCH_CANALE_CRON || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
     canaleStaging: env.DADAGUARD_STAGING_CANALE || null,
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
@@ -80,6 +88,12 @@ export function watchConfig(env = process.env) {
     lang: env.DADAGUARD_LANG || 'en',
     linear: linearConfig(env),
   }
+}
+
+// Where everything with no channel of its own goes: the bot's channel (`{ canale }`, its messages can be
+// edited) when there is one and the token, else the webhook. `null` if neither. Pure.
+export function destinazionePrincipale(cfg = {}) {
+  return cfg.canale && cfg.botToken ? { canale: cfg.canale } : cfg.webhook || null
 }
 
 // Lo stato precedente. Assente/illeggibile → `null`, che il differ tratta come PRIMO GIRO: prende
@@ -106,12 +120,25 @@ async function saveState(file, state) {
 }
 
 // L'invio col bot del quadro, per i canali che non hanno un webhook (data, flotta). Un errore si logga
-// e diventa `false`, come per `postSlack`.
+// e diventa `false`, come per `postSlack`; riuscito, il `ts` del messaggio (vero anche lui), che serve
+// a farne diventare verde la riga quando l'allarme rientra.
 const postBot = (cfg) => (canale, payload) =>
   chiamaSlack('chat.postMessage', { channel: canale, ...payload, unfurl_links: false }, cfg.botToken).then(
-    () => true,
+    (r) => r?.ts || true,
     (err) => (log.error('slack: invio col bot fallito', { canale, err: err.message }), false),
   )
+
+// Al rientro, la riga dell'allarme nel messaggio che l'ha aperto diventa ✅ (`chat.update`: il messaggio
+// e' del bot, basta `chat:write`). Il testo si rilegge da Slack: lo stato su disco non lo tiene. Un
+// messaggio mandato col webhook non si puo' modificare, e per quello non c'e' `msg`. Dice se l'ha cambiato.
+const segnaBot = (cfg) => async (msg, tr) => {
+  const api = (metodo, corpo) => chiamaSlack(metodo, corpo, cfg.botToken)
+  const r = await api('conversations.history', { channel: msg.canale, latest: msg.ts, inclusive: 'true', limit: '1' })
+  const nuovo = rigaRientrata((r.messages ?? []).find((m) => m.ts === msg.ts)?.text, tr.name, tr.account)
+  if (!nuovo) return false
+  await api('chat.update', { channel: msg.canale, ts: msg.ts, text: nuovo })
+  return true
+}
 
 // Un giro: leggi lo stato del mondo, confronta col precedente, annuncia le transizioni, salva.
 // Esportato perché è la cosa da testare (e da invocare a mano, in un futuro `/api/watch/run`).
@@ -159,6 +186,7 @@ export async function runOnce(cfg, deps = {}) {
   const pubblica = deps.publishStatus ?? publishStatus
   const send = deps.postSlack ?? postSlack
   const sendBot = deps.postBot ?? postBot(cfg)
+  const segnaRientrato = deps.segnaRientrato ?? (cfg.botToken ? segnaBot(cfg) : null)
   const readState = deps.loadState ?? loadState
   const writeState = deps.saveState ?? saveState
   const t = makeT(cfg.lang)
@@ -179,20 +207,21 @@ export async function runOnce(cfg, deps = {}) {
       .map(([k, v]) => [k, v.route]),
   )
   const staging = Boolean(cfg.canaleStaging && cfg.botToken)
+  const principale = destinazionePrincipale(cfg)
   const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData, regole: cfg.regole, staging })
   const destinazioni = [
-    ['main', gruppi.main, cfg.webhook],
-    // senza un webhook dedicato ai cron, «mai partito» va nel principale: meglio nel posto sbagliato
-    // che in nessun posto
-    ['cron', gruppi.cron, cfg.webhookCron || cfg.webhook],
+    ['main', gruppi.main, principale],
+    // senza una destinazione dedicata ai cron, «mai partito» va nel principale: meglio nel posto
+    // sbagliato che in nessun posto
+    ['cron', gruppi.cron, cfg.canaleCron && cfg.botToken ? { canale: cfg.canaleCron } : cfg.webhookCron || principale],
     // Il canale data lo scrive il bot; senza canale o senza token, nel principale. Le regole dei
     // canali lo dividono: il rientro torna nello stesso canale perché tag e nome non cambiano.
     ...perCanaleDedicato(gruppi.data, cfg).map(([canale, lista]) => [
       'data',
       lista,
-      canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.webhook,
+      canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : principale,
     ]),
-    ['staging', gruppi.staging, staging ? { canale: cfg.canaleStaging } : cfg.webhook],
+    ['staging', gruppi.staging, staging ? { canale: cfg.canaleStaging } : principale],
   ]
 
   let ok = true
@@ -204,7 +233,7 @@ export async function runOnce(cfg, deps = {}) {
     log.info('watch: transizioni', {
       dove: nome,
       n: lista.length,
-      inviato: Boolean(hook) && inviato,
+      inviato: Boolean(hook) && Boolean(inviato),
       servizi: lista.map((x) => `${x.key}:${x.from}→${x.to}`),
     })
     // Ricorda DOVE è stato aperto ogni allarme (per mandarci il rientro) e CHE è stato aperto: senza il
@@ -213,14 +242,23 @@ export async function runOnce(cfg, deps = {}) {
     // Solo il RIENTRO chiude l'allarme. Un alleggerimento (down → degraded) è ancora rosso: se
     // azzerasse il flag, il verde vero che arriva dopo verrebbe scartato come orfano e resteremmo
     // con un allarme aperto che nessuno chiude mai.
+    // Il messaggio che apre l'allarme si ricorda (`msg`) quando l'ha scritto il bot: al rientro la sua
+    // riga diventa ✅. Resta il PRIMO: un alleggerimento scrive un messaggio nuovo, ma il 🚨 da chiudere
+    // e' quello di partenza.
     for (const tr of lista) {
-      if (!next.services[tr.key]) continue
+      const voce = next.services[tr.key]
+      if (!voce) continue
       if (tr.kind === 'recovery') {
-        delete next.services[tr.key].route
-        next.services[tr.key].alerted = false
+        delete voce.route
+        voce.alerted = false
+        const msg = voce.msg
+        delete voce.msg
+        if (inviato && msg && segnaRientrato)
+          await segnaRientrato(msg, tr).catch((err) => log.warn('watch: riga non segnata rientrata', { servizio: tr.key, err: err.message }))
       } else {
-        next.services[tr.key].route = nome
-        next.services[tr.key].alerted = true
+        voce.route = nome
+        voce.alerted = true
+        if (!voce.msg && typeof inviato === 'string' && typeof hook === 'object') voce.msg = { canale: hook.canale, ts: inviato }
       }
     }
   }
@@ -360,8 +398,8 @@ const diSicurezza = (s) => s.tipo === 'scrittura' || s.tipo === 'ssh'
 
 export function startWatcher(env = process.env) {
   const cfg = watchConfig(env)
-  if (!cfg.webhook) {
-    log.info('watch: nessun DADAGUARD_SLACK_WEBHOOK, notifiche disattivate')
+  if (!destinazionePrincipale(cfg)) {
+    log.info('watch: nessun DADAGUARD_SLACK_WEBHOOK né DADAGUARD_WATCH_CANALE col token del bot, notifiche disattivate')
     return null
   }
   log.info('watch: attivo', { ogni: `${cfg.intervalMs / 1000}s`, conferme: cfg.confirmations, stato: cfg.stateFile })

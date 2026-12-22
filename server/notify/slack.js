@@ -149,6 +149,17 @@ export function slackMessage(transitions, { url = null, t = (k) => k } = {}) {
   return { text: lines.join('\n') + link }
 }
 
+// Il testo di un messaggio del watchdog con la riga di UNA risorsa passata da 🚨 (o ⚠️) a ✅: un messaggio
+// puo' portare piu' allarmi, e al rientro di uno solo si cambia la sua riga, le altre restano come sono.
+// Slack puo' rendere le emoji come shortcode. `null` se la riga non c'e' o e' gia' verde. Puro/testabile.
+export function rigaRientrata(testo, nome, account) {
+  const testa = `\`${nome}\`${envTag(account)}`
+  const esc = testa.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`^((?:<![^>\\n]+>\\s*)?)(?:🚨|⚠️|:rotating_light:|:warning:) (${esc} )`, 'mu')
+  const s = String(testo ?? '')
+  return re.test(s) ? s.replace(re, '$1✅ $2') : null
+}
+
 // Invio: una POST al webhook. Errori loggati e ingoiati — un guasto di Slack non deve far cadere il
 // watchdog (e la prossima transizione riproverà). Timeout corto: qui non si aspetta nessuno.
 export async function postSlack(webhook, payload, { timeoutMs = 5000 } = {}) {

@@ -39,7 +39,7 @@ import { regioneDaUrl } from './eventi.js'
 //
 // Che cosa si dice, e che cosa no (le regole stanno in `decidi`, tutte su dati che l'evento porta):
 //   ALARM                 🚨, o ⚠️ se il tag `severity` dice che è da guardare e non da svegliarsi
-//   ALARM → OK            ✅ rientrato
+//   ALARM → OK            ✅ rientrato, nel thread del 🚨, che diventa ✅ anche lui
 //   INSUFFICIENT_DATA     ⚠️ l'allarme non sa dire
 //   INSUFFICIENT → OK     ✅ solo se prima del buco l'allarme suonava (lo dice la sua storia). L'OK di
 //                         un allarme appena nato non è un rientro: nessun guasto è mai stato detto
@@ -376,6 +376,31 @@ export function testaSlack(testo = '') {
   return /^(:|\s·|$)/.test(m[4]) ? { chiave, aperto: true } : null
 }
 
+// The head of an open alarm's line with its 🚨 (or ⚠️, ⏳) turned into ✅ and the rest left as it was: once
+// the alarm is over, the message in the channel says so at a glance, not only the reply in its thread.
+// `null` when the line is not the head of an open alarm. Pure.
+export function testaChiusa(testo = '') {
+  let s = String(testo ?? '')
+  for (const [codice, emoji] of Object.entries(EMOJI_SLACK)) if (s.startsWith(codice)) s = emoji + s.slice(codice.length)
+  if (!testaSlack(s)?.aperto) return null
+  return s.replace(/^(?:🚨|⚠️|⏳)/u, '✅')
+}
+
+// Turns the 🚨 at `ts` into a ✅ (`chat.update`, the bot's own message, so `chat:write` is enough). The
+// text is read back from Slack when not given: after a restart only the channel knows it. Says whether it
+// changed the message.
+export async function segnaChiuso(api, canale, ts, testo = null) {
+  let attuale = testo
+  if (attuale == null) {
+    const r = await api('conversations.replies', { channel: canale, ts, limit: '1' })
+    attuale = (r.messages ?? []).find((m) => m.ts === ts)?.text
+  }
+  const nuovo = testaChiusa(attuale)
+  if (!nuovo) return false
+  await api('chat.update', { channel: canale, ts, text: nuovo })
+  return true
+}
+
 // Every channel an alarm can be posted to with the bot. Pure.
 export function canaliAllarmi(cfg = {}) {
   const tutti = [cfg.canale, cfg.canaleData, ...Object.values(cfg.canaliSquadre ?? {}), ...(cfg.canali ?? []).map((r) => r.canale)]
@@ -397,11 +422,10 @@ export async function riapriDaSlack(cfg, { api, aperti = APERTI, ora = Date.now(
       for (const m of inTesta) {
         const testa = testaSlack(m.text)
         if (!testa) continue
-        if (!testa.aperto) {
-          aperti.delete(testa.chiave)
-          continue
-        }
-        aperti.set(testa.chiave, { ts: m.ts, canale, quando: Number(m.ts) * 1000, figlio: false, ...(testa.attesa ? { attesa: true } : {}) })
+        // A ✅ at the top is a recovery, or a 🚨 turned green when its alarm closed: in that thread a
+        // downstream alarm may still be open, so the thread is read all the same.
+        if (!testa.aperto) aperti.delete(testa.chiave)
+        else aperti.set(testa.chiave, { ts: m.ts, canale, quando: Number(m.ts) * 1000, figlio: false, ...(testa.attesa ? { attesa: true } : {}) })
         if (!m.reply_count) continue
         const rr = await api('conversations.replies', { channel: canale, ts: m.ts, limit: '200' })
         for (const x of (rr.messages ?? []).filter((x) => nostro(x) && x.ts !== m.ts).sort(perTs)) {
@@ -455,6 +479,10 @@ export async function controllaChiusure(cfg, { api, aperti = APERTI, t = makeT(c
       if (!chi) continue
       const testo = `✅ ${x.testa ?? testaDaChiave(chiave)} ${t('allarmi.chiuso')}: ${t('allarmi.chiusoDettaglio', { chi: `<@${chi}>` })}`
       await api('chat.postMessage', { channel: x.canale, thread_ts: x.ts, text: testo, unfurl_links: false })
+      if (!x.figlio) {
+        const radice = (r.messages ?? []).find((m) => m.ts === x.ts)
+        await segnaChiuso(api, x.canale, x.ts, radice?.text ?? null).catch((err) => log.warn('allarmi: messaggio non segnato chiuso', { allarme: chiave, err: err.message }))
+      }
       aperti.delete(chiave)
       chiusi++
       log.info('allarmi: chiuso a mano', { allarme: chiave })
@@ -1178,6 +1206,11 @@ export async function gestisci(a, cfg, deps = {}) {
       }
       const radice = sotto ?? r.ts
       if (thread) await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }))
+      // The ✅ went in the thread of the alarm's own 🚨 (not a cause's): the 🚨 turns green too.
+      if (decisione.tipo === 'rientro' && sotto && sotto === mio?.ts && !mio.figlio) {
+        const api = (metodo, corpo) => inviaBot(metodo, corpo, cfg.botToken)
+        await (deps.segnaChiuso ?? segnaChiuso)(api, dove.canale, sotto).catch((err) => log.warn('allarmi: messaggio non segnato chiuso', { allarme: a.nome, err: err.message }))
+      }
       const testa = `\`${stripOrgEnv(a.nome) || a.nome}\`${envTag(ambiente)}`
       if (decisione.tipo === 'acceso' && radice) aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: Date.now(), figlio: Boolean(padre?.ts && sotto === padre.ts), testa })
       if (decisione.tipo === 'quieto' && radice)

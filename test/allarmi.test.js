@@ -41,6 +41,8 @@ import {
   testaSlack,
   canaliAllarmi,
   riapriDaSlack,
+  testaChiusa,
+  segnaChiuso,
   chiusuraAMano,
   chiHaChiuso,
   testaDaChiave,
@@ -1051,4 +1053,74 @@ test('rigaSenzaTeam: la frase esiste in italiano e in inglese', () => {
     assert.match(riga, /`team`/)
     assert.notEqual(riga, 'allarmi.senzaTeam')
   }
+})
+
+test('testaChiusa: the 🚨, ⚠️ or ⏳ of an open alarm turns ✅, the rest stays; anything else is left alone', () => {
+  assert.equal(testaChiusa('🚨 `api-5xx` [PROD]: errors\naction: look'), '✅ `api-5xx` [PROD]: errors\naction: look')
+  assert.equal(testaChiusa(':rotating_light: `api-5xx` [PROD]: errors'), '✅ `api-5xx` [PROD]: errors')
+  assert.equal(testaChiusa('⏳ `jobs-failed` [PROD] went quiet'), '✅ `jobs-failed` [PROD] went quiet')
+  assert.equal(testaChiusa('✅ `api-5xx` [PROD] back to normal'), null)
+  assert.equal(testaChiusa('⚠️ `queue-age` [PROD] no data'), null)
+  assert.equal(testaChiusa('Logs from /ecs/acme/api'), null)
+  assert.equal(testaChiusa(undefined), null)
+})
+
+test('segnaChiuso: reads the 🚨 back from Slack and edits it; a line that is not an open alarm is not touched', async () => {
+  const chiamate = []
+  const api = async (m, corpo) => (chiamate.push([m, corpo]), m === 'conversations.replies' ? { messages: [{ ts: '1.1', text: '🚨 `api-5xx` [PROD]: errors' }] } : {})
+  assert.equal(await segnaChiuso(api, 'C', '1.1'), true)
+  assert.deepEqual(chiamate[1], ['chat.update', { channel: 'C', ts: '1.1', text: '✅ `api-5xx` [PROD]: errors' }])
+  const altre = []
+  assert.equal(await segnaChiuso(async (m, c) => (altre.push(m), {}), 'C', '1.1', '✅ `api-5xx` [PROD] back to normal'), false)
+  assert.deepEqual(altre, [])
+})
+
+test('gestisci: the recovery turns its own 🚨 green, never the 🚨 of a cause', async () => {
+  const segnati = []
+  const segnaChiusoFinto = async (_api, canale, ts) => (segnati.push([canale, ts]), true)
+  const nome = 'acme-production-api-5xx'
+  const aperti = new Map()
+  const f = finti()
+  await gestisci(normalizzaAllarme(evento({ nome })), cfg, { ...f.deps, aperti })
+  const g = finti({ storia: [] })
+  await gestisci(normalizzaAllarme(evento({ nome, stato: 'OK', prima: 'ALARM' })), cfg, { ...g.deps, aperti, segnaChiuso: segnaChiusoFinto })
+  assert.deepEqual(segnati, [['CMAIN', '123.456']])
+
+  const monte = 'acme-production-db-5xx'
+  const valle = 'acme-production-web-5xx'
+  await gestisci(normalizzaAllarme(evento({ nome: monte })), cfg, { ...finti().deps, aperti })
+  await gestisci(normalizzaAllarme(evento({ nome: valle })), cfg, { ...finti({ tag: [{ Key: 'depends-on', Value: monte }] }).deps, aperti })
+  await gestisci(normalizzaAllarme(evento({ nome: valle, stato: 'OK', prima: 'ALARM' })), cfg, { ...finti({ tag: [{ Key: 'depends-on', Value: monte }] }).deps, aperti, segnaChiuso: segnaChiusoFinto })
+  assert.equal(segnati.length, 1)
+})
+
+test('controllaChiusure: a 🚨 closed by hand turns green too', async () => {
+  const aperti = new Map([['acme-production-a', { ts: '1.1', canale: 'C', quando: 0, figlio: false, attesa: true, testa: '`a` [PROD]' }]])
+  const modifiche = []
+  const api = async (metodo, corpo) => {
+    if (metodo === 'chat.update') return (modifiche.push(corpo), {})
+    if (metodo === 'chat.postMessage') return { ts: '9.9' }
+    return { messages: [{ ts: '1.1', text: '🚨 `a` [PROD]: failed runs', reactions: [{ name: 'white_check_mark', users: ['U7'] }] }] }
+  }
+  assert.equal(await controllaChiusure({ lang: 'en' }, { api, aperti }), 1)
+  assert.deepEqual(modifiche, [{ channel: 'C', ts: '1.1', text: '✅ `a` [PROD]: failed runs' }])
+})
+
+test('riapriDaSlack: a 🚨 turned green is closed, but a downstream alarm still open in its thread stays open', async () => {
+  const api = async (m) => {
+    if (m === 'auth.test') return { bot_id: 'B1' }
+    if (m === 'conversations.replies')
+      return {
+        messages: [
+          { ts: '10.0', bot_id: 'B1', text: '✅ `db-5xx` [PROD]: errors' },
+          { ts: '11.0', bot_id: 'B1', text: '🚨 `api-5xx` [PROD]: errors' },
+          { ts: '12.0', bot_id: 'B1', text: '✅ `db-5xx` [PROD] back to normal' },
+        ],
+      }
+    return { messages: [{ ts: '10.0', bot_id: 'B1', text: '✅ `db-5xx` [PROD]: errors', reply_count: 2, thread_ts: '10.0' }] }
+  }
+  const aperti = new Map()
+  await riapriDaSlack({ canale: 'C' }, { api, aperti, ora: 20_000 })
+  assert.equal(aperti.has('slack:db-5xx [PROD]'), false)
+  assert.deepEqual(aperti.get('slack:api-5xx [PROD]'), { ts: '10.0', canale: 'C', quando: 11_000, figlio: true })
 })

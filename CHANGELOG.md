@@ -6,6 +6,15 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Changed
+- **Al rientro il 🚨 di partenza diventa ✅** (22/12/2026). Prima il messaggio originale restava 🚨 e
+  il rientro si leggeva solo nella risposta: scorrendo il canale non si capiva cosa era ancora aperto.
+  Ora il bot modifica il proprio messaggio (`chat.update`, basta `chat:write`): negli allarmi
+  CloudWatch al rientro e alla chiusura a mano (`close=manual`), nel watchdog la sola riga della
+  risorsa rientrata, anche dentro un messaggio che ne porta più d'una. I messaggi mandati col webhook
+  Slack non si possono modificare e restano come sono: per questo `DADAGUARD_WATCH_CANALE` e
+  `DADAGUARD_WATCH_CANALE_CRON` fanno scrivere dal bot anche il canale principale del watchdog e quello
+  dei cron mai partiti, al posto dei due webhook. Un 🚨 diventato ✅ con un allarme a valle ancora
+  aperto nel suo thread si rilegge lo stesso dopo un riavvio.
 - **Il ✅ di un allarme risponde sempre nel thread del suo 🚨** (21/12/2026). Prima ci finiva solo un
   allarme a catena; uno partito da solo chiudeva in testa al canale, lontano dal 🚨 e dai suoi log.
   Resta in testa al canale solo il rientro di un allarme di cui Dadaguard non conosce il 🚨 (scritto
