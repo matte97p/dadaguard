@@ -28,6 +28,12 @@ import {
 // (livello, owner, comando, storico) passano da web/adattatori.js, che li legge se ci sono e li
 // deduce se mancano.
 
+// Colonne di «Da sistemare» sopra gli 860px: quelle di ui.css con più spazio al nome e meno a «cosa è
+// successo». Con 1.25fr contro 1.9fr, in una lista larga circa 1100px, al nome restavano 190px di testo
+// e la coda di un nome lungo si tagliava anche dopo aver stretto la testa; «cosa è successo» va a capo
+// e non perde niente, il nome tagliato sì.
+const COLONNE_ADESSO = '110px minmax(0, 1.75fr) minmax(0, 1.4fr) 96px 86px 104px'
+
 // Sigla del tipo nella casellina accanto al nome: dice DA DOVE arriva la riga prima di leggerla.
 const SIGLA = {
   lambda: 'λ',
@@ -356,7 +362,7 @@ export default function NowPage({
         return (
           <>
             <Sezione titolo={t('home.daSistemare')} sotto={t('home.daSistemareSotto')}>
-              <Lista compatta vuoto={inAttesa ? t('home.inLettura') : t('home.nienteDaSistemare')}>
+              <Lista compatta griglia={COLONNE_ADESSO} vuoto={inAttesa ? t('home.inLettura') : t('home.nienteDaSistemare')}>
                 {principali.map(riga)}
               </Lista>
             </Sezione>
@@ -370,7 +376,7 @@ export default function NowPage({
                   </button>
                 }
               >
-                {spesaAperta && <Lista compatta>{spese.map(riga)}</Lista>}
+                {spesaAperta && <Lista compatta griglia={COLONNE_ADESSO}>{spese.map(riga)}</Lista>}
               </Sezione>
             )}
           </>

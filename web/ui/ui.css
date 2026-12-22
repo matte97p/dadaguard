@@ -1581,8 +1581,10 @@
   .ui-lista-compatta .ui-row .ui-nm > .ui-name {
     min-width: 0;
   }
-  /* Testa e coda di un nome lungo (NomeLungo): la testa si stringe per prima, con un peso mille
-     volte quello della coda, e la coda si taglia solo quando da sola non ci sta. */
+  /* Testa e coda di un nome lungo (NomeLungo): si stringe solo la testa, e la coda si taglia solo
+     quando da sola non ci sta (il suo tetto lascia alla testa lo spazio di «…»). Con due elementi
+     restringibili, anche a pesi mille a uno, la coda cedeva una frazione di pixel e mostrava i
+     puntini pur avendo lo spazio. */
   .ui-lista-compatta .ui-row .ui-nome {
     display: flex;
     min-width: 0;
@@ -1596,11 +1598,15 @@
   }
   /* Con la larghezza minima resta almeno «…»: a zero la testa spariva e il nome sembrava intero. */
   .ui-lista-compatta .ui-row .ui-nome-testa {
-    flex: 0 1000 auto;
+    flex: 0 1 auto;
     min-width: 1.4em;
   }
   .ui-lista-compatta .ui-row .ui-nome-coda {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+  .ui-lista-compatta .ui-row .ui-nome-testa + .ui-nome-coda {
+    max-width: calc(100% - 1.4em);
   }
 }
 /* L'icona del tipo davanti al nome costa 40px a riga: sotto i 1280px sono 40px tolti al nome. */
