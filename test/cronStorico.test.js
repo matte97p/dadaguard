@@ -305,8 +305,9 @@ test('corsa fallita dichiarata: un cron settimanale senza battito resta rosso do
       }
     }
     conti.metriche++
-    assert.deepEqual(cmd.input.MetricDataQueries.map((q) => [q.Id, q.MetricStat.Stat]), [['f0', 'Minimum']])
-    return { MetricDataResults: [{ Id: 'f0', Timestamps: [new Date(oggi + 2 * MIN)], Values: [0] }] }
+    // Il fallimento sul minimo, e i successi dichiarati sulla stessa metrica, sul massimo.
+    assert.deepEqual(cmd.input.MetricDataQueries.map((q) => [q.Id, q.MetricStat.Stat]), [['f0', 'Minimum'], ['s0', 'Maximum']])
+    return { MetricDataResults: [{ Id: 'f0', Timestamps: [new Date(oggi + 2 * MIN)], Values: [0] }, { Id: 's0', Timestamps: [new Date(oggi + 2 * MIN)], Values: [0] }] }
   }
   CloudWatchLogsClient.prototype.send = async function (cmd) {
     if (cmd.constructor.name === 'DescribeLogGroupsCommand') return { logGroups: [{ logGroupName: '/ecs/weekly', retentionInDays: 30 }] }
@@ -475,4 +476,17 @@ test('esito ECS: il codice d’uscita annotato dall’API vince sul log (un OOM 
   const r = await conEsito(null, '/ecs/oom', corse, ADESSO, { cerca })
   assert.deepEqual(r.map((x) => x.esito), ['ko', 'ok', 'ok'])
   assert.deepEqual(letture, ['vivo'], 'dove c’e’ il codice d’uscita il log non si legge')
+})
+
+test('esito ECS: una corsa che il job dichiara riuscita vince sul codice d’uscita diverso da zero', async () => {
+  const { conEsito } = await import('../server/cronStorico.js')
+  const { annotaEsitoEcs } = await import('../server/runs.js')
+  // Un controllo che esce 3 quando TROVA quello che cerca, e lo dichiara riuscito sulla sua metrica.
+  annotaEsitoEcs('/ecs/controllo', { stream: 'trovato', exitCode: 3 })
+  annotaEsitoEcs('/ecs/controllo', { stream: 'rotto', exitCode: 1 })
+  const cerca = async () => false
+  const corse = ['trovato', 'rotto'].map((stream) => ({ stream, startedAt: ADESSO - 2 * ORA, endedAt: ADESSO - ORA }))
+  const noti = new Map([['trovato', 'ok'], ['rotto', 'ko']])
+  const r = await conEsito(null, '/ecs/controllo', corse, ADESSO, { cerca, noti })
+  assert.deepEqual(r.map((x) => [x.esito, x.fonteEsito]), [['ok', 'battito'], ['ko', 'ecs']])
 })

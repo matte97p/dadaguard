@@ -143,6 +143,20 @@ export function istantiFallimenti(risultati = [], specifiche = []) {
   })
 }
 
+// Gli istanti delle corse RIUSCITE scritte sulla metrica del fallimento: i punti che il suo allarme non
+// fa suonare. Il fallimento si scrive «con un punto sotto uno sulla stessa metrica del successo», quindi
+// sulla stessa metrica un punto da uno in su e' una corsa che il job ha dichiarato riuscita. Conta quando
+// il cron non ha un battito: senza, i successi dichiarati si perdevano, e restavano il codice d'uscita e
+// il log. Un job che esce con un codice diverso da zero per DIRE qualcosa (per esempio «ho trovato quello
+// che cercavo») e lo dichiara riuscito finiva rosso a ogni giro. Le query sono `s<i>`, sul MASSIMO della
+// fascia: con il minimo un successo e un fallimento nei stessi cinque minuti sparirebbe il successo. Pura.
+export function istantiSuccessi(risultati = [], specifiche = []) {
+  return istanti(risultati, specifiche.length, 's', (v, i) => {
+    const { soglia, operatore } = specifiche[i]
+    return operatore === 'LessThanOrEqualToThreshold' ? v > soglia : v >= soglia
+  })
+}
+
 // L'esito di ogni corsa dal battito, per stream. Pura.
 //
 // Una corsa e' RIUSCITA se il cron ha battuto fra la fascia in cui e' partita e la partenza della corsa
@@ -225,8 +239,11 @@ export async function leggiBattiti(aws, crons = [], { da, a = Date.now() } = {})
     const kf = [...fallimenti.keys()]
     const sb = kb.map((k) => battiti.get(k))
     const sf = kf.map((k) => fallimenti.get(k))
+    // I cron con il solo fallimento: i loro successi stanno sulla stessa metrica (`istantiSuccessi`).
+    const ks = kf.filter((k) => !battiti.has(k))
+    const ss = ks.map((k) => ({ ...fallimenti.get(k), stat: 'Maximum' }))
     const cw = new CloudWatchClient(clientOpts(aws))
-    const query = [...queryBattiti(sb, 'b'), ...queryBattiti(sf, 'f')]
+    const query = [...queryBattiti(sb, 'b'), ...queryBattiti(sf, 'f'), ...queryBattiti(ss, 's')]
     const risultati = []
     // Cinquecento metriche per chiamata e' il tetto di `GetMetricData`.
     for (let i = 0; i < query.length; i += 500) {
@@ -246,10 +263,13 @@ export async function leggiBattiti(aws, crons = [], { da, a = Date.now() } = {})
     }
     const ib = istantiBattiti(risultati, kb.length)
     const iff = istantiFallimenti(risultati, sf)
+    const is = istantiSuccessi(risultati, ss)
     const fuori = new Map(kb.map((k, i) => [k, { ...sb[i], istanti: ib[i], fallite: [] }]))
-    // Un cron con il solo allarme del fallimento non ha un battito: niente successi da contare e
-    // nessuna tolleranza, quindi il resto lo dice il log.
-    kf.forEach((k, i) => fuori.set(k, { istanti: [], finestraMs: 0, ...fuori.get(k), fallite: iff[i] }))
+    // Un cron con il solo allarme del fallimento non ha un battito: i successi sono quelli dichiarati
+    // sulla stessa metrica, e nessuna tolleranza (`finestraMs` 0), quindi una corsa senza punti la dice
+    // il log.
+    ks.forEach((k, i) => fuori.set(k, { istanti: is[i], finestraMs: 0 }))
+    kf.forEach((k, i) => fuori.set(k, { ...fuori.get(k), fallite: iff[i] }))
     return fuori
   } catch (err) {
     log.warn('battiti dei cron non letti: esiti dal codice d\'uscita e dal log', { err: err.message })
