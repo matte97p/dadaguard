@@ -6,6 +6,12 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Changed
+- **All'avvio i vecchi 🚨 già rientrati diventano ✅** (22/12/2026). Il verde al rientro vale dai
+  messaggi nuovi; quelli scritti prima restavano rossi. All'avvio, in background, Dadaguard rilegge
+  gli ultimi 30 giorni dei canali degli allarmi e rende ✅ le righe del bot il cui allarme ha avuto un
+  ✅ dopo (in testa al canale o come ultima parola nel thread). Una riga senza ✅ dopo resta rossa:
+  l'allarme può essere ancora acceso. Va piano apposta (una chiamata a Slack ogni 1,3 secondi) e non
+  ritarda gli allarmi; i messaggi mandati col webhook restano come sono.
 - **Spesa: si vede quando i numeri stanno cambiando** (22/12/2026). Cambiando mese, categoria o
   valore, riepilogo, lente per servizio e lente per componente restavano sui dati del filtro di prima
   finché arrivavano i nuovi, senza nessun segnale. Ora i dati vecchi restano sbiaditi con la scritta

@@ -443,6 +443,118 @@ export async function riapriDaSlack(cfg, { api, aperti = APERTI, ora = Date.now(
   return aperti.size
 }
 
+// ── Old 🚨 turned green ─────────────────────────────────────────────────────────────────────────────
+
+// How far back the startup sweep looks, and the pause between two of its Slack calls: it runs in the
+// background and must stay well under Slack's per-minute limits, so the alarms never wait for it.
+const BONIFICA_MS = 30 * 24 * 3_600_000
+const BONIFICA_PAUSA_MS = 1_300
+const BONIFICA_PAGINE = 50
+
+const RE_RIGA = /^(?:<![^>\n]+>\s*)?(🚨|⚠️|⏳|✅|:rotating_light:|:warning:|:hourglass_flowing_sand:|:white_check_mark:) `([^`\n]+)`((?: \[[^\]\n]+\])?)/u
+const ROSSE = new Set(['🚨', '⚠️', '⏳', ':rotating_light:', ':warning:', ':hourglass_flowing_sand:'])
+
+// The bot lines of a message that name an alarm or a resource: `{ i, chiave, rossa }` per line, `i` its
+// index. An alarm message has one (its head), a watchdog message one per resource. Pure.
+export function righeAllarme(testo = '') {
+  return String(testo ?? '')
+    .split('\n')
+    .map((riga, i) => {
+      const m = RE_RIGA.exec(riga)
+      return m ? { i, chiave: `slack:${m[2]}${m[3]}`, rossa: ROSSE.has(m[1]) } : null
+    })
+    .filter(Boolean)
+}
+
+// The text with the 🚨 (⚠️, ⏳) of the lines at `indici` turned into ✅, the rest as it was. Pure.
+export function verdeRighe(testo = '', indici = []) {
+  const quali = new Set(indici)
+  return String(testo ?? '')
+    .split('\n')
+    .map((riga, i) => (quali.has(i) ? riga.replace(/^((?:<![^>\n]+>\s*)?)(?:🚨|⚠️|⏳|:rotating_light:|:warning:|:hourglass_flowing_sand:)/u, '$1✅') : riga))
+    .join('\n')
+}
+
+// Which red lines of the channel's top-level bot messages (oldest first) are over: a line whose
+// alarm got a ✅ after it, at the top of the channel (before the ✅ answered in the thread) or as the
+// last word on that alarm in the message's own thread (`risposte`: ts → the thread's bot messages).
+// Returns ts → line indexes to turn green. A line with no ✅ after it stays red: its alarm may still be
+// firing. Pure.
+export function righeChiuse(messaggi = [], risposte = new Map()) {
+  const rosse = new Map() // chiave → [{ ts, i }]
+  const chiuse = new Map()
+  const chiudi = (ts, i) => chiuse.set(ts, [...(chiuse.get(ts) ?? []), i])
+  for (const m of messaggi) {
+    for (const r of righeAllarme(m.text)) {
+      if (r.rossa) rosse.set(r.chiave, [...(rosse.get(r.chiave) ?? []), { ts: m.ts, i: r.i }])
+      else {
+        for (const x of rosse.get(r.chiave) ?? []) chiudi(x.ts, x.i)
+        rosse.delete(r.chiave)
+      }
+    }
+  }
+  for (const lista of rosse.values()) {
+    for (const x of lista) {
+      const testa = righeAllarme(messaggi.find((m) => m.ts === x.ts)?.text).find((r) => r.i === x.i)
+      const ultima = (risposte.get(x.ts) ?? [])
+        .filter((y) => y.ts !== x.ts)
+        .flatMap((y) => righeAllarme(y.text))
+        .filter((r) => r.chiave === testa?.chiave)
+        .pop()
+      if (ultima && !ultima.rossa) chiudi(x.ts, x.i)
+    }
+  }
+  return chiuse
+}
+
+// At startup, in the background: the bot's 🚨 of the last BONIFICA_MS whose alarm is already over turn
+// ✅, as the recoveries from now on do on their own. Written for the 🚨 posted before that existed; it
+// costs little once they are green, because only a red line's thread is read. A message that cannot be
+// read or edited is skipped and tried again at the next start. Returns how many messages it changed.
+export async function bonificaVerdi(cfg, { api, ora = Date.now(), dormi = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()), pausaMs = BONIFICA_PAUSA_MS } = {}) {
+  const io = await api('auth.test', {}).then((r) => r.bot_id ?? null, () => null)
+  const nostro = (m) => m.bot_id && (!io || m.bot_id === io)
+  let cambiati = 0
+  for (const canale of canaliAllarmi(cfg)) {
+    try {
+      const tutti = []
+      let cursor = ''
+      for (let p = 0; p < BONIFICA_PAGINE; p++) {
+        const r = await api('conversations.history', { channel: canale, oldest: String(Math.floor((ora - BONIFICA_MS) / 1000)), limit: '200', ...(cursor ? { cursor } : {}) })
+        tutti.push(...(r.messages ?? []))
+        cursor = r.response_metadata?.next_cursor ?? ''
+        if (!cursor) break
+        await dormi(pausaMs)
+      }
+      const inTesta = tutti.filter((m) => nostro(m) && (!m.thread_ts || m.thread_ts === m.ts)).sort(perTs)
+      // The threads to read: only of the red lines no ✅ at the top closes, and only if they have replies.
+      const senza = righeChiuse(inTesta)
+      const risposte = new Map()
+      for (const m of inTesta) {
+        if (!m.reply_count) continue
+        const rosse = righeAllarme(m.text).filter((r) => r.rossa && !(senza.get(m.ts) ?? []).includes(r.i))
+        if (!rosse.length) continue
+        await dormi(pausaMs)
+        const rr = await api('conversations.replies', { channel: canale, ts: m.ts, limit: '200' }).catch(() => null)
+        if (rr) risposte.set(m.ts, (rr.messages ?? []).filter(nostro).sort(perTs))
+      }
+      for (const [ts, indici] of righeChiuse(inTesta, risposte)) {
+        const m = inTesta.find((x) => x.ts === ts)
+        await dormi(pausaMs)
+        try {
+          await api('chat.update', { channel: canale, ts, text: verdeRighe(m.text, indici) })
+          cambiati++
+        } catch (err) {
+          log.warn('allarmi: vecchio 🚨 non reso verde', { canale, ts, err: err.message })
+        }
+      }
+    } catch (err) {
+      log.warn('allarmi: canale non bonificato', { canale, err: err.message })
+    }
+  }
+  return cambiati
+}
+
 // ── Closed by hand ──────────────────────────────────────────────────────────────────────────────────
 
 // How often the quiet `close=manual` alarms are checked for a person's ✅.
@@ -1251,6 +1363,11 @@ export function ascoltaAllarmi(cfg, deps = {}) {
     }
     if (cfg.botToken && !deps.unGiro && attivo) {
       const api = (metodo, corpo) => (deps.chiamaSlack ?? chiamaSlack)(metodo, corpo, cfg.botToken)
+      // Not awaited: the sweep is slow on purpose, and the queue must not wait for it.
+      ;(deps.bonifica ?? bonificaVerdi)(cfg, { api }).then(
+        (n) => log.info('allarmi: vecchi 🚨 resi verdi', { messaggi: n }),
+        (err) => log.warn('allarmi: vecchi 🚨 non resi verdi', { err: err.message }),
+      )
       timerChiusure = setInterval(() => {
         controllaChiusure(cfg, { api }).catch((err) => log.warn('allarmi: chiusure a mano non controllate', { err: err.message }))
       }, deps.chiusureMs ?? CHIUSURE_MS)
