@@ -545,7 +545,7 @@ export async function bonificaVerdi(cfg, { api, ora = Date.now(), dormi = (ms) =
           await api('chat.update', { channel: canale, ts, text: verdeRighe(m.text, indici) })
           cambiati++
         } catch (err) {
-          log.warn('allarmi: vecchio 🚨 non reso verde', { canale, ts, err: err.message })
+          log.warn('allarmi: vecchio 🚨 non reso verde', { canale, messaggio: ts, err: err.message })
         }
       }
     } catch (err) {

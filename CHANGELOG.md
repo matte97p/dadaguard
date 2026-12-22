@@ -5,6 +5,11 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ## [Unreleased]
 
+### Fixed
+- **Il log non perde più l'ora della riga** (22/12/2026). Un campo del contesto chiamato `ts` (il
+  messaggio Slack di una modifica non riuscita) copriva l'ora della riga di log. Ora quel campo si
+  chiama `messaggio`, e `ts`, `level` e `msg` del logger non si possono più coprire.
+
 ### Changed
 - **All'avvio i vecchi 🚨 già rientrati diventano ✅** (22/12/2026). Il verde al rientro vale dai
   messaggi nuovi; quelli scritti prima restavano rossi. All'avvio, in background, Dadaguard rilegge
