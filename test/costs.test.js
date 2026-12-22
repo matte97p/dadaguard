@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { monthRange, monthEndProjection, ordinaCategorie, scegliCategoria, buildFilter } from '../server/costs.js'
+import { monthRange, monthEndProjection, ordinaCategorie, scegliCategoria, buildFilter, categorieNascoste } from '../server/costs.js'
 
 test('monthRange: mese passato → intervallo completo del mese (End esclusivo)', () => {
   const now = new Date('2026-07-01T02:00:00Z')
@@ -62,4 +62,17 @@ test('scegliCategoria: solo un nome che esiste arriva a Cost Explorer', () => {
 
 test('buildFilter: il valore filtra sulla category scelta, non sulla predefinita', () => {
   assert.deepEqual(buildFilter({ type: 'magazzino', categoryName: 'Reparto' }), { CostCategories: { Key: 'Reparto', Values: ['magazzino'] } })
+})
+
+test('categorieNascoste: elenco separato da virgola, spazi e vuoti ignorati', () => {
+  assert.deepEqual(categorieNascoste('Progetto, Cliente ,,'), ['Progetto', 'Cliente'])
+  assert.deepEqual(categorieNascoste(''), [])
+  assert.deepEqual(categorieNascoste(undefined), [])
+})
+
+test('ordinaCategorie: una category nascosta sparisce dal menu, la predefinita no', () => {
+  assert.deepEqual(ordinaCategorie(['Reparto', 'Cliente', 'Progetto'], 'Livello', ['Cliente']), ['Livello', 'Progetto', 'Reparto'])
+  assert.deepEqual(ordinaCategorie(['Reparto'], 'Livello', ['Livello']), ['Livello', 'Reparto'])
+  const nomi = ordinaCategorie(['Reparto', 'Cliente'], 'Livello', ['Cliente'])
+  assert.equal(scegliCategoria('Cliente', nomi, 'Livello'), 'Livello')
 })

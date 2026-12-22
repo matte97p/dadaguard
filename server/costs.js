@@ -337,6 +337,16 @@ const NOT_RECORDS = { Not: { Dimensions: { Key: 'RECORD_TYPE', Values: ['Credit'
 // scelgono dal menu, e il loro elenco si deduce da Cost Explorer (getCostCategoryNames).
 export const COST_CATEGORY = process.env.DADAGUARD_COST_CATEGORY || 'Livello'
 
+// Le category da NON mostrare nel menu, separate da virgola (DADAGUARD_COST_CATEGORIES_HIDDEN): una
+// category che serve a un report o a un budget, ma che a chi guarda la pagina non dice niente. La
+// predefinita non si nasconde: è quella che la pagina usa quando non si sceglie.
+export function categorieNascoste(valore = process.env.DADAGUARD_COST_CATEGORIES_HIDDEN) {
+  return String(valore ?? '')
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean)
+}
+
 // Le Cost Category che esistono, lette da Cost Explorer invece che scritte in config: chi ne crea
 // una nuova la ritrova nel menu senza toccare niente. GetCostCategories senza nome restituisce i
 // NOMI delle category con spesa nella finestra; tredici mesi coprono anche una category nata da
@@ -355,9 +365,10 @@ export async function getCostCategoryNames({ profile, roleArn, externalId, now =
 }
 
 // L'elenco per il menu: la predefinita sempre (è quella che si usa quando non si sceglie, anche se
-// Cost Explorer non ha risposto), poi le altre in ordine alfabetico, senza doppioni. Puro/testabile.
-export function ordinaCategorie(nomi = [], predefinita = COST_CATEGORY) {
-  const altre = [...new Set(nomi)].filter((n) => n && n !== predefinita).sort((a, b) => a.localeCompare(b))
+// Cost Explorer non ha risposto), poi le altre in ordine alfabetico, senza doppioni e senza quelle
+// nascoste. Una nascosta non si può nemmeno chiedere: scegliCategoria legge questo elenco. Puro/testabile.
+export function ordinaCategorie(nomi = [], predefinita = COST_CATEGORY, nascoste = categorieNascoste()) {
+  const altre = [...new Set(nomi)].filter((n) => n && n !== predefinita && !nascoste.includes(n)).sort((a, b) => a.localeCompare(b))
   return [predefinita, ...altre]
 }
 
