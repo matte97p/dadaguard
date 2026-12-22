@@ -33,6 +33,12 @@ export function leggi(url) {
     .catch((e) => ({ errore: e.message }))
 }
 
+// La Cost Category scelta nel menu, come parametro delle chiamate ai costi. Vuota = la predefinita, e
+// allora il parametro non si manda: il server usa la sua e non legge l'elenco delle category.
+export function parametroCategoria(categoria) {
+  return categoria ? `&category=${encodeURIComponent(categoria)}` : ''
+}
+
 // Il mese corrente in forma 'AAAA-MM', la stessa che vuole /api/costs.
 export function meseCorrente(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
