@@ -42,6 +42,10 @@ import {
   canaliAllarmi,
   riapriDaSlack,
   testaChiusa,
+  righeAllarme,
+  verdeRighe,
+  righeChiuse,
+  bonificaVerdi,
   segnaChiuso,
   chiusuraAMano,
   chiHaChiuso,
@@ -1123,4 +1127,52 @@ test('riapriDaSlack: a 🚨 turned green is closed, but a downstream alarm still
   await riapriDaSlack({ canale: 'C' }, { api, aperti, ora: 20_000 })
   assert.equal(aperti.has('slack:db-5xx [PROD]'), false)
   assert.deepEqual(aperti.get('slack:api-5xx [PROD]'), { ts: '10.0', canale: 'C', quando: 11_000, figlio: true })
+})
+
+test('righeAllarme e verdeRighe: le righe che nominano un allarme, e solo quelle diventano ✅', () => {
+  const testo = '🚨 `api-5xx` [PROD] DOWN · 0/1\n• latency ~2s\n:warning: `web-5xx` [PROD] DEGRADED\n✅ `db-slow` [PROD] UP'
+  assert.deepEqual(righeAllarme(testo), [
+    { i: 0, chiave: 'slack:api-5xx [PROD]', rossa: true },
+    { i: 2, chiave: 'slack:web-5xx [PROD]', rossa: true },
+    { i: 3, chiave: 'slack:db-slow [PROD]', rossa: false },
+  ])
+  assert.equal(verdeRighe(testo, [2]), '🚨 `api-5xx` [PROD] DOWN · 0/1\n• latency ~2s\n✅ `web-5xx` [PROD] DEGRADED\n✅ `db-slow` [PROD] UP')
+})
+
+test('righeChiuse: un ✅ in testa al canale o ultimo nel thread chiude; senza ✅ dopo, la riga resta rossa', () => {
+  const messaggi = [
+    { ts: '1', text: '🚨 `api-5xx` [PROD]: errors' },
+    { ts: '2', text: '🚨 `db-slow` [PROD]: slow\naction: look' },
+    { ts: '3', text: '✅ `api-5xx` [PROD] back to normal' },
+    { ts: '4', text: '🚨 `api-5xx` [PROD]: errors again' },
+    { ts: '5', text: '🚨 `cron-x-fallito` [PROD]: failed' },
+    { ts: '6', text: '🚨 `cron-y-fallito` [PROD]: failed' },
+  ]
+  const risposte = new Map([
+    ['2', [{ ts: '2', text: '🚨 `db-slow` [PROD]: slow' }, { ts: '2.1', text: 'Logs from /ecs/acme' }, { ts: '2.2', text: '✅ `db-slow` [PROD] back to normal' }]],
+    ['5', [{ ts: '5.1', text: '⏳ `cron-x-fallito` [PROD] went quiet' }]],
+    ['6', [{ ts: '6.1', text: '✅ `cron-y-fallito` [PROD] back to normal' }, { ts: '6.2', text: '🚨 `cron-y-fallito` [PROD]: failed again' }]],
+  ])
+  assert.deepEqual([...righeChiuse(messaggi, risposte)].sort(), [['1', [0]], ['2', [0]]])
+})
+
+test('bonificaVerdi: rende ✅ i vecchi 🚨 rientrati del bot, e non tocca quelli ancora aperti né quelli di altri', async () => {
+  const storia = [
+    { ts: '30', bot_id: 'B1', text: '✅ `api-5xx` [PROD] back to normal' },
+    { ts: '20', bot_id: 'B1', text: '🚨 `db-slow` [PROD]: slow', reply_count: 2, thread_ts: '20' },
+    { ts: '15', bot_id: 'B9', text: '🚨 `api-5xx` [PROD]: other bot' },
+    { ts: '10', bot_id: 'B1', text: '🚨 `api-5xx` [PROD]: errors' },
+  ]
+  const chiamate = []
+  const api = async (m, corpo) => {
+    chiamate.push([m, corpo])
+    if (m === 'auth.test') return { bot_id: 'B1' }
+    if (m === 'conversations.history') return { messages: storia }
+    if (m === 'conversations.replies') return { messages: [{ ts: '20', bot_id: 'B1', text: '🚨 `db-slow` [PROD]: slow' }, { ts: '21', bot_id: 'B1', text: 'Logs' }] }
+    return {}
+  }
+  const n = await bonificaVerdi({ canale: 'C' }, { api, ora: 100_000, dormi: async () => {}, pausaMs: 0 })
+  assert.equal(n, 1)
+  assert.deepEqual(chiamate.filter(([m]) => m === 'chat.update').map(([, c]) => c), [{ channel: 'C', ts: '10', text: '✅ `api-5xx` [PROD]: errors' }])
+  assert.equal(chiamate.filter(([m]) => m === 'conversations.replies').length, 1)
 })
