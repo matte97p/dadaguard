@@ -36,6 +36,9 @@ All notable changes to Dadaguard are documented here. Format based on
   prima delle ultime 6 ore, o col solo webhook).
 
 ### Added
+- **`DADAGUARD_COST_CATEGORIES_HIDDEN`** (22/12/2026): le Cost Category da togliere dal menu Categoria
+  della pagina Spesa, separate da virgola. Serve per una category che esiste per un report o un budget
+  ma che chi guarda la pagina non usa. La predefinita (`DADAGUARD_COST_CATEGORY`) resta sempre.
 - **Costi: menu Categoria per leggere la spesa con qualunque Cost Category** (22/12/2026). Prima la
   pagina usava solo la category di `DADAGUARD_COST_CATEGORY`; ora il menu elenca tutte quelle che
   Cost Explorer conosce (`ce:GetCostCategories`, sei ore di cache) e filtro, lente per livello e
