@@ -6,6 +6,10 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Changed
+- **Spesa: si vede quando i numeri stanno cambiando** (22/12/2026). Cambiando mese, categoria o
+  valore, riepilogo, lente per servizio e lente per componente restavano sui dati del filtro di prima
+  finché arrivavano i nuovi, senza nessun segnale. Ora i dati vecchi restano sbiaditi con la scritta
+  «Aggiorno i dati per i filtri scelti…».
 - **Al rientro il 🚨 di partenza diventa ✅** (22/12/2026). Prima il messaggio originale restava 🚨 e
   il rientro si leggeva solo nella risposta: scorrendo il canale non si capiva cosa era ancora aperto.
   Ora il bot modifica il proprio messaggio (`chat.update`, basta `chat:write`): negli allarmi
