@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { diffStates, snapshot, stateClass, serviceKey, conDettagliDa } from '../server/notify/diff.js'
 import { slackMessage, envTag, messaggioAccessi, rigaRientrata } from '../server/notify/slack.js'
-import { runOnce, watchConfig, giroAccessi } from '../server/notify/watch.js'
+import { runOnce, watchConfig, giroAccessi, destinazionePrincipale } from '../server/notify/watch.js'
 import { makeT } from '../server/i18n.js'
 import { readFileSync } from 'node:fs'
 
@@ -1425,4 +1425,35 @@ test('watchdog: al rientro la riga del messaggio scritto dal bot diventa ✅; qu
   for (giro = 0; giro < 4; giro++) await runOnce(cfg, deps)
   assert.deepEqual(segnati, [[{ canale: 'CDATA', ts: '42.1' }, 'ingest-api']])
   assert.equal(Object.values(stato.services).some((v) => v.msg), false)
+})
+
+test('destinazionePrincipale: il canale del bot vince sul webhook, ma solo col token', () => {
+  assert.deepEqual(destinazionePrincipale({ webhook: 'https://hooks/x', canale: 'CWATCH', botToken: 'xoxb' }), { canale: 'CWATCH' })
+  assert.equal(destinazionePrincipale({ webhook: 'https://hooks/x', canale: 'CWATCH', botToken: null }), 'https://hooks/x')
+  assert.deepEqual(destinazionePrincipale({ canale: 'CWATCH', botToken: 'xoxb' }), { canale: 'CWATCH' })
+  assert.equal(destinazionePrincipale({}), null)
+  const cfg = watchConfig({ DADAGUARD_WATCH_CANALE: 'CWATCH', DADAGUARD_WATCH_CANALE_CRON: 'CCRON' })
+  assert.deepEqual([cfg.canale, cfg.canaleCron], ['CWATCH', 'CCRON'])
+})
+
+test('watchdog: con DADAGUARD_WATCH_CANALE il principale e i cron li scrive il bot, e il rientro fa ✅ la riga', async () => {
+  const servizio = (overall) => ({ name: 'web-frontend', type: 'ecs', overall, cause: overall === 'down' ? 'runtime' : null, account: { key: 'production', label: 'Production' }, checks: { version: { build: { repo: 'acme-web' } }, runtime: { status: overall, summary: '0/1' } } })
+  let giro = 0
+  let stato = null
+  const bot = []
+  const segnati = []
+  const deps = {
+    getStatus: async () => ({ services: [servizio(giro === 1 ? 'down' : 'up')] }),
+    publishStatus: () => {},
+    loadState: async () => stato,
+    saveState: async (_f, s) => (stato = s),
+    postSlack: async () => assert.fail('con il canale del bot il webhook non si usa'),
+    postBot: async (c) => (bot.push(c), '7.7'),
+    segnaRientrato: async (msg) => (segnati.push(msg), true),
+    loadConfig: () => ({}),
+  }
+  const cfg = { webhook: 'https://hooks/principale', webhookCron: 'https://hooks/cron', canale: 'CWATCH', canaleCron: 'CCRON', botToken: 'xoxb', confirmations: 1, stateFile: 'x', publicUrl: null, lang: 'en', repoData: [] }
+  for (giro = 0; giro < 3; giro++) await runOnce(cfg, deps)
+  assert.deepEqual(bot, ['CWATCH', 'CWATCH'])
+  assert.deepEqual(segnati, [{ canale: 'CWATCH', ts: '7.7' }])
 })

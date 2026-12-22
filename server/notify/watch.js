@@ -21,12 +21,18 @@ import { configMessaggiPersonali, giroMessaggiPersonali } from './messaggiPerson
 // Gira nel SERVER, non nel browser: il polling della dashboard esiste solo mentre qualcuno la tiene
 // aperta, e alle 4 del mattino non c'è nessuno.
 //
-// Configurazione (tutta opzionale: senza webhook il watcher non parte e non chiama AWS):
+// Configurazione (tutta opzionale: senza webhook né canale del bot il watcher non parte e non chiama AWS):
 //   DADAGUARD_SLACK_WEBHOOK        destinazione di ciò che nessun altro dice (ECS, endpoint, secret,
 //                                  drift, backup, certificati, sicurezza, Bedrock, Cloudflare)
 //   DADAGUARD_SLACK_WEBHOOK_CRON   opzionale: destinazione del solo «cron mai partito» — il buco del
 //                                  canale dei cron, dove la squadra guarda già. Assente → va nel
 //                                  webhook principale
+//   DADAGUARD_WATCH_CANALE         optional: channel id (`C0…`) that takes the place of DADAGUARD_SLACK_WEBHOOK,
+//                                  written by the bot (DADAGUARD_SLACK_BOT_TOKEN, invited there). A message
+//                                  sent with a webhook cannot be edited, one written by the bot can: only
+//                                  then does the line of a recovered alarm turn ✅ in the message that
+//                                  opened it. Wins over the webhook; without the token the webhook stays
+//   DADAGUARD_WATCH_CANALE_CRON    optional: the same for DADAGUARD_SLACK_WEBHOOK_CRON («cron never started»)
 //   DADAGUARD_ALLARMI_DATA_CANALE  opzionale: id del canale (`C0…`) degli allarmi della squadra data.
 //                                  Ci scrive il bot del quadro (DADAGUARD_SLACK_BOT_TOKEN, invitato nel
 //                                  canale), quindi niente webhook in più; quali risorse sono della
@@ -66,6 +72,8 @@ export function watchConfig(env = process.env) {
   return {
     webhook: env.DADAGUARD_SLACK_WEBHOOK || null,
     webhookCron: env.DADAGUARD_SLACK_WEBHOOK_CRON || null,
+    canale: env.DADAGUARD_WATCH_CANALE || null,
+    canaleCron: env.DADAGUARD_WATCH_CANALE_CRON || null,
     canaleData: env.DADAGUARD_ALLARMI_DATA_CANALE || null,
     canaleStaging: env.DADAGUARD_STAGING_CANALE || null,
     canali: regoleCanali(env.DADAGUARD_ALLARMI_CANALI),
@@ -80,6 +88,12 @@ export function watchConfig(env = process.env) {
     lang: env.DADAGUARD_LANG || 'en',
     linear: linearConfig(env),
   }
+}
+
+// Where everything with no channel of its own goes: the bot's channel (`{ canale }`, its messages can be
+// edited) when there is one and the token, else the webhook. `null` if neither. Pure.
+export function destinazionePrincipale(cfg = {}) {
+  return cfg.canale && cfg.botToken ? { canale: cfg.canale } : cfg.webhook || null
 }
 
 // Lo stato precedente. Assente/illeggibile → `null`, che il differ tratta come PRIMO GIRO: prende
@@ -193,20 +207,21 @@ export async function runOnce(cfg, deps = {}) {
       .map(([k, v]) => [k, v.route]),
   )
   const staging = Boolean(cfg.canaleStaging && cfg.botToken)
+  const principale = destinazionePrincipale(cfg)
   const gruppi = splitByRoute(transitions, { routeMemory, notifyCronFailed: cfg.notifyCronFailed, repoData: cfg.repoData, regole: cfg.regole, staging })
   const destinazioni = [
-    ['main', gruppi.main, cfg.webhook],
-    // senza un webhook dedicato ai cron, «mai partito» va nel principale: meglio nel posto sbagliato
-    // che in nessun posto
-    ['cron', gruppi.cron, cfg.webhookCron || cfg.webhook],
+    ['main', gruppi.main, principale],
+    // senza una destinazione dedicata ai cron, «mai partito» va nel principale: meglio nel posto
+    // sbagliato che in nessun posto
+    ['cron', gruppi.cron, cfg.canaleCron && cfg.botToken ? { canale: cfg.canaleCron } : cfg.webhookCron || principale],
     // Il canale data lo scrive il bot; senza canale o senza token, nel principale. Le regole dei
     // canali lo dividono: il rientro torna nello stesso canale perché tag e nome non cambiano.
     ...perCanaleDedicato(gruppi.data, cfg).map(([canale, lista]) => [
       'data',
       lista,
-      canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : cfg.webhook,
+      canale ? { canale } : cfg.canaleData && cfg.botToken ? { canale: cfg.canaleData } : principale,
     ]),
-    ['staging', gruppi.staging, staging ? { canale: cfg.canaleStaging } : cfg.webhook],
+    ['staging', gruppi.staging, staging ? { canale: cfg.canaleStaging } : principale],
   ]
 
   let ok = true
@@ -383,8 +398,8 @@ const diSicurezza = (s) => s.tipo === 'scrittura' || s.tipo === 'ssh'
 
 export function startWatcher(env = process.env) {
   const cfg = watchConfig(env)
-  if (!cfg.webhook) {
-    log.info('watch: nessun DADAGUARD_SLACK_WEBHOOK, notifiche disattivate')
+  if (!destinazionePrincipale(cfg)) {
+    log.info('watch: nessun DADAGUARD_SLACK_WEBHOOK né DADAGUARD_WATCH_CANALE col token del bot, notifiche disattivate')
     return null
   }
   log.info('watch: attivo', { ogni: `${cfg.intervalMs / 1000}s`, conferme: cfg.confirmations, stato: cfg.stateFile })
