@@ -99,8 +99,13 @@ test('queryLambda e serieLambda: sei metriche a funzione, i periodi giusti, i bu
 
 test('saltate per conteggio: dalla prima corsa vista in poi, null dove il rate non si sa', () => {
   const g = { inizio: 0, passoMs: 6 * ORA, punti: 4 }
-  // Un cron nato nella seconda fascia: la prima non e' «saltata».
-  assert.deepEqual(saltatePerConteggio([6, 6, 6, 6], [0, 6, 4, 6]), [null, 0, 2, 0])
+  // Un cron nato nella seconda fascia: la prima non e' «saltata», e nemmeno la seconda si sa (non si
+  // sa a che ora e' nato); dalla terza si conta.
+  assert.deepEqual(saltatePerConteggio([6, 6, 6, 6], [0, 6, 4, 6]), [null, null, 2, 0])
+  // Nato a meta' fascia, ogni dieci minuti: 36 attese, 20 fatte. Non sono 16 saltate.
+  assert.deepEqual(saltatePerConteggio([36, 36, 36], [0, 20, 36]), [null, null, 0])
+  // Con la prima corsa nella prima fascia il cron puo' essere piu' vecchio della finestra: si conta.
+  assert.deepEqual(saltatePerConteggio([6, 6, 6], [4, 6, 6]), [2, 0, 0])
   // Mai partito: le saltate sono tutte, ed e' la risposta giusta.
   assert.deepEqual(saltatePerConteggio([1, 1, 1, null], [0, 0, 0, 0]), [1, 1, 1, null])
   const r = attesePerFascia({ scheduleExpr: 'rate(1 hour)' }, g, { ora: 4 * 6 * ORA - ORA })
@@ -115,6 +120,11 @@ test('saltate per scatto: lo scatto delle 23:59 partito alle 00:01 non e’ salt
   const inizi = [G + MIN]
   const s = saltatePerScatto(scatti, inizi, [0, 1, 0], g)
   assert.deepEqual(s, [null, 1, 0], 'la fascia prima della prima corsa non conta; il secondo scatto si')
+  // Nato a meta' della seconda fascia: gli scatti prima della prima corsa non erano dovuti, quelli dopo si.
+  const g4 = { inizio: 0, passoMs: G, punti: 3 }
+  const ogniOra = Array.from({ length: 3 * 24 }, (_, h) => h * ORA)
+  const corseOrarie = ogniOra.filter((t) => t >= G + 13 * ORA && t !== 2 * G + 5 * ORA).map((t) => t + MIN)
+  assert.deepEqual(saltatePerScatto(ogniOra, corseOrarie, [0, 11, 23], g4), [null, 0, 1], 'nella fascia di nascita niente saltate, il giorno dopo quella vera si')
   // Fasce fuori dallo storico letto: null, non zero.
   assert.deepEqual(saltatePerScatto([G / 2, G + G / 2], [], [null, 0, 0], g, { coperto: [false, true, true] }), [null, 1, 0])
 })
