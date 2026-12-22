@@ -1178,6 +1178,7 @@ const STRINGS = {
     // ── Spesa e Limiti, ridisegno (rd-ui-spesa) ──
     'spend.tab.budget': 'Budget e anomalie',
     'spend.carico': 'Carico i dati…',
+    'spend.aggiorno': 'Aggiorno i dati per i filtri scelti…',
     'spend.v.carico': 'Leggo la spesa del mese…',
     'spend.v.finora': 'spesi finora questo mese',
     'spend.v.dettaglio': 'Previsione a fine mese {prev}, al ritmo di oggi.',
@@ -3223,6 +3224,7 @@ const STRINGS = {
     // ── Spend and Limits, redesign (rd-ui-spesa) ──
     'spend.tab.budget': 'Budgets and anomalies',
     'spend.carico': 'Loading…',
+    'spend.aggiorno': 'Updating for the selected filters…',
     'spend.v.carico': 'Reading this month\'s spend…',
     'spend.v.finora': 'spent so far this month',
     'spend.v.dettaglio': 'Month-end forecast {prev}, at today\'s pace.',

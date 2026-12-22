@@ -140,6 +140,10 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   const [categorie, setCategorie] = useState(null)
   const [type, setType] = useState('all') // un valore della category scelta, o tutti
   const [data, setData] = useState(null)
+  // L'indirizzo da cui vengono `data` e `comps`: quando un filtro cambia, i dati vecchi restano a
+  // schermo mentre arrivano i nuovi, e senza questo non si capisce che stanno per cambiare.
+  const [dataDa, setDataDa] = useState(null)
+  const [compsDa, setCompsDa] = useState(null)
   const [giorni, setGiorni] = useState(null)
   const [trend, setTrend] = useState(null)
   const [comps, setComps] = useState(null)
@@ -154,6 +158,8 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   // Le chiamate rispondono SEMPRE ({ dati } o { errore }), quindi `null` vuol dire solo «sta
   // arrivando»: senza questa distinzione «non c'è niente» e «aspetta» si leggono uguali.
   const cat = parametroCategoria(categoria)
+  const urlCosti = `/api/costs?month=${month}&type=${type}${cat}&lang=${lang}`
+  const urlComps = `/api/costs/components?month=${month}&type=${type}${cat}&lang=${lang}`
 
   useEffect(() => {
     let vivo = true
@@ -166,11 +172,15 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   useEffect(() => {
     if (section !== 'summary' && !(section === 'breakdown' && lens === 'service')) return undefined
     let vivo = true
-    leggi(`/api/costs?month=${month}&type=${type}${cat}&lang=${lang}`).then((r) => vivo && setData(r))
+    leggi(urlCosti).then((r) => {
+      if (!vivo) return
+      setData(r)
+      setDataDa(urlCosti)
+    })
     return () => {
       vivo = false
     }
-  }, [section, month, type, cat, lang, lens])
+  }, [section, urlCosti, lens])
 
   // La spesa giornaliera è un extra del riepilogo: se il server non la manda ancora, il resto resta.
   useEffect(() => {
@@ -197,11 +207,15 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   useEffect(() => {
     if (!(section === 'breakdown' && lens === 'component')) return undefined
     let vivo = true
-    leggi(`/api/costs/components?month=${month}&type=${type}${cat}&lang=${lang}`).then((r) => vivo && setComps(r))
+    leggi(urlComps).then((r) => {
+      if (!vivo) return
+      setComps(r)
+      setCompsDa(urlComps)
+    })
     return () => {
       vivo = false
     }
-  }, [section, month, type, cat, lang, lens])
+  }, [section, urlComps, lens])
 
   // I livelli NON si filtrano per livello: questa è la vista che li mostra, e dà anche i valori al
   // menu, così sapere quali livelli esistono non costa una chiamata in più. Per questo si fa su ogni
@@ -306,7 +320,12 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
   return (
     <>
       {filtri}
-      {section === 'summary' && (statoCosti ?? <Riepilogo accounts={accounts} giorni={giorni} accountLabels={accountLabels} t={t} lang={lang} />)}
+      {section === 'summary' &&
+        (statoCosti ?? (
+          <Aggiorna attivo={dataDa !== urlCosti} t={t}>
+            <Riepilogo accounts={accounts} giorni={giorni} accountLabels={accountLabels} t={t} lang={lang} />
+          </Aggiorna>
+        ))}
       {section === 'trend' && (
         <>
           <div className="ui-seg" style={{ alignSelf: 'flex-start' }} role="group">
@@ -345,12 +364,37 @@ export default function CostsPage({ accountLabels, t = (k) => k, lang, section =
                   : t('costs.cat.lensDesc')
                 : t('costs.comp.lensDesc')}
           </p>
-          {lens === 'service' && (statoCosti ?? <PerServizio accounts={accounts} t={t} lang={lang} />)}
+          {lens === 'service' &&
+            (statoCosti ?? (
+              <Aggiorna attivo={dataDa !== urlCosti} t={t}>
+                <PerServizio accounts={accounts} t={t} lang={lang} />
+              </Aggiorna>
+            ))}
           {lens === 'level' && <PerLivello cats={cats} visibile={visibile} type={type} categoria={categoria} t={t} lang={lang} />}
-          {lens === 'component' && <PerComponente comps={comps} visibile={visibile} t={t} lang={lang} />}
+          {lens === 'component' && (
+            <Aggiorna attivo={Boolean(comps) && compsDa !== urlComps} t={t}>
+              <PerComponente comps={comps} visibile={visibile} t={t} lang={lang} />
+            </Aggiorna>
+          )}
         </>
       )}
     </>
+  )
+}
+
+// Dati di un filtro precedente mentre arrivano quelli nuovi: restano leggibili ma sbiaditi, con
+// la scritta che dice che stanno per cambiare. Toglierli del tutto farebbe saltare la pagina a
+// ogni cambio di filtro; lasciarli com'erano fa leggere i numeri vecchi come quelli nuovi.
+function Aggiorna({ attivo, t, children }) {
+  return (
+    <div aria-busy={attivo || undefined}>
+      {attivo && (
+        <p className="ui-mute" role="status" style={{ margin: '0 0 8px' }}>
+          {t('spend.aggiorno')}
+        </p>
+      )}
+      <div style={attivo ? { opacity: 0.45, pointerEvents: 'none', transition: 'opacity .15s' } : undefined}>{children}</div>
+    </div>
   )
 }
 
