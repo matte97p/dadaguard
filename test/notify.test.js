@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { diffStates, snapshot, stateClass, serviceKey, conDettagliDa } from '../server/notify/diff.js'
-import { slackMessage, envTag, messaggioAccessi } from '../server/notify/slack.js'
+import { slackMessage, envTag, messaggioAccessi, rigaRientrata } from '../server/notify/slack.js'
 import { runOnce, watchConfig, giroAccessi } from '../server/notify/watch.js'
 import { makeT } from '../server/i18n.js'
 import { readFileSync } from 'node:fs'
@@ -1391,4 +1391,38 @@ test('instradamento: con un canale di staging, staging non arriva mai nei canali
   // the recovery goes back where the alert went, even if the channel is configured later
   const r = splitByRoute([st({ kind: 'recovery', type: 'ecs' })], { staging: true, routeMemory: { 'stg/x': 'main' } })
   assert.equal(r.main.length, 1)
+})
+
+test('rigaRientrata: solo la riga di quella risorsa diventa ✅, anche con lo shortcode; una riga gia verde o assente no', () => {
+  const testo = '🚨 `ingest-api` [PROD] DOWN: 0/1\n⚠️ `ingest-worker` [PROD] DEGRADED · <https://dg.example|apri>'
+  assert.equal(rigaRientrata(testo, 'ingest-worker', 'production'), '🚨 `ingest-api` [PROD] DOWN: 0/1\n✅ `ingest-worker` [PROD] DEGRADED · <https://dg.example|apri>')
+  assert.equal(rigaRientrata(':rotating_light: `ingest-api` [PROD] DOWN', 'ingest-api', 'production'), '✅ `ingest-api` [PROD] DOWN')
+  assert.equal(rigaRientrata('🚨 `ingest-api-v2` [PROD] DOWN', 'ingest-api', 'production'), null)
+  assert.equal(rigaRientrata('✅ `ingest-api` [PROD] UP', 'ingest-api', 'production'), null)
+  assert.equal(rigaRientrata(undefined, 'ingest-api', 'production'), null)
+})
+
+test('watchdog: al rientro la riga del messaggio scritto dal bot diventa ✅; quello del webhook non si tocca', async () => {
+  const servizio = (name, overall, repo) => ({ name, type: 'ecs', overall, cause: overall === 'down' ? 'runtime' : null, account: { key: 'production', label: 'Production' }, checks: { version: { build: { repo } }, runtime: { status: overall, summary: '0/1' } } })
+  let giro = 0
+  let stato = null
+  const segnati = []
+  const deps = {
+    // giro 0: su; giro 1: giu; giro 2: giu, confermato; giro 3: di nuovo su
+    getStatus: async () => {
+      const o = giro === 1 || giro === 2 ? 'down' : 'up'
+      return { services: [servizio('ingest-api', o, 'acme-ingest'), servizio('web-frontend', o, 'acme-web')] }
+    },
+    publishStatus: () => {},
+    loadState: async () => stato,
+    saveState: async (_f, s) => (stato = s),
+    postSlack: async () => true,
+    postBot: async () => '42.1',
+    segnaRientrato: async (msg, tr) => (segnati.push([msg, tr.name]), true),
+    loadConfig: () => ({}),
+  }
+  const cfg = { webhook: 'https://hooks/principale', webhookCron: null, confirmations: 1, stateFile: 'x', publicUrl: null, lang: 'it', repoData: ['acme-ingest'], canaleData: 'CDATA', botToken: 'xoxb' }
+  for (giro = 0; giro < 4; giro++) await runOnce(cfg, deps)
+  assert.deepEqual(segnati, [[{ canale: 'CDATA', ts: '42.1' }, 'ingest-api']])
+  assert.equal(Object.values(stato.services).some((v) => v.msg), false)
 })

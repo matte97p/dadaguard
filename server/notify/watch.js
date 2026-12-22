@@ -4,7 +4,7 @@ import { publishStatus, statusFor } from '../statusCache.js'
 import { makeT } from '../i18n.js'
 import { log } from '../log.js'
 import { diffStates, snapshot, conDettagliDa } from './diff.js'
-import { slackMessage, postSlack, messaggioAccessi } from './slack.js'
+import { slackMessage, postSlack, messaggioAccessi, rigaRientrata } from './slack.js'
 import { loadConfig } from '../config.js'
 import { statoAccessi, segnali, daAnnunciare, CALMA_MS, soglieDevEnv } from '../accessi.js'
 import { splitByRoute } from './route.js'
@@ -106,12 +106,25 @@ async function saveState(file, state) {
 }
 
 // L'invio col bot del quadro, per i canali che non hanno un webhook (data, flotta). Un errore si logga
-// e diventa `false`, come per `postSlack`.
+// e diventa `false`, come per `postSlack`; riuscito, il `ts` del messaggio (vero anche lui), che serve
+// a farne diventare verde la riga quando l'allarme rientra.
 const postBot = (cfg) => (canale, payload) =>
   chiamaSlack('chat.postMessage', { channel: canale, ...payload, unfurl_links: false }, cfg.botToken).then(
-    () => true,
+    (r) => r?.ts || true,
     (err) => (log.error('slack: invio col bot fallito', { canale, err: err.message }), false),
   )
+
+// Al rientro, la riga dell'allarme nel messaggio che l'ha aperto diventa ✅ (`chat.update`: il messaggio
+// e' del bot, basta `chat:write`). Il testo si rilegge da Slack: lo stato su disco non lo tiene. Un
+// messaggio mandato col webhook non si puo' modificare, e per quello non c'e' `msg`. Dice se l'ha cambiato.
+const segnaBot = (cfg) => async (msg, tr) => {
+  const api = (metodo, corpo) => chiamaSlack(metodo, corpo, cfg.botToken)
+  const r = await api('conversations.history', { channel: msg.canale, latest: msg.ts, inclusive: 'true', limit: '1' })
+  const nuovo = rigaRientrata((r.messages ?? []).find((m) => m.ts === msg.ts)?.text, tr.name, tr.account)
+  if (!nuovo) return false
+  await api('chat.update', { channel: msg.canale, ts: msg.ts, text: nuovo })
+  return true
+}
 
 // Un giro: leggi lo stato del mondo, confronta col precedente, annuncia le transizioni, salva.
 // Esportato perché è la cosa da testare (e da invocare a mano, in un futuro `/api/watch/run`).
@@ -159,6 +172,7 @@ export async function runOnce(cfg, deps = {}) {
   const pubblica = deps.publishStatus ?? publishStatus
   const send = deps.postSlack ?? postSlack
   const sendBot = deps.postBot ?? postBot(cfg)
+  const segnaRientrato = deps.segnaRientrato ?? (cfg.botToken ? segnaBot(cfg) : null)
   const readState = deps.loadState ?? loadState
   const writeState = deps.saveState ?? saveState
   const t = makeT(cfg.lang)
@@ -204,7 +218,7 @@ export async function runOnce(cfg, deps = {}) {
     log.info('watch: transizioni', {
       dove: nome,
       n: lista.length,
-      inviato: Boolean(hook) && inviato,
+      inviato: Boolean(hook) && Boolean(inviato),
       servizi: lista.map((x) => `${x.key}:${x.from}→${x.to}`),
     })
     // Ricorda DOVE è stato aperto ogni allarme (per mandarci il rientro) e CHE è stato aperto: senza il
@@ -213,14 +227,23 @@ export async function runOnce(cfg, deps = {}) {
     // Solo il RIENTRO chiude l'allarme. Un alleggerimento (down → degraded) è ancora rosso: se
     // azzerasse il flag, il verde vero che arriva dopo verrebbe scartato come orfano e resteremmo
     // con un allarme aperto che nessuno chiude mai.
+    // Il messaggio che apre l'allarme si ricorda (`msg`) quando l'ha scritto il bot: al rientro la sua
+    // riga diventa ✅. Resta il PRIMO: un alleggerimento scrive un messaggio nuovo, ma il 🚨 da chiudere
+    // e' quello di partenza.
     for (const tr of lista) {
-      if (!next.services[tr.key]) continue
+      const voce = next.services[tr.key]
+      if (!voce) continue
       if (tr.kind === 'recovery') {
-        delete next.services[tr.key].route
-        next.services[tr.key].alerted = false
+        delete voce.route
+        voce.alerted = false
+        const msg = voce.msg
+        delete voce.msg
+        if (inviato && msg && segnaRientrato)
+          await segnaRientrato(msg, tr).catch((err) => log.warn('watch: riga non segnata rientrata', { servizio: tr.key, err: err.message }))
       } else {
-        next.services[tr.key].route = nome
-        next.services[tr.key].alerted = true
+        voce.route = nome
+        voce.alerted = true
+        if (!voce.msg && typeof inviato === 'string' && typeof hook === 'object') voce.msg = { canale: hook.canale, ts: inviato }
       }
     }
   }
