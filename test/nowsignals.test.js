@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSignals, countByLevel, inWindow } from '../web/nowSignals.js'
+import { buildSignals, countByLevel, inWindow, famiglieDelleRighe, nomeDivisoInFamiglia } from '../web/nowSignals.js'
 
 const NOW = Date.parse('2026-08-08T12:00:00Z')
 const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString()
@@ -530,4 +530,39 @@ test('un allarme col tag dadaguard:severity=warn e\' da guardare; senza tag, o s
   ]
   const per = Object.fromEntries(buildSignals({ alarmi, t }).map((s) => [s.title, s.level]))
   assert.deepEqual(per, { 'neri-coda-arretrata': 'warn', 'neri-coda-ferma': 'bad', 'neri-altro-valore': 'bad', 'neri-vecchio-formato': 'bad' })
+})
+
+// Nella lista compatta il nome sta su una riga: tagliato in fondo perdeva la coda, cioè la parte che
+// distingue una riga dall'altra quando tutte iniziano con la stessa testa.
+test('famiglia: le righe di un account con la stessa testa si dividono in testa e coda', () => {
+  const righe = [
+    { title: 'acme-prod-cron-report-settimanale', accountKey: 'prod' },
+    { title: 'acme-prod-cron-pulizia-cache', accountKey: 'prod' },
+    { title: 'acme-prod-cron-invio-avvisi', accountKey: 'prod' },
+    { title: 'acme-prod-api', accountKey: 'prod' },
+  ]
+  const famiglie = famiglieDelleRighe(righe)
+  assert.deepEqual(nomeDivisoInFamiglia(righe[0], famiglie), { famiglia: 'acme-prod-cron-', coda: 'report-settimanale' })
+  assert.deepEqual(nomeDivisoInFamiglia(righe[3], famiglie), { famiglia: 'acme-prod-', coda: 'api' })
+})
+
+test('famiglia: gli account non si mescolano, e un nome unico resta intero', () => {
+  const righe = [
+    { title: 'acme-prod-cron-a', accountKey: 'prod' },
+    { title: 'acme-prod-cron-b', accountKey: 'prod' },
+    { title: 'rossi-dev-worker', accountKey: 'dev' },
+  ]
+  const famiglie = famiglieDelleRighe(righe)
+  assert.deepEqual(nomeDivisoInFamiglia(righe[2], famiglie), { famiglia: null, coda: 'rossi-dev-worker' })
+})
+
+test('famiglia: un modello Bedrock tiene il suo nome parlante e non entra nel conteggio', () => {
+  const righe = [
+    { title: 'acme-prod-cron-a', accountKey: 'prod' },
+    { title: 'acme-prod-cron-b', accountKey: 'prod' },
+    { title: 'acme-prod-fake-model', accountKey: 'prod', servizio: { type: 'bedrock' } },
+  ]
+  const famiglie = famiglieDelleRighe(righe)
+  assert.deepEqual(nomeDivisoInFamiglia(righe[2], famiglie), { famiglia: null, coda: 'acme-prod-fake-model' })
+  assert.deepEqual(nomeDivisoInFamiglia({ title: 'senza-account' }, famiglie), { famiglia: null, coda: 'senza-account' })
 })

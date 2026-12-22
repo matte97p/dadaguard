@@ -1,4 +1,4 @@
-import { Lista, Pill } from '../ui/index.js'
+import { Lista, Pill, NomeLungo } from '../ui/index.js'
 import { fmtMs, fmtSchedule } from '../format.js'
 import {
   prettyBedrock,
@@ -60,8 +60,7 @@ export function NomeServizio({ s, famiglie, t }) {
   const { family, tail } = bedrock ? { family: null, tail: bedrock.name ?? s.name } : splitFamily(s.name, famiglie)
   return (
     <span title={s.name}>
-      {family && <span className="ui-faint">{family}</span>}
-      {tail}
+      <NomeLungo famiglia={family} coda={tail} />
       {bedrock?.scope && (
         <>
           {' '}
