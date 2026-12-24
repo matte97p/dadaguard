@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Il thread di un allarme non dice più «nessun errore» quando l'errore c'è** (24/12/2026). Logs
+  Insights può non trovare ancora le righe scritte meno di un minuto prima, e un allarme che scatta al
+  primo errore legge proprio in quel minuto. Ora, se la prima lettura è vuota o fallisce, il 🚨 parte
+  subito e un minuto dopo Dadaguard rilegge i log e corregge il thread e il messaggio (`chat.update`). Se
+  l'allarme nel frattempo è rientrato si corregge solo il thread. Col webhook la lettura resta una.
 - **Il log non perde più l'ora della riga** (22/12/2026). Un campo del contesto chiamato `ts` (il
   messaggio Slack di una modifica non riuscita) copriva l'ora della riga di log. Ora quel campo si
   chiama `messaggio`, e `ts`, `level` e `msg` del logger non si possono più coprire.

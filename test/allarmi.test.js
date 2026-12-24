@@ -439,6 +439,70 @@ test('gestisci: acceso → riga nel canale principale e log nel thread', async (
   assert.match(f.inviati[1].text, /Child process \[32\] died/)
 })
 
+// The first read finds nothing, the second does: `dopo` holds the second read until the test runs it.
+const conRilettura = (letture) => {
+  const f = finti()
+  const attese = []
+  let n = 0
+  f.deps.leggiRighe = async () => letture[Math.min(n++, letture.length - 1)]
+  f.deps.puntoNelCodice = async () => null
+  f.deps.chiamaSlack = async (metodo, corpo) => (f.inviati.push({ metodo, ...corpo }), { ts: `1.${f.inviati.length}` })
+  f.deps.dopo = (fn, ms) => attese.push({ fn, ms })
+  f.deps.aperti = new Map()
+  return { ...f, attese }
+}
+const RIGA = [{ message: 'ERROR acme.jobs: fetch failed', stream: 'worker/worker/c0ffee123456', quando: Date.parse('2026-03-10T09:05:09Z') }]
+
+test('gestisci: prima lettura vuota → si dice subito, e la seconda corregge thread e messaggio', async () => {
+  const f = conRilettura([[], RIGA])
+  const a = normalizzaAllarme(evento())
+  assert.equal(await gestisci(a, cfg, f.deps), true)
+  assert.deepEqual(f.inviati.map((m) => m.metodo), ['chat.postMessage', 'chat.postMessage'])
+  assert.match(f.inviati[1].text, /no error lines yet: reading them again in a minute/)
+  assert.equal(f.attese[0].ms, 60_000)
+  await f.attese[0].fn()
+  const [, , thread, principale] = f.inviati
+  assert.equal(thread.metodo, 'chat.update')
+  assert.equal(thread.ts, '1.2')
+  assert.match(thread.text, /1× `ERROR acme\.jobs: fetch failed`/)
+  assert.equal(principale.ts, '1.1')
+  assert.match(principale.text, /^🚨 [^]*Last error 09:05 UTC/)
+})
+
+test('gestisci: anche la seconda lettura vuota → il thread lo dice, il messaggio resta com è', async () => {
+  const f = conRilettura([[]])
+  await gestisci(normalizzaAllarme(evento()), cfg, f.deps)
+  await f.attese[0].fn()
+  assert.equal(f.inviati.length, 3)
+  assert.match(f.inviati[2].text, /no error lines in that window/)
+})
+
+test('gestisci: rientrato prima della seconda lettura → il ✅ non torna 🚨', async () => {
+  const f = conRilettura([[], RIGA])
+  const a = normalizzaAllarme(evento())
+  await gestisci(a, cfg, f.deps)
+  f.deps.aperti.delete(a.nome)
+  await f.attese[0].fn()
+  assert.deepEqual(f.inviati.slice(2).map((m) => m.ts), ['1.2'])
+})
+
+test('gestisci: il bot non riesce a scrivere → il webhook non promette una seconda lettura', async () => {
+  const f = conRilettura([[]])
+  f.deps.chiamaSlack = async () => { throw new Error('channel_not_found') }
+  assert.equal(await gestisci(normalizzaAllarme(evento()), cfg, f.deps), true)
+  assert.equal(f.attese.length, 0)
+  assert.match(f.inviati[0].text, /no error lines in that window/)
+})
+
+test('gestisci: righe trovate subito, o solo il webhook → nessuna seconda lettura', async () => {
+  const f = conRilettura([RIGA])
+  await gestisci(normalizzaAllarme(evento()), cfg, f.deps)
+  const g = conRilettura([[]])
+  await gestisci(normalizzaAllarme(evento()), { ...cfg, botToken: null }, g.deps)
+  assert.equal(f.attese.length + g.attese.length, 0)
+  assert.match(g.inviati[0].text, /no error lines in that window/)
+})
+
 test('gestisci: acceso → il contesto sotto il titolo', async () => {
   const a = normalizzaAllarme(evento())
   const f = finti({ ritmo: { ultime: 40, media: 5.5 }, rilascio: { servizio: 'api', quando: Date.parse(a.quando) - 15 * 3_600_000 } })
