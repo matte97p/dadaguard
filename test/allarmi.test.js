@@ -397,6 +397,48 @@ test('puntoNelCodice: rilegge lo stream in quell istante, e senza gruppo non chi
   assert.equal(await puntoNelCodice({ ...g, gruppo: null }, { deps: { logs: { send: async () => assert.fail('non doveva chiedere') } } }), null)
 })
 
+// The line of a service that logs one JSON object per line.
+const json = (campi) => JSON.stringify({ timestamp: '2026-03-10T09:05:09.998Z', level: 'ERROR', logger: 'acme.portfolio', 'service.name': 'api', trace_id: null, ...campi })
+const STACK = [
+  'Traceback (most recent call last):',
+  '  File "/app/acme/services/portfolio.py", line 143, in build',
+  '    rows = read()',
+  '  File "/app/.venv/lib/python3.13/site-packages/client/request.py", line 96, in execute',
+  '    raise APIError(body)',
+  "client.exceptions.APIError: {'message': 'permission denied for table order_owner', 'code': '42501', 'hint': None}",
+].join('\n')
+
+test('riassumiRighe: una riga JSON si legge come una di testo, con la causa presa dallo stack', () => {
+  const r = riassumiRighe([
+    { message: json({ message: 'portfolio read failed', exception: STACK }), stream: 's', quando: 1 },
+    { message: json({ message: 'portfolio read failed', exception: STACK, timestamp: '2026-03-10T09:06:00.001Z' }), stream: 's', quando: 2 },
+    { message: json({ logger: 'acme.crm', message: 'CRM request failed (429)' }), stream: 's', quando: 3 },
+  ])
+  assert.deepEqual(r.errori.map((g) => [g.n, g.esempio]), [
+    [2, 'ERROR acme.portfolio: portfolio read failed: APIError: permission denied for table order_owner (42501)'],
+    [1, 'ERROR acme.crm: CRM request failed (429)'],
+  ])
+  assert.deepEqual(r.cosa, { testa: 'portfolio read failed', n: 2, classi: [{ classe: 'APIError', n: 2 }] })
+})
+
+test('riassumiRighe: JSON, le righe INFO fuori ma le 5xx no, e i valori lunghi restano coperti', () => {
+  const r = riassumiRighe([
+    { message: json({ level: 'info', message: 'retry after error, all good' }) },
+    { message: json({ level: 'INFO', logger: 'access', message: '"GET /v1/items HTTP/1.1" 502' }) },
+    { message: json({ message: 'bad row', exception: 'ValueError: item "a customer sentence that is long" refused' }) },
+    { message: json({ message: 'gave up', exception: 'Traceback (most recent call last):\n  File "/app/a.py", line 1, in f\nTimeoutError' }) },
+    { message: '{"level": "ERROR", "message": "cut in the mid' },
+  ])
+  assert.deepEqual(r.rotte, [{ rotta: 'GET /v1/items 502', n: 1 }])
+  assert.deepEqual(r.errori.map((g) => g.esempio).slice(0, 2), ['ERROR acme.portfolio: bad row: ValueError: item "…" refused', 'ERROR acme.portfolio: gave up: TimeoutError'])
+  assert.equal(r.errori.length, 3)
+})
+
+test('puntoNelCodice: lo stack dentro una riga JSON', async () => {
+  const logs = { send: async () => ({ events: [{ message: json({ message: 'portfolio read failed', exception: STACK }) }] }) }
+  assert.deepEqual(await puntoNelCodice({ gruppo: 'g', stream: 's', quando: 1 }, { deps: { logs } }), { file: '/app/acme/services/portfolio.py', riga: 143, funzione: 'build' })
+})
+
 test('testoLog: con più gruppi nomina quello delle righe, il link li apre tutti, e sotto il punto nel codice', () => {
   const t = makeT('en')
   const finestra = { da: Date.parse('2026-10-21T07:44:00Z'), a: Date.parse('2026-10-21T07:52:08Z') }

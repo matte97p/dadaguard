@@ -6,6 +6,10 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Gli errori di un servizio che scrive log JSON si leggono nel thread dell'allarme** (24/12/2026). Una
+  riga JSON finiva nel messaggio com'era, e la pulizia dei valori lunghi copriva proprio il messaggio e
+  l'eccezione (`"exception":"…"`). Ora si legge come una riga di testo: livello, modulo, messaggio e la
+  causa presa dallo stack, con file e riga sotto. Le righe JSON a livello INFO e DEBUG non contano.
 - **Il thread di un allarme non dice più «nessun errore» quando l'errore c'è** (24/12/2026). Logs
   Insights può non trovare ancora le righe scritte meno di un minuto prima, e un allarme che scatta al
   primo errore legge proprio in quel minuto. Ora, se la prima lettura è vuota o fallisce, il 🚨 parte

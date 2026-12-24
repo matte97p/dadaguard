@@ -734,6 +734,40 @@ const senzaTesta = (s) =>
     .replace(/^\d{4}-\d{2}-\d{2}[ T][\d:.,]+Z? (?=[A-Z]+ )/, '')
     .replace(/ - \[[^\]]*\] - /, ' - ')
 
+// A log line written as one JSON object, or `null` for any other line. `stack` is the traceback the
+// logger put in a field of its own. Pure.
+function rigaJson(message) {
+  const s = String(message ?? '').trim()
+  if (!s.startsWith('{')) return null
+  let o
+  try {
+    o = JSON.parse(s)
+  } catch {
+    return null
+  }
+  const primo = (...chiavi) => chiavi.map((k) => o[k]).find((v) => typeof v === 'string' && v.trim()) ?? null
+  const livello = primo('level', 'severity', 'levelname')
+  const testo = primo('message', 'msg', 'event')
+  if (!livello || !testo) return null
+  return { livello: livello.toUpperCase(), modulo: primo('logger', 'name'), testo, stack: primo('exception', 'exc_info', 'stack') }
+}
+
+// The line of a traceback that says WHAT failed: `Class: message`, without the module of the class. An
+// API client that raises with the whole answer (`{'message': '…', 'code': '…'}`) keeps message and code:
+// left as it is, `ripulisci` would shorten the message to `'…'`, which is the one thing to read. Pure.
+function causaDelloStack(stack) {
+  const righe = String(stack ?? '').split('\n').filter((r) => r.trim())
+  const riga = righe.findLast((r) => /^[\w.]*(Error|Exception|Timeout|Interrupt|Exit)\b/.test(r)) ?? righe.at(-1)
+  if (!riga) return null
+  const m = /^(?:\w+\.)*(\w+)(?:: ([^]*))?$/.exec(riga.trim())
+  if (!m) return riga.trim()
+  const corpo = m[2] ?? ''
+  const messaggio = /^\{.*?'message': (?:'([^']*)'|"([^"]*)")/.exec(corpo)
+  const codice = /'code': '?(\w+)'?/.exec(corpo)?.[1]
+  const detto = messaggio ? `${messaggio[1] ?? messaggio[2]}${codice && codice !== 'None' ? ` (${codice})` : ''}` : corpo
+  return detto ? `${m[1]}: ${detto}` : m[1]
+}
+
 // Le righe lette diventano al massimo `max` gruppi, dal più numeroso: `{ n, esempio, stream, gruppo,
 // quando }`, più i log group in cui le righe stanno (`gruppi`). Le
 // richieste in 5xx si contano per rotta e stato, a parte. Pura/testabile.
@@ -749,7 +783,11 @@ export function riassumiRighe(righe = [], { max = 4 } = {}) {
     if (r?.gruppo) gruppiVisti.add(r.gruppo)
   }
   for (const r of righe) {
-    const msg = String(r?.message ?? '')
+    // A JSON line is read as `LEVEL module: message: cause`, the form of the text logs: as raw JSON the
+    // message and the exception are long quoted strings, and those are what `ripulisci` cuts.
+    const j = rigaJson(r?.message)
+    const causa = j && causaDelloStack(j.stack)
+    const msg = j ? `${j.livello} ${j.modulo ? `${j.modulo}: ` : ''}${j.testo}${causa ? `: ${causa}` : ''}` : String(r?.message ?? '')
     if (!/[A-Za-z]/.test(msg) || RE_CONTORNO.test(msg)) continue
     const h = RE_5XX.exec(msg)
     if (h) {
@@ -758,7 +796,7 @@ export function riassumiRighe(righe = [], { max = 4 } = {}) {
       vista(r)
       continue
     }
-    if (RE_INFO.test(msg)) continue
+    if (j ? /^(INFO|DEBUG|TRACE)$/.test(j.livello) : RE_INFO.test(msg)) continue
     vista(r)
     const e = RE_ECCEZIONE.exec(msg.trim())
     const k = e ? `eccezione:${forma(e[2].split(': ').pop())}` : forma(msg)
@@ -995,7 +1033,8 @@ export async function puntoNelCodice(g, { aws, deps = {} } = {}) {
   const r = await logs.send(
     new FilterLogEventsCommand({ logGroupName: g.gruppo, logStreamNames: [g.stream], startTime: g.quando, endTime: g.quando + 1000, limit: 500 }),
   )
-  return ultimoFrame((r.events ?? []).map((e) => e.message))
+  // With JSON logs the whole stack is in one field of the line.
+  return ultimoFrame((r.events ?? []).flatMap((e) => rigaJson(e.message)?.stack?.split('\n') ?? [e.message]))
 }
 
 const ora = (ms) => new Date(ms).toISOString().slice(11, 16)
