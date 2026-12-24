@@ -93,6 +93,9 @@ import { regioneDaUrl } from './eventi.js'
 //   DADAGUARD_ALLARMI_LANG          `en` (default) o `it`
 
 const VISIBILITA_S = 120
+// How long after an empty first read the logs are read again: Logs Insights can miss lines written less
+// than a minute before the query, and an alarm on a single error fires inside that minute.
+const RILETTURA_MS = 60_000
 
 export function allarmiConfig(env = process.env) {
   return {
@@ -1012,7 +1015,7 @@ export function linkInsights(regione, logGroup, { da, a }) {
 // Il testo del thread: da dove, che ore, e i gruppi di righe. `logGroup` può essere una lista: la
 // testata nomina i gruppi in cui le righe ci sono (tutti, se non ce n'è nessuna), il link li apre tutti.
 // `punto` è il frame di `puntoNelCodice`, sotto la prima riga. Pura/testabile.
-export function testoLog({ logGroup, finestra, riassunto, regione, t = (k) => k, errore = null, punto = null }) {
+export function testoLog({ logGroup, finestra, riassunto, regione, t = (k) => k, errore = null, punto = null, riprova = false }) {
   const letti = riassunto?.gruppi?.length ? riassunto.gruppi : [].concat(logGroup)
   const testa = t('allarmi.log.testa', { gruppo: letti.join('`, `'), da: ora(finestra.da), a: ora(finestra.a) })
   const link = linkInsights(regione, logGroup, finestra)
@@ -1022,8 +1025,25 @@ export function testoLog({ logGroup, finestra, riassunto, regione, t = (k) => k,
   const errori = riassunto.errori.map((g) => `• ${g.n}× \`${g.esempio.replace(/`/g, "'")}\`${replica(g.stream) ? ` (${replica(g.stream)})` : ''}`)
   if (errori.length && punto) errori[0] += `\n   ↳ ${t('allarmi.log.punto')} \`${punto.funzione}\` (${corto(punto.file)}:${punto.riga})`
   const righe = [...riassunto.rotte.map((r) => `• ${r.n}× ${t('allarmi.log.rotta')} \`${r.rotta}\``), ...errori]
-  if (!righe.length) return `${testa}\n${t('allarmi.log.niente')}${coda}`
+  if (!righe.length) return `${testa}\n${t(riprova ? 'allarmi.log.riprova' : 'allarmi.log.niente')}${coda}`
   return `${testa}\n${righe.join('\n')}${coda}`
+}
+
+// One read of the logs of a firing alarm: the text for the thread, and what the main message takes from
+// it (`cosa`, `ultima`). `trovate` is false when there was nothing to show or the query failed: those are
+// the two cases worth a second read. `riprova` says in the text that the second read is coming.
+async function leggiLog(a, gruppo, finestra, { aws, deps = {}, t, riprova = false }) {
+  const base = { logGroup: gruppo.logGroups ?? gruppo.logGroup, finestra, regione: a.regione, t }
+  try {
+    const riassunto = riassumiRighe(await (deps.leggiRighe ?? leggiRighe)(gruppo, finestra, { aws }))
+    const punto = await (deps.puntoNelCodice ?? puntoNelCodice)(riassunto.errori[0], { aws }).catch(
+      (err) => (log.warn('allarmi: stack non letto', { allarme: a.nome, err: err.message }), null),
+    )
+    const trovate = Boolean(riassunto.errori.length || riassunto.rotte.length)
+    return { trovate, cosa: riassunto.cosa, ultima: riassunto.ultima, testo: testoLog({ ...base, riassunto, punto, riprova }) }
+  } catch (err) {
+    return { trovate: false, cosa: null, ultima: null, testo: testoLog({ ...base, riassunto: null, errore: err.message }) }
+  }
 }
 
 // ── Il contesto ────────────────────────────────────────────────────────────────────────────────────
@@ -1226,25 +1246,17 @@ export async function gestisci(a, cfg, deps = {}) {
 
   // I log e il contesto solo su un allarme acceso: su un rientro o un buco di dati non c'è niente da cercare.
   let thread = null
-  let ultima = null
-  let cosa = null
+  let letto = null
+  // The second read, when the first one found nothing: `null` if there is no need for one.
+  let rileggi = null
   if (decisione.tipo === 'acceso') {
     try {
       const gruppo = await (deps.logGroupDi ?? logGroupDi)(a, { aws, servizi: servizi.services ?? [] })
       if (gruppo) {
         const finestra = finestraLog(a)
-        try {
-          const righe = await (deps.leggiRighe ?? leggiRighe)(gruppo, finestra, { aws })
-          const riassunto = riassumiRighe(righe)
-          ultima = riassunto.ultima
-          cosa = riassunto.cosa
-          const punto = await (deps.puntoNelCodice ?? puntoNelCodice)(riassunto.errori[0], { aws }).catch(
-            (err) => (log.warn('allarmi: stack non letto', { allarme: a.nome, err: err.message }), null),
-          )
-          thread = testoLog({ logGroup: gruppo.logGroups ?? gruppo.logGroup, finestra, riassunto, regione: a.regione, t, punto })
-        } catch (err) {
-          thread = testoLog({ logGroup: gruppo.logGroups ?? gruppo.logGroup, finestra, riassunto: null, regione: a.regione, t, errore: err.message })
-        }
+        // Only a message of the bot can be changed afterwards: with the webhook the first read is the only one.
+        letto = await leggiLog(a, gruppo, finestra, { aws, deps, t, riprova: Boolean(dove.canale) })
+        if (!letto.trovate && dove.canale) rileggi = () => leggiLog(a, gruppo, finestra, { aws, deps, t })
       }
     } catch (err) {
       log.warn('allarmi: log non letti', { allarme: a.nome, err: err.message })
@@ -1269,22 +1281,29 @@ export async function gestisci(a, cfg, deps = {}) {
   }
 
   let testoIntero = testo
+  // Main message and thread for a given read of the logs: the second read writes both again.
+  let componi = null
   if (decisione.tipo === 'acceso') {
     const [ritmo, rilascio] = await Promise.all([
       (deps.ritmoMetrica ?? ritmoMetrica)(a, { cw }).catch((err) => (log.warn('allarmi: ritmo non letto', { allarme: a.nome, err: err.message }), null)),
       (deps.ultimoRilascio ?? ultimoRilascio)(a, { aws, servizi: servizi.services ?? [] }).catch((err) => (log.warn('allarmi: rilascio non letto', { allarme: a.nome, err: err.message }), null)),
     ])
-    const contesto = testoContesto({ cosa, ultima, ritmo, rilascio, quando: a.quando, t })
-    if (padre) contesto.unshift(t('allarmi.conseguenza', { causa: stripOrgEnv(padre.nome) || padre.nome }))
     // L'etichetta che manca prima di `action:`, che resta l'ultima riga.
     const senzaTeam = rigaSenzaTeam(decisione, tag, dove, cfg, t)
-    if (senzaTeam) contesto.push(senzaTeam)
     const azione = rigaAzione(a, decisione)
-    if (azione) contesto.push(azione)
-    if (contesto.length) testoIntero = `${testo}\n${contesto.join('\n')}`
     // La spiegazione sopra i log, nello stesso thread: chi vuole capire la trova, chi legge il canale no.
     const spiegazione = spiegazioneThread(a, decisione)
-    if (spiegazione) thread = thread ? `${spiegazione}\n${thread}` : spiegazione
+    componi = (l) => {
+      const contesto = testoContesto({ cosa: l?.cosa, ultima: l?.ultima, ritmo, rilascio, quando: a.quando, t })
+      if (padre) contesto.unshift(t('allarmi.conseguenza', { causa: stripOrgEnv(padre.nome) || padre.nome }))
+      if (senzaTeam) contesto.push(senzaTeam)
+      if (azione) contesto.push(azione)
+      return {
+        principale: contesto.length ? `${testo}\n${contesto.join('\n')}` : testo,
+        sotto: [spiegazione, l?.testo].filter(Boolean).join('\n') || null,
+      }
+    }
+    ;({ principale: testoIntero, sotto: thread } = componi(letto))
   }
 
   const inviaBot = deps.chiamaSlack ?? chiamaSlack
@@ -1317,7 +1336,7 @@ export async function gestisci(a, cfg, deps = {}) {
         r = { ts }
       }
       const radice = sotto ?? r.ts
-      if (thread) await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }))
+      const risposta = !thread ? null : await inviaBot('chat.postMessage', { channel: dove.canale, thread_ts: radice, text: thread, unfurl_links: false }, cfg.botToken).catch((err) => (log.warn('allarmi: thread non scritto', { allarme: a.nome, err: err.message }), null))
       // The ✅ went in the thread of the alarm's own 🚨 (not a cause's): the 🚨 turns green too.
       if (decisione.tipo === 'rientro' && sotto && sotto === mio?.ts && !mio.figlio) {
         const api = (metodo, corpo) => inviaBot(metodo, corpo, cfg.botToken)
@@ -1329,6 +1348,23 @@ export async function gestisci(a, cfg, deps = {}) {
         aperti.set(a.nome, { ts: radice, canale: dove.canale, quando: mio?.quando ?? Date.now(), figlio: mio?.figlio ?? false, attesa: true, testa })
       if (decisione.tipo === 'acceso' || decisione.tipo === 'rientro' || decisione.tipo === 'quieto') aperti.delete(chiave)
       if (decisione.tipo === 'rientro') aperti.delete(a.nome)
+      if (rileggi && risposta?.ts) {
+        const api = (corpo) => inviaBot('chat.update', { channel: dove.canale, ...corpo }, cfg.botToken)
+        // Not awaited: the alarms behind this one in the queue must not wait a minute for its logs.
+        const dopo = deps.dopo ?? ((fn, ms) => setTimeout(fn, ms).unref?.())
+        dopo(async () => {
+          try {
+            const riletto = await rileggi()
+            const nuovo = componi(riletto)
+            await api({ ts: risposta.ts, text: nuovo.sotto })
+            // An alarm back to OK in the meantime has a ✅ in place of its 🚨: the old text would undo it.
+            if (riletto.trovate && r.ts && aperti.get(a.nome)?.ts === radice) await api({ ts: r.ts, text: nuovo.principale })
+            log.info('allarmi: log riletti', { allarme: a.nome, trovate: riletto.trovate })
+          } catch (err) {
+            log.warn('allarmi: log non riletti', { allarme: a.nome, err: err.message })
+          }
+        }, RILETTURA_MS)
+      }
       log.info('allarmi: detto', { allarme: a.nome, stato: a.stato, canale: dove.canale, log: Boolean(thread), sotto: sotto ? (padre?.nome ?? 'a monte') : null })
       return true
     } catch (err) {
@@ -1337,6 +1373,8 @@ export async function gestisci(a, cfg, deps = {}) {
     }
   }
   // Senza thread i log vanno in coda al messaggio, a capo.
+  // This message cannot be changed later, so it must not promise a second read.
+  if (rileggi) thread = thread?.replace(t('allarmi.log.riprova'), t('allarmi.log.niente'))
   const ok = await inviaHook(cfg.webhook, { text: thread ? `${testoIntero}\n${thread}` : testoIntero })
   log.info('allarmi: detto col webhook', { allarme: a.nome, stato: a.stato, inviato: ok })
   return ok
