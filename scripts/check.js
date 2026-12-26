@@ -5,11 +5,13 @@
 //   node scripts/check.js                      # tabella leggibile, exit 1 se un servizio è "down"
 //   node scripts/check.js --json               # output JSON (machine-readable)
 //   node scripts/check.js --service webhook    # filtra (match esatto o sottostringa)
-//   node scripts/check.js --fail-on degraded   # soglia: down (default) | degraded | none
+//   node scripts/check.js --fail-on unknown    # fallisce se almeno un check è unknown
+//   node scripts/check.js --fail-on degraded   # soglia: down (default) | degraded | unknown | none
 //   node scripts/check.js --lang it            # lingua dei summary (default en)
 //
 // Auth AWS come la dashboard: profili/SSO in locale, ruolo dell'istanza in CI/cloud.
 import { getStatus } from '../server/status.js'
+import { shouldFail } from '../server/cliPolicy.js'
 
 const argv = process.argv.slice(2)
 const has = (f) => argv.includes(f)
@@ -24,7 +26,6 @@ const lang = val('--lang', 'en')
 const failOn = val('--fail-on', 'down') // down | degraded | none
 
 const SEV = { up: 0, idle: 1, disabled: 1, unknown: 1, degraded: 2, down: 3 }
-const THRESHOLD = { none: 99, degraded: 2, down: 3 }[failOn] ?? 3
 const SYM = { up: '✓', degraded: '!', down: '✗', idle: '·', disabled: '·', unknown: '?' }
 
 try {
@@ -48,8 +49,7 @@ try {
     console.log(`\n${services.length} servizi · ${tally}`)
   }
 
-  const worstSev = services.reduce((w, s) => Math.max(w, SEV[s.overall] ?? 0), 0)
-  const fail = worstSev >= THRESHOLD
+  const fail = shouldFail(services, failOn)
   if (!json) console.log(fail ? '→ FAIL' : '→ OK')
   process.exit(fail ? 1 : 0)
 } catch (err) {
