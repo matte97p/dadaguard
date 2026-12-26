@@ -23,7 +23,7 @@ const val = (f, d) => {
 const json = has('--json')
 const svc = val('--service', null)
 const lang = val('--lang', 'en')
-const failOn = val('--fail-on', 'down') // down | degraded | none
+const failOn = val('--fail-on', 'down') // down | degraded | unknown | none
 
 const SEV = { up: 0, idle: 1, disabled: 1, unknown: 1, degraded: 2, down: 3 }
 const SYM = { up: '✓', degraded: '!', down: '✗', idle: '·', disabled: '·', unknown: '?' }
