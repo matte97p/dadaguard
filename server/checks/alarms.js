@@ -112,12 +112,12 @@ export function alarmiSenzaServizio(firing = [], servizi = []) {
 }
 
 export async function run(service, ctx) {
-  const firing = ctx?.alarms // undefined = preload non previsto; null = preload fallito; [] = nessun allarme
-  if (firing === undefined) return null
-  if (firing === null) return { key, status: 'unknown', reason: t('alarms.unavailable') }
   const ids = new Set(resourceIds(service.aws))
   if (!ids.size) return null
   const t = ctx?.t ?? ((k) => k)
+  const firing = ctx?.alarms // undefined = preload non previsto; null = preload fallito; [] = nessun allarme
+  if (firing === undefined) return null
+  if (firing === null) return { key, status: 'unknown', reason: t('alarms.unavailable') }
 
   const mine = firing.filter((a) => alarmDelServizio(a, service.aws))
   if (!mine.length) return null // nessun allarme attivo per questa risorsa → niente riga
