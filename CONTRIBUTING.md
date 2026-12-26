@@ -38,8 +38,15 @@ These define the product. A PR that breaks one of them won't be merged.
   go through Terraform, not through this tool.
 - **No LLM.** 100% deterministic: no LLM calls, no inference, no model
   dependency. Keeps it free, fast, and predictable.
-- **Fetch-on-load, zero storage.** No database, no persisted state. `services.yaml`
-  is re-read on every request; results are computed live and not cached server-side.
+- **No persistent Dadaguard result store.** No database or durable result history is
+  required. The server does use bounded, process-local in-memory caches (including
+  stale-while-revalidate for fleet status, discovery and Terraform state) to avoid
+  repeating expensive AWS reads and hitting API quotas. These caches are ephemeral
+  and disappear on restart; they are not a durable source of truth.
+- **Configuration freshness.** `services.yaml` (or the cloud-provided config) is
+  re-read when fleet status is recomputed. An HTTP response may be served from the
+  status cache; see `server/statusCache.js` and the generated timestamp in the
+  status payload for the actual observation age.
 
 ## Adding a new signal
 
