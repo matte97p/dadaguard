@@ -413,7 +413,9 @@ export async function getStatus(lang) {
         })
       } catch (err) {
         log.error('allarmi non leggibili', { account: k, err: err.message })
-        alarmsByAccount[k] = []
+        // null = lettura tentata ma fallita; [] significa lettura riuscita senza allarmi.
+        // Non confondere un errore IAM/API con «nessun allarme attivo».
+        alarmsByAccount[k] = null
       }
     }),
   )
