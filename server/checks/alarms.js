@@ -112,8 +112,9 @@ export function alarmiSenzaServizio(firing = [], servizi = []) {
 }
 
 export async function run(service, ctx) {
-  const firing = ctx?.alarms // preload per account (undefined = non disponibile → salta)
-  if (!firing) return null
+  const firing = ctx?.alarms // undefined = preload non previsto; null = preload fallito; [] = nessun allarme
+  if (firing === undefined) return null
+  if (firing === null) return { key, status: 'unknown', reason: t('alarms.unavailable') }
   const ids = new Set(resourceIds(service.aws))
   if (!ids.size) return null
   const t = ctx?.t ?? ((k) => k)
