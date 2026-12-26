@@ -32,8 +32,8 @@ try {
   const status = await getStatus(lang)
   let services = status.services
   if (svc) {
-    services = services.filter((s) => s.name === svc || s.name.includes(svc))
     if (!matchesServiceFilter(services, svc)) throw new Error(`no service matched --service '${svc}'`)
+    services = services.filter((s) => s.name === svc || s.name.includes(svc))
   }
 
   if (json) {
