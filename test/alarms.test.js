@@ -16,6 +16,26 @@ const allarmeAlb = (tg, nome = 'acme-production-alb-5xx') => ({
 const ecs = (service, cluster = 'acme-production') => ({ aws: { type: 'ecs', cluster, service } })
 const ctx = (alarms) => ({ alarms, t: (_k, v) => JSON.stringify(v) })
 
+test('preload riuscito ma vuoto: nessun allarme e nessuna riga', async () => {
+  assert.equal(await run(ecs('backend'), ctx([])), null)
+})
+
+test('preload fallito: stato unknown, mai confuso con zero allarmi', async () => {
+  const r = await run(ecs('backend'), { alarms: null, t: makeT('it') })
+  assert.equal(r.status, 'unknown')
+  assert.equal(r.reason, 'impossibile leggere gli allarmi CloudWatch: stato sconosciuto')
+})
+
+test('preload fallito: reason localizzato anche in inglese', async () => {
+  const r = await run(ecs('backend'), { alarms: null, t: makeT('en') })
+  assert.equal(r.status, 'unknown')
+  assert.equal(r.reason, 'unable to read CloudWatch alarms: state unknown')
+})
+
+test('preload assente: il check resta non applicabile', async () => {
+  assert.equal(await run(ecs('backend'), {}), null)
+})
+
 test('allarme ALB: correlato al servizio ECS via nome del target group', async () => {
   const r = await run(ecs('backend'), ctx([allarmeAlb('acme-production-backend')]))
   assert.ok(r, 'la riga deve comparire')
