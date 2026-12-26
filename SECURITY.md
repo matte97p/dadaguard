@@ -33,11 +33,15 @@ Dadaguard is designed to be safe to point at production infrastructure.
 ## Reporting a vulnerability
 
 If you find a security issue, please report it privately rather than opening a
-public issue.
+public issue or discussion.
 
-- Email: `security@<your-domain>`
-  *(maintainer: replace this placeholder with a real contact before publishing.)*
+1. If GitHub private vulnerability reporting is enabled for this repository,
+   use **Security → Advisories → Report a vulnerability** on the repository page.
+2. If that option is unavailable, contact the maintainer through the
+   [maintainer's GitHub profile](https://github.com/matte97p) and ask for a
+   private disclosure channel. Do not include exploit details, credentials, or
+   sensitive infrastructure data in a public issue.
 
-Please include steps to reproduce and the affected version/commit. We do not
-commit to a specific response SLA, but reports are taken seriously and addressed
-on a best-effort basis.
+Please include the affected version/commit and a concise description once a
+private channel has been established. We do not commit to a specific response
+SLA; reports are handled on a best-effort basis.
