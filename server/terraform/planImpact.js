@@ -35,16 +35,16 @@ const count = (list, key) => list.reduce((m, x) => ((m[x[key]] = (m[x[key]] ?? 0
 
 // `edges: null` = the topology could not be read. Then `dependents` is null too: «we do not know» is not
 // «nobody depends on it».
-export function analyzePlanImpact(plan, { services = [], accounts = {}, edges = null, unread = [], account = null } = {}) {
+export function analyzePlanImpact(plan, { services = [], accounts = {}, edges = null, refs = null, unread = [], account = null } = {}) {
   const parsed = parseTerraformPlan(plan)
-  const mapping = mapPlanResources(plan, { services, accounts, account })
+  const mapping = mapPlanResources(plan, { services, accounts, refs, account })
 
   const changes = []
   const touched = new Map()
   parsed.changes.forEach((c, i) => {
     if (!c.changed) return
     const m = mapping[i]
-    const hits = m.targets.map((t) => ({ id: t.service.id, relation: t.relation, effect: effectOf(c, t.relation), through: t.through, account: t.account }))
+    const hits = m.targets.map((t) => ({ id: t.service.id, relation: t.relation, effect: effectOf(c, t.relation), through: t.through, account: t.account, ...(t.link ? { link: t.link } : {}) }))
     const order = replaceOrder(c)
     changes.push({
       address: c.address,
@@ -93,6 +93,8 @@ export function analyzePlanImpact(plan, { services = [], accounts = {}, edges = 
     formatVersion: parsed.formatVersion,
     terraformVersion: parsed.terraformVersion,
     topology: edges ? { status: 'available', edges: edges.length } : { status: 'unavailable' },
+    // `plan` = shared resources are linked only to services of this plan; `aws` = also to those of other states.
+    references: refs ? 'aws' : 'plan',
     // Parts of the fleet that could not be listed: a resource of these may be monitored and look like it is not.
     unread,
     summary: {
@@ -124,11 +126,19 @@ const REASON = {
   'identity-unknown': 'identity unknown or sensitive in the plan',
   'not-monitored': 'no monitored service with this identity',
   'no-user-in-plan': 'no monitored service refers to it in this plan',
+  'no-user-found': 'no monitored service is known to use it',
   'data-source': 'data source',
   'several-services-match': 'more than one service matches',
 }
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const MAX_ATTRIBUTES = 5
+
+// How a change reaches the service: the plan resources in between, and whether the last step was read from
+// AWS because the service is not in this plan.
+const via = ({ through, link }) => {
+  const steps = [through.length ? `via ${through.join(' > ')}` : null, link === 'aws' ? 'used in AWS' : null].filter(Boolean)
+  return steps.length ? `  (${steps.join(', ')})` : ''
+}
 
 // «Many services depend on it» would sound like a fact. Most links are deduced, and most reach the service
 // through another one: the line says how many of each.
@@ -155,7 +165,7 @@ export function formatPlanImpact(r, { allDependents = false } = {}) {
         const attributes = ['update', 'replace'].includes(c.action) && cause.length
           ? `: ${cause.slice(0, MAX_ATTRIBUTES).join(', ')}${cause.length > MAX_ATTRIBUTES ? ', …' : ''}`
           : ''
-        out.push(`    ${c.action} ${address}${attributes}${hit.through.length ? `  (via ${hit.through.join(' > ')})` : ''}${hit.account === 'assumed' ? '  [account not verified]' : ''}`)
+        out.push(`    ${c.action} ${address}${attributes}${via(hit)}${hit.account === 'assumed' ? '  [account not verified]' : ''}`)
       }
     }
     if (s.dependents === null) out.push('    who depends on it: unknown, the topology was not available')
@@ -186,6 +196,9 @@ export function formatPlanImpact(r, { allDependents = false } = {}) {
     const byAccount = new Map()
     for (const u of r.unread) byAccount.set(u.account ?? '?', [...(byAccount.get(u.account ?? '?') ?? []), u.what])
     out.push('', `Incomplete: could not list ${[...byAccount].map(([a, w]) => `${[...new Set(w)].join(', ')} in ${a}`).join('; ')}. A resource shown as not monitored may be one of these.`)
+  }
+  if (r.references === 'plan' && r.changes.some((c) => c.mapping.reason === 'no-user-in-plan')) {
+    out.push('', 'Services of other Terraform states were not checked: export the inventory again to link them.')
   }
   out.push('', 'Dependencies come from configuration, not from observed traffic. A missing AWS permission hides some of them.')
   return out.join('\n')

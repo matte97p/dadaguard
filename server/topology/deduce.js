@@ -127,6 +127,7 @@ async function lambdaReferences(service, aws) {
   let env = ''
   let role = null
   let sgs = null // null = non letti, che non è «nessuno»
+  let usa = {}
   const sources = []
   try {
     const conf = await lambda.send(
@@ -137,6 +138,7 @@ async function lambdaReferences(service, aws) {
       .toLowerCase()
     role = conf.Role ?? null // ARN del ruolo di esecuzione → sorgente 'iam'
     sgs = conf.VpcConfig?.SecurityGroupIds ?? []
+    usa = { subnet: conf.VpcConfig?.SubnetIds, role: [conf.Role], kms: [conf.KMSKeyArn] }
   } catch {
     /* niente env leggibili */
   }
@@ -148,7 +150,7 @@ async function lambdaReferences(service, aws) {
   } catch {
     /* permesso lambda:ListEventSourceMappings assente → niente archi 'event' */
   }
-  return { env, sources, role, sgs }
+  return { env, sources, role, sgs, usa }
 }
 
 // Info ECS lette UNA volta per servizio (una DescribeServices + una DescribeTaskDefinition): env
@@ -166,6 +168,7 @@ async function ecsInfo(service, aws) {
     const tdArn = svc?.deployments?.find((d) => d.status === 'PRIMARY')?.taskDefinition ?? svc?.taskDefinition
     let env = ''
     let roleArn = null
+    let execArn = null
     if (tdArn) {
       const td = await ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))
       const vals = []
@@ -173,9 +176,17 @@ async function ecsInfo(service, aws) {
         for (const e of c.environment ?? []) if (e.value) vals.push(e.value)
       env = vals.join(' \n ').toLowerCase()
       roleArn = td.taskDefinition?.taskRoleArn ?? null // ruolo del task → sorgente 'iam'
+      execArn = td.taskDefinition?.executionRoleArn ?? null
     }
     const sgs = svc ? (svc.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? []) : null
-    return { env, tgArns, roleArn, sgs }
+    const usa = {
+      subnet: svc?.networkConfiguration?.awsvpcConfiguration?.subnets,
+      role: [roleArn, execArn],
+      cluster: [svc?.clusterArn],
+      taskDefinition: [tdArn],
+      targetGroup: tgArns,
+    }
+    return { env, tgArns, roleArn, sgs, usa }
   } catch {
     return { env: '', tgArns: [], roleArn: null, sgs: null }
   }
@@ -386,12 +397,13 @@ async function serviceSecurityGroups(service, aws) {
 // Se l'SG del servizio T ammette come sorgente l'SG del servizio A → A dipende da T.
 // `noti` = i security group già arrivati con la configurazione di Lambda ed ECS: rileggerli voleva dire
 // ripetere una chiamata per servizio per un dato che c'era già.
-async function deduceBySecurityGroups(services, accounts, push, noti = new Map()) {
+async function deduceBySecurityGroups(services, accounts, push, noti = new Map(), nota = () => {}) {
   const perAccount = new Map() // accountKey -> { sgToServices: Map<sgId, Set<name>>, aws }
   await mapLimit(services, LIMITE, async (s) => {
       const aws = awsFor(s, accounts)
       const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, aws))
       if (!sgs.length) return
+      nota(keyOf(s), { sg: sgs })
       const acct = s.account ?? '__none__'
       if (!perAccount.has(acct)) perAccount.set(acct, { sgToServices: new Map(), aws })
       const m = perAccount.get(acct).sgToServices
@@ -438,7 +450,7 @@ async function deduceBySecurityGroups(services, accounts, push, noti = new Map()
 // Una `DescribeLoadBalancers` per account (elenca tutti i load balancer in un colpo) invece di una per
 // load balancer, e le altre letture una volta ciascuna. Best effort in ogni punto: un permesso che manca
 // toglie un pezzo di informazione, non fa cadere la deduzione.
-async function loadBalancerPass(services, accounts, ecsData, push) {
+async function loadBalancerPass(services, accounts, ecsData, push, nota = () => {}) {
   const albs = services.filter((s) => s.aws?.type === 'alb' && (s.aws.arn || s.aws.name))
   const perDns = new Map()
   const schemi = new Map()
@@ -483,6 +495,7 @@ async function loadBalancerPass(services, accounts, ecsData, push) {
       if (!lb?.LoadBalancerArn) return
       const albKey = keyOf(alb)
       schemi.set(albKey, lb.Scheme ?? null)
+      nota(albKey, { sg: lb.SecurityGroups, subnet: lb.AvailabilityZones?.map((z) => z.SubnetId) })
 
       // Ascoltatori: la porta dice CHI risponde a quell'indirizzo (`:8000` il Backend, `:8001` la chat).
       const porte = new Map()
@@ -577,7 +590,22 @@ export function esterniDaHost(hosts = []) {
 // `iam: false` salta solo la passata sui permessi, che è la più lenta. Serve a chi deve sapere chi soffre
 // se qualcosa si ferma: un permesso da solo non propaga (vedi web/topoImpact.js), quindi quegli archi
 // verrebbero letti per essere scartati.
-export async function deduceTopology(services, accounts, { deboli = true, iam = deboli } = {}) {
+//
+// `riferimenti: true` aggiunge `refs`: chiave → a quali risorse condivise punta il servizio (security
+// group, subnet, ruoli, cluster, task definition…). Sono già dentro le risposte che servono agli archi,
+// quindi non costano una chiamata in più. Non sono un default perché `/api/topology` consegna questo
+// oggetto al browser, e lì non servono a nessuno.
+export async function deduceTopology(services, accounts, { deboli = true, iam = deboli, riferimenti = false } = {}) {
+  const refs = new Map()
+  const nota = (chiave, usa) => {
+    if (!riferimenti) return
+    const r = refs.get(chiave) ?? {}
+    for (const [tipo, valori] of Object.entries(usa)) {
+      const veri = (valori ?? []).filter(Boolean)
+      if (veri.length) r[tipo] = [...new Set([...(r[tipo] ?? []), ...veri])]
+    }
+    if (Object.keys(r).length) refs.set(chiave, r)
+  }
   const idList = await mapLimit(services, LIMITE, async (s) => ({
       name: s.name,
       account: s.account ?? '__none__', // serve a disambiguare i match tra account diversi
@@ -615,7 +643,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   await mapLimit(services .filter((s) => s.aws?.type === 'ecs' && s.aws.cluster && s.aws.service), LIMITE, async (s) => ecsData.set(keyOf(s), await ecsInfo(s, awsFor(s, accounts))))
 
   // I load balancer PRIMA del giro sulle configurazioni: è lì che i servizi si citano per indirizzo.
-  const { perDns, schemi } = await loadBalancerPass(services, accounts, ecsData, push).catch(() => ({
+  const { perDns, schemi } = await loadBalancerPass(services, accounts, ecsData, push, nota).catch(() => ({
     perDns: new Map(),
     schemi: new Map(),
   }))
@@ -630,7 +658,10 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   }
 
   const sgNoti = new Map()
-  for (const [chiave, info] of ecsData) if (info.sgs) sgNoti.set(chiave, info.sgs)
+  for (const [chiave, info] of ecsData) {
+    if (info.sgs) sgNoti.set(chiave, info.sgs)
+    nota(chiave, info.usa ?? {})
+  }
 
   // env (Lambda + ECS) + event source (Lambda).
   await mapLimit(services, LIMITE, async (s) => {
@@ -638,9 +669,10 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
       const self = { name: s.name, account: s.account ?? '__none__' }
 
       if (type === 'lambda' && s.aws.function) {
-        const { env, sources, role, sgs } = await lambdaReferences(s, awsFor(s, accounts))
+        const { env, sources, role, sgs, usa } = await lambdaReferences(s, awsFor(s, accounts))
         if (role) roleByService.set(keyOf(s), role)
         if (sgs) sgNoti.set(keyOf(s), sgs)
+        nota(keyOf(s), usa)
         // Match a TOKEN ESATTO (non substring): le env sono già stringhe separate; tokenizzo su
         // spazi e separatori comuni di URL/connection-string. Evita i falsi positivi del substring
         // (es. "prod" dentro "production"). Endpoint RDS e nomi funzione restano token interi.
@@ -712,7 +744,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   // rete (security group) — best effort, non blocca se manca il permesso.
   }
 
-  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti).catch(() => {})
+  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti, nota).catch(() => {})
 
   // `nodes` porta la corrispondenza chiave → servizio: la UI non deve ricostruirsi la convenzione
   // della chiave, che è l'errore da cui nasceva la fusione di due servizi omonimi in un nodo solo.
@@ -724,5 +756,5 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     // Esposto o interno: lo dice AWS, e serve a disegnare il perimetro invece di supporlo.
     ...(schemi.get(keyOf(s)) ? { scheme: schemi.get(keyOf(s)) } : {}),
   }))
-  return { edges, extraNodes: [...extra.values()], nodes }
+  return { edges, extraNodes: [...extra.values()], nodes, ...(riferimenti ? { refs: Object.fromEntries(refs) } : {}) }
 }

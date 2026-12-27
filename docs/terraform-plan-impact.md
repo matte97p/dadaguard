@@ -52,7 +52,7 @@ By exact identity, never by similar names.
 | --- | --- |
 | `self` | The resource is the service |
 | `part-of` | It configures the service: a bucket policy, a listener, a schedule |
-| `used-by` | The service refers to it in the same plan: a role, a security group, a task definition. The report lists the resources in between |
+| `used-by` | The service uses it: a role, a security group, a task definition. The report lists the resources in between. `used in AWS` means that the service is in another Terraform state |
 
 When several accounts have the same name, the account id in the ARN decides. If nothing in the plan tells the account, the match is marked `account not verified`.
 
@@ -91,7 +91,8 @@ A chain is as good as its weakest step. An IAM permission alone does not count a
 ## Limits
 
 - An update can cause downtime too, for example changing the class of a database. The report shows which attributes change, not how AWS applies them.
-- Roles, security groups and task definitions are linked only to services in the same plan. With one state per layer, a change in the network layer does not see the services of another layer.
+- Services of other Terraform states are linked through what AWS says they use: security groups, subnets, roles, cluster, task definition, target groups. This is read for ECS, Lambda, load balancers, RDS and EC2, where the topology already reads it: not every type has every link. An inventory exported by an older version does not have it, and the report says so.
+- A route reaches the services of its subnets, not what it leads to.
 - A missing AWS permission can hide dependencies. If a part of the fleet could not be listed, the report says so.
 - If the topology cannot be read, dependents are `unknown`, not zero.
 - It is not a safety verdict.
