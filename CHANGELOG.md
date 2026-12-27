@@ -11,6 +11,10 @@ All notable changes to Dadaguard are documented here. Format based on
   l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.
 
 ### Fixed
+- **Una richiesta di credenziali per account, non una per lettura** (27/12/2026). Ogni client AWS chiedeva le sue:
+  un `AssumeRole` a testa con un ruolo, una richiesta al portale SSO con un profilo. Con molti servizi il
+  portale rispondeva 429, e una lettura falliva per un limite che non era del servizio letto. Ora le credenziali
+  si ricordano fino a cinque minuti prima della scadenza.
 - **Una lettura AWS non riuscita non si scambia più per «nessuna dipendenza»** (27/12/2026). Se AWS limitava le
   richieste, un servizio perdeva i suoi archi nella topologia e in `plan:impact` senza nessun avviso. Ora la
   lettura si riprova, e se non riesce lo dicono il report, l'inventario, il log e la pagina, con il motivo.
