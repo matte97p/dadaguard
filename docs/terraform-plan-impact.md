@@ -84,12 +84,13 @@ Dependencies are those of the topology page. Each step keeps its provenance:
 | --- | --- |
 | `configured` | AWS configuration names both sides: `lb`, `route`, `event`, `flow` |
 | `declared` | `dependsOn` in `services.yaml` |
-| `inferred` | A name in an environment variable (`env`), or a security group that allows the connection (`net`) |
+| `inferred` | An environment variable that names the resource, by address or by identifier (`env`), or a security group that allows the connection (`net`) |
 
-A chain is as good as its weakest step. An IAM permission alone does not count as a dependency. **None of these proves that traffic flows.**
+A chain is as good as its weakest step. When a service calls a load balancer and the port does not say who answers, the dependency on the load balancer is `configured`, and the one on the services behind it is `inferred`. An IAM permission alone does not count as a dependency. **None of these proves that traffic flows.**
 
 ## Limits
 
+- A dependency means that the service suffers if the other one stops. A service that only watches another, or reads its logs, is not listed as a dependent.
 - An update can cause downtime too, for example changing the class of a database. The report shows which attributes change, not how AWS applies them.
 - Roles, security groups and task definitions are linked only to services in the same plan. With one state per layer, a change in the network layer does not see the services of another layer.
 - A missing AWS permission can hide dependencies. If a part of the fleet could not be listed, the report says so.

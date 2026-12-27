@@ -23,7 +23,7 @@ export function buildInventory({ services = [], accounts = {}, edges = null, unr
       account: s.account ?? null,
       aws: Object.fromEntries(IDENTITY.filter((f) => typeof s.aws?.[f] === 'string').map((f) => [f, s.aws[f]])),
     })),
-    edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [] })) : null,
+    edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [], ...(e.unresolved ? { unresolved: true } : {}) })) : null,
     unread: unread.map((u) => ({ account: u.account ?? null, what: u.what })),
   }
 }
