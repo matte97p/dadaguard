@@ -19,7 +19,7 @@ export async function opensearchRuntime(cfg, aws, opts = {}) {
           ...(cfg.clientId ? [{ Name: 'ClientId', Value: cfg.clientId }] : []),
         ]
       : [])
-  const m = await metricValues(
+  const m = await (opts.metricValues ?? metricValues)(
     aws,
     'AWS/ES',
     dims,
@@ -30,6 +30,11 @@ export async function opensearchRuntime(cfg, aws, opts = {}) {
     ],
     win,
   )
+  // Nessun punto su nessuna metrica = dominio inesistente, dimension sbagliate o metriche in ritardo.
+  // `aggregate` torna 0 su una serie vuota, e zero rossi si leggeva «cluster verde · 0 nodi».
+  if (!['red', 'yellow', 'nodes'].some((k) => m.series?.[k]?.length)) {
+    return { status: 'unknown', reason: t('opensearch.nodata', { window: `${win}m` }) }
+  }
   const status = m.red >= 1 ? 'down' : m.yellow >= 1 ? 'degraded' : 'up'
   const state = m.red >= 1 ? t('opensearch.red') : m.yellow >= 1 ? t('opensearch.yellow') : t('opensearch.green')
   // "cluster giallo" è il colore, non la conseguenza: chi legge la notifica non sa se ha perso dati o
