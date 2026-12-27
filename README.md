@@ -187,6 +187,7 @@ npm run check -- --json       # output machine-readable
 npm run check -- --fail-on degraded   # soglia più severa (gating di pipeline)
 npm run check -- --fail-on unknown    # la più severa: fallisce anche se un check non è verificabile
 ```
+- **Terraform plan JSON** (`npm run plan:json -- plan.json`) — analisi locale e senza valori di un `terraform show -json`: [guida](docs/terraform-plan-json.md). È la base per il futuro impact analysis, non ancora un calcolo del blast radius.
 - **`/metrics`** — formato Prometheus (severità per servizio/check + latenza + running/desired): aggancialo a Grafana/Alertmanager per dashboard, alert e storico, senza che Dadaguard diventi un servizio stateful.
 - **`/healthz`** — liveness dell'app (non chiama AWS).
 - **`/readyz`** — readiness: 200 quando le cache care (stato e cron) sono piene, o dopo `DADAGUARD_READY_MAX_MS` (default 240 s) comunque. Usalo come health check del container, così un rilascio a rotazione tiene il task vecchio finché il nuovo non è pronto.
