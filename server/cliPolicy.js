@@ -22,6 +22,21 @@ export function shouldFail(services = [], failOn = 'down') {
   }
 }
 
+export const FAIL_ON = ['none', 'down', 'degraded', 'unknown']
+
+// Reads `--fail-on` from argv. A typo must not fall back to the default: `--fail-on degradd` used to
+// run as `down`, so a pipeline believed it was stricter than it was. Absent flag → default.
+export function parseFailOn(argv = [], fallback = 'down') {
+  const i = argv.indexOf('--fail-on')
+  if (i < 0) return fallback
+  const value = argv[i + 1]
+  if (!FAIL_ON.includes(value)) {
+    const got = value == null || value.startsWith('--') ? 'no value' : `'${value}'`
+    throw new Error(`invalid --fail-on: ${got} (expected ${FAIL_ON.join(' | ')})`)
+  }
+  return value
+}
+
 // Pure matching policy shared by the check CLI and its tests.
 export function matchesServiceFilter(services = [], query) {
   if (!query) return true
