@@ -130,7 +130,17 @@ const REASON = {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const MAX_ATTRIBUTES = 5
 
-export function formatPlanImpact(r) {
+// «Many services depend on it» would sound like a fact. Most links are deduced, and most reach the service
+// through another one: the line says how many of each.
+function dependentsLine(dependents) {
+  const n = dependents.length
+  const by = count(dependents, 'evidence')
+  const proof = ['configured', 'declared', 'inferred'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(', ')
+  return `${plural(n, 'service')} may depend on it: ${dependents.filter((d) => d.hops === 1).length} directly; ${proof}`
+}
+
+// `allDependents` spells them out for every service, not only for those that are taken away.
+export function formatPlanImpact(r, { allDependents = false } = {}) {
   const out = [`Terraform plan: ${plural(r.summary.changes, 'change')}, ${plural(r.services.length, 'monitored service')} touched`]
   const byAddress = new Map()
   for (const c of r.changes) byAddress.set(c.address, [...(byAddress.get(c.address) ?? []), c])
@@ -150,9 +160,10 @@ export function formatPlanImpact(r) {
     }
     if (s.dependents === null) out.push('    who depends on it: unknown, the topology was not available')
     else if (!s.dependents.length) out.push('    no known dependents')
-    else if (!s.interrupts) out.push(`    ${plural(s.dependents.length, 'service depends', 'services depend')} on it`)
     else {
-      out.push('    depend on it:')
+      const spell = s.interrupts || allDependents
+      out.push(`    ${dependentsLine(s.dependents)}${spell ? ':' : ''}`)
+      if (!spell) continue
       for (const d of s.dependents) {
         const vias = d.path.map((p) => p.vias.join('+') || '?').join(' > ')
         const steps = d.hops > 1 ? `, ${d.hops} steps through ${d.path.slice(0, -1).map((p) => p.from).join(' > ')}` : ''

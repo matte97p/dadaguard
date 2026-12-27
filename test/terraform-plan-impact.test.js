@@ -75,6 +75,18 @@ test('impact: with no topology the dependents are unknown, not zero', () => {
   assert.doesNotMatch(formatPlanImpact(r), /no known dependents/)
 })
 
+test('impact: the number of dependents comes with how many are direct and how far to trust them', () => {
+  const text = formatPlanImpact(report)
+  const api = text.split('\n\n').find((b) => b.includes('production::api (ecs)'))
+  assert.match(api, /2 services may depend on it: 2 directly; 1 configured, 1 inferred$/m)
+  assert.doesNotMatch(api, /production::web/, 'not spelled out: the service is not taken away')
+  const db = text.split('\n\n').find((b) => b.includes('main-db'))
+  assert.match(db, /4 services may depend on it: 2 directly; 4 inferred:/)
+  const all = formatPlanImpact(report, { allDependents: true }).split('\n\n').find((b) => b.includes('production::api (ecs)'))
+  assert.match(all, /production::web {2}inferred \(env\)/)
+  assert.match(all, /production::acme-public {2}configured \(lb\)/)
+})
+
 test('impact: what could not be listed is said, next to what looks not monitored', () => {
   const r = analyzePlanImpact(plan, { ...fleet, unread: [{ account: 'production', what: 'lambda' }, { account: 'production', what: 'ecs' }] })
   assert.match(formatPlanImpact(r), /Incomplete: could not list lambda, ecs in production/)
@@ -185,6 +197,8 @@ services:
     const read = readInventory(JSON.parse(await readFile(file, 'utf8')))
     assert.deepEqual(read.edges, [{ source: 'production::api', target: 'production::main-db', vias: ['declared'] }])
     assert.ok(read.unread.some((u) => u.what === 'lambda'))
+    assert.match(r.stderr, /services read in \d+ s[\s\S]*dependencies read in \d+ s/)
+    assert.equal(r.stdout, '')
     assert.match(cli([PLAN, '--inventory', file]).stdout, /production::api {2}declared \(declared\)/)
   } finally {
     await rm(dir, { recursive: true, force: true })

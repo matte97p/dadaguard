@@ -11,7 +11,7 @@ npm run plan:impact -- plan.json
 ```text
 ✗ production::main-db (rds): REPLACED, removed before the new one exists
     replace module.data.aws_db_instance.main: storage_encrypted
-    depend on it:
+    2 services may depend on it: 1 directly; 2 inferred:
       production::api  inferred (env+net)
       production::acme-public  inferred (env+net > lb), 2 steps through production::api
 ```
@@ -24,6 +24,7 @@ It does not run Terraform, does not write to AWS, and prints no value from the p
 | --- | --- |
 | `-` instead of a file | Reads the plan from stdin |
 | `--json` | Full report, for programs |
+| `--all-dependents` | Lists who depends on every service touched. Without it, only for those destroyed or replaced |
 | `--account <key>` | Matches only services of that account. Use it when the plan does not say which account it is for |
 | `--inventory <file>` | Reads the fleet from a file: no AWS call, no credentials |
 | `--export-inventory <file>` | Writes that file |
@@ -40,6 +41,8 @@ npm run plan:impact -- plan.json --inventory fleet.json  # anywhere
 ```
 
 The inventory holds service names, resource identifiers, account ids and dependencies. It holds no credential, secret or environment value, but it describes your infrastructure: treat it as internal. It is as old as its `generatedAt`.
+
+Reading a large fleet takes minutes, almost all spent waiting for AWS. The command prints on stderr how long each step takes. Export the inventory on a schedule and reuse it, rather than reading the fleet for every plan.
 
 ## How a resource is linked to a service
 

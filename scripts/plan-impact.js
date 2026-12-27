@@ -3,6 +3,7 @@
 //
 //   npm run plan:impact -- plan.json                         # reads services and topology from AWS
 //   npm run plan:impact -- plan.json --json                  # machine-readable
+//   npm run plan:impact -- plan.json --all-dependents        # lists who depends on every service touched
 //   npm run plan:impact -- plan.json --account production    # the account of the plan, when names repeat
 //   npm run plan:impact -- plan.json --inventory fleet.json  # offline: no AWS call, no credentials
 //   npm run plan:impact -- --export-inventory fleet.json     # writes that file
@@ -17,7 +18,7 @@ import { buildInventory, readInventory } from '../server/terraform/inventory.js'
 const print = console.log.bind(console)
 console.log = console.error
 
-const USAGE = 'Usage: node scripts/plan-impact.js <plan.json | -> [--json] [--account <key>] [--inventory <file>]\n       node scripts/plan-impact.js --export-inventory <file>'
+const USAGE = 'Usage: node scripts/plan-impact.js <plan.json | -> [--json] [--all-dependents] [--account <key>] [--inventory <file>]\n       node scripts/plan-impact.js --export-inventory <file>'
 
 function parseArgs(argv) {
   const out = { plan: null, json: false }
@@ -25,6 +26,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') out.json = true
+    else if (a === '--all-dependents') out.allDependents = true
     else if (valued[a]) {
       const v = argv[++i]
       if (!v || v.startsWith('--')) throw new Error(`${a} needs a value\n${USAGE}`)
@@ -55,9 +57,18 @@ async function readJson(path, what) {
 // Imported only when needed: the offline path must not load the AWS SDK, nor look for a configuration.
 async function readFleet() {
   const [{ resolveServices }, { deduceTopology }] = await Promise.all([import('../server/status.js'), import('../server/topology/deduce.js')])
-  const { services, accounts, discoveryProblems } = await resolveServices()
+  // On a large fleet this takes minutes, almost all spent waiting for AWS: say where it is.
+  const step = async (what, work) => {
+    const from = performance.now()
+    console.error(`dadaguard plan-impact: reading ${what}…`)
+    const result = await work()
+    console.error(`dadaguard plan-impact: ${what} read in ${Math.round((performance.now() - from) / 1000)} s`)
+    return result
+  }
+  const { services, accounts, discoveryProblems } = await step('services', resolveServices)
   if (!services.length) throw new Error('no service found: check the AWS credentials, or use --inventory')
-  const edges = await deduceTopology(services, accounts).then(
+  // An IAM permission alone is not a dependency here, so the slowest pass would be read to be thrown away.
+  const edges = await step('dependencies', () => deduceTopology(services, accounts, { iam: false })).then(
     (t) => t.edges,
     (err) => {
       console.error(`dadaguard plan-impact: topology not read: ${err.message}`)
@@ -83,7 +94,7 @@ try {
       throw new Error(`unknown account '${args.account}' (known: ${Object.keys(fleet.accounts).join(', ') || 'none'})`)
     }
     const report = analyzePlanImpact(plan, { ...fleet, account: args.account ?? null })
-    print(args.json ? JSON.stringify(report, null, 2) : formatPlanImpact(report))
+    print(args.json ? JSON.stringify(report, null, 2) : formatPlanImpact(report, args))
   }
   // Writing to a pipe is asynchronous: exiting right away cut a large report at 64 KB. The callback of an
   // empty write comes after everything before it is out.
