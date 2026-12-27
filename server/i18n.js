@@ -237,6 +237,7 @@ const S = {
     'opensearch.yellow': 'giallo',
     'opensearch.red': 'rosso',
     'opensearch.summary': 'cluster {state} · {nodes} nodi',
+    'opensearch.nodata': 'nessuna metrica del cluster negli ultimi {window}',
     // Il colore del cluster è un dato tecnico: da solo non dice cosa perde chi lo usa. In una
     // notifica Slack la card non c'è accanto, quindi la conseguenza sta nel testo.
     'opensearch.why.yellow': ' · repliche non allocate: nessuna copia di riserva',
@@ -259,6 +260,7 @@ const S = {
     'rds.readerdown': ' · fuori {list}: meno capacità di lettura e failover più fragile',
     'rds.instance': '{engine} · {status}',
     'rds.clusternotfound': 'cluster RDS non trovato',
+    'rds.instancesunreadable': '{engine} · cluster disponibile, stato delle istanze non leggibile: {why}',
     'rds.instancenotfound': 'istanza RDS non trovata',
     'rds.missing': 'manca `cluster` o `instance`',
     'rds.status.available': 'disponibile',
@@ -645,6 +647,7 @@ const S = {
     'opensearch.yellow': 'yellow',
     'opensearch.red': 'red',
     'opensearch.summary': 'cluster {state} · {nodes} nodes',
+    'opensearch.nodata': 'no cluster metrics in the last {window}',
     'opensearch.why.yellow': ' · replicas unallocated: no spare copy',
     'opensearch.why.red': ' · primary shards lost: part of the data is unreadable',
     'lambda.aliasnotfound': "alias '{alias}' not found",
@@ -663,6 +666,7 @@ const S = {
     'rds.readerdown': ' · {list} out: less read capacity, weaker failover',
     'rds.instance': '{engine} · {status}',
     'rds.clusternotfound': 'RDS cluster not found',
+    'rds.instancesunreadable': '{engine} · cluster available, instance state unreadable: {why}',
     'rds.instancenotfound': 'RDS instance not found',
     'rds.missing': 'missing `cluster` or `instance`',
     'rds.status.available': 'available',

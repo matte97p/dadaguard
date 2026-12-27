@@ -17,8 +17,11 @@ export async function s3Runtime(cfg, aws, opts = {}) {
   let isPublic = false
   try {
     isPublic = Boolean((await s3.send(new GetBucketPolicyStatusCommand({ Bucket: cfg.bucket }))).PolicyStatus?.IsPublic)
-  } catch {
-    /* nessuna bucket policy → non pubblico via policy */
+  } catch (err) {
+    // Solo «non c'è una policy» vuol dire non pubblico via policy. Un permesso negato o un throttle non
+    // dice niente sull'esposizione: risale e diventa `unknown`, altrimenti la card direbbe «privato» di
+    // un bucket che nessuno ha guardato.
+    if (err.name !== 'NoSuchBucketPolicy') throw err
   }
   return isPublic ? { status: 'degraded', summary: t('s3.public') } : { status: 'up', summary: t('s3.private') }
 }

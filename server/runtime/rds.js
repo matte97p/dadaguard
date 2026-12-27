@@ -3,7 +3,7 @@ import {
   DescribeDBClustersCommand,
   DescribeDBInstancesCommand,
 } from '@aws-sdk/client-rds'
-import { clientOpts } from './awsClient.js'
+import { clientOpts, cleanAwsReason } from './awsClient.js'
 import { awsState } from '../i18n.js'
 import { truncateList } from '../util/format.js'
 
@@ -51,8 +51,12 @@ export async function rdsRuntime(cfg, aws, opts = {}) {
       // afferma una cosa falsa su ogni nome dopo il primo.
       const writerId = (c.DBClusterMembers ?? []).find((mb) => mb.IsClusterWriter)?.DBInstanceIdentifier ?? null
       writer = writerId ? (fuori.find((i) => i.DBInstanceIdentifier === writerId) ?? null) : null
-    } catch {
-      /* tieni il conteggio dai membri del cluster */
+    } catch (err) {
+      // Il cluster elenca i suoi membri ma non il loro stato: contarli tutti come disponibili farebbe un
+      // «2/2» che nessuno ha verificato. Se il cluster stesso sta male lo diciamo comunque, sotto.
+      if (c.Status === 'available') {
+        return { status: 'unknown', reason: t('rds.instancesunreadable', { engine: c.Engine, why: cleanAwsReason(err, t) }) }
+      }
     }
 
     const status = c.Status !== 'available' ? statusFor(c.Status) : available < total ? 'degraded' : 'up'
