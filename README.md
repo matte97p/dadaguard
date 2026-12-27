@@ -185,7 +185,6 @@ Oltre alla dashboard, due interfacce per il flusso DevOps (read-only, on-demand)
 npm run check                 # esegue tutti i check; exit ≠0 se un servizio è giù
 npm run check -- --json       # output machine-readable
 npm run check -- --fail-on degraded   # soglia più severa (gating di pipeline)
-npm run check -- --fail-on unknown    # fallisce se anche un check non è verificabile
 npm run plan:json -- plan.json        # riepilogo offline di un terraform show -json
 ```
 - **Terraform plan JSON** — analisi locale e senza valori del piano: [guida](docs/terraform-plan-json.md). È la base per il futuro impact analysis, non ancora un calcolo del blast radius.
