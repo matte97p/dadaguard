@@ -93,6 +93,7 @@ A chain is as good as its weakest step. When a service calls a load balancer and
 - A dependency means that the service suffers if the other one stops. A service that only watches another, or reads its logs, is not listed as a dependent.
 - An update can cause downtime too, for example changing the class of a database. The report shows which attributes change, not how AWS applies them.
 - Services of other Terraform states are linked through what AWS says they use: security groups, subnets, roles, cluster, task definition, target groups. Roles include those a service names by ARN in its environment, because it assumes them. This is read for ECS, Lambda, load balancers, RDS, ElastiCache and EC2, where the topology already reads it: not every type has every link. RDS, ElastiCache and EC2 have only the security groups. An inventory exported by an older version does not have it, and the report says so.
+- What a scheduled ECS task uses is not read: not its environment, its roles or its security groups. It is recognised when a plan changes it, but it is missing from the dependents of a database or a cache unless `dependsOn` declares it.
 - A route reaches the services of its subnets, not what it leads to.
 - A security group that no service uses, such as the one of VPC endpoints, is linked to the services with an outbound rule to it. Rules by address range or prefix list are not followed, so a service that reaches it that way is missing.
 - A missing AWS permission can hide dependencies. If a part of the fleet could not be listed, the report says so.
