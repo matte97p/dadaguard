@@ -62,10 +62,13 @@ test('ECS comandato via API: servono cluster e nome, con lo stesso prefisso', ()
   assert.equal(cita({ REPORT_CLUSTER: 'acme', REPORT_TASK_FAMILY: 'acme-report' }, report), true)
   assert.equal(cita({ REPORT_CLUSTER: 'acme', REPORT_TASK_DEFINITION: 'acme-report:12' }, report), true)
   assert.equal(cita({ DEMO_ECS_CLUSTER: 'arn:aws:ecs:eu-west-1:111122223333:cluster/acme', DEMO_ECS_SERVICE_NAME: 'backend' }, web), true)
-  assert.equal(cita({ SETTINGS: '{"demo":{"clusterName":"acme","serviceName":"backend"}}' }, web), true)
   // Un guardiano: agisce sul task, ma senza funziona lo stesso.
   assert.equal(cita({ CLUSTER: 'acme', FAMILY: 'acme-report' }, report), false)
   assert.equal(cita({ FAMILY: 'acme-report' }, report), false)
+  // Un elenco in un JSON: chi confronta versioni o aggiorna i servizi li nomina tutti, e non dipende da nessuno.
+  const SERVICES = '{"acme-backend":{"cluster":"acme","service":"backend"},"acme-web":{"cluster":"acme","service":"web"}}'
+  assert.equal(cita({ SERVICES }, web), false)
+  assert.equal(cita({ DEMO_CLUSTER: 'acme', DEMO: '{"service":"backend"}' }, web), false)
   // Metà coppia, prefissi diversi, un altro cluster, un elenco, un log group: niente.
   for (const v of [
     { DEMO_SERVICE: 'backend' },
