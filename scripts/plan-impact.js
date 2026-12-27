@@ -2,7 +2,7 @@
 // only the AWS read APIs that the dashboard already uses.
 //
 //   npm run plan:impact -- plan.json                         # reads services and topology from AWS
-//   npm run plan:impact -- plan.json --json                  # machine-readable
+//   npm run -s plan:impact -- plan.json --json               # machine-readable (-s: no npm header on stdout)
 //   npm run plan:impact -- plan.json --all-dependents        # lists who depends on every service touched
 //   npm run plan:impact -- plan.json --account production    # the account of the plan, when names repeat
 //   npm run plan:impact -- plan.json --inventory fleet.json  # offline: no AWS call, no credentials
