@@ -70,6 +70,7 @@ const role = (v) => [pre('role', v), text(v)?.startsWith('arn:') ? pre('role-nam
 //   part    it configures a monitored resource (a policy, a listener) → list of [service type, identity]
 //   gives   identifiers other resources of the plan can refer to
 //   uses    identifiers this resource refers to
+//   points  network rules it contains, as { to, from } security groups; `destination` is the group it is about
 // `gives`/`uses` connect what no service declares (a security group, a role, a task definition) to the
 // services that use it, through references written in the plan itself.
 // The target of a schedule: a task definition, a function, or something we do not monitor.
@@ -84,6 +85,7 @@ function scaled(a) {
   return id ? [] : [['ecs', null]]
 }
 const rule = (bus, name) => (text(name) ? `rule/${text(bus) ? tail(bus) : 'default'}/${name}` : null)
+const hops = (a) => [pre('hop', a?.nat_gateway_id), pre('hop', a?.gateway_id), pre('hop', a?.vpc_peering_connection_id)]
 const bothGroups = (a) => [...sg(a.security_group_id), ...sg(a.referenced_security_group_id)]
 const queuePart = { part: (a) => [['sqs', text(a.queue_url) ? tail(a.queue_url) : null]] }
 const s3Part = { part: (a) => [['s3', text(a.bucket)]] }
@@ -209,13 +211,44 @@ const TYPES = {
   aws_s3_bucket_versioning: s3Part,
   aws_s3_bucket_website_configuration: s3Part,
 
-  aws_security_group: { gives: (a) => sg(a.id) },
+  aws_security_group: {
+    gives: (a) => sg(a.id),
+    // Rules written inside the group itself.
+    points: (a) => [
+      ...list(a.egress).flatMap((r) => list(r?.security_groups).map((to) => ({ to, from: a.id }))),
+      ...list(a.ingress).flatMap((r) => list(r?.security_groups).map((from) => ({ to: a.id, from }))),
+    ],
+    destination: (a) => a.id,
+  },
   // A rule concerns BOTH groups. «Redis accepts the API» is written on the group of Redis, often from the
   // plan of the API: removing it cuts the API off, and Redis is not even in that plan.
-  aws_security_group_rule: { uses: (a) => [...sg(a.security_group_id), ...sg(a.source_security_group_id)], extends: true },
-  aws_vpc_security_group_ingress_rule: { uses: bothGroups, extends: true },
-  aws_vpc_security_group_egress_rule: { uses: bothGroups, extends: true },
+  aws_security_group_rule: {
+    uses: (a) => [...sg(a.security_group_id), ...sg(a.source_security_group_id)],
+    extends: true,
+    points: (a) => [a.type === 'egress' ? { to: a.source_security_group_id, from: a.security_group_id } : { to: a.security_group_id, from: a.source_security_group_id }],
+    destination: (a) => a.security_group_id,
+  },
+  aws_vpc_security_group_ingress_rule: {
+    uses: bothGroups,
+    extends: true,
+    points: (a) => [{ to: a.security_group_id, from: a.referenced_security_group_id }],
+    destination: (a) => a.security_group_id,
+  },
+  aws_vpc_security_group_egress_rule: {
+    uses: bothGroups,
+    extends: true,
+    points: (a) => [{ to: a.referenced_security_group_id, from: a.security_group_id }],
+    destination: (a) => a.security_group_id,
+  },
   aws_subnet: { gives: (a) => subnet(a.id) },
+  // The way out of a subnet. A route belongs to a table, a table to its subnets, and what it points to (a
+  // NAT gateway, a peering) reaches the services from there.
+  aws_route_table: { gives: (a) => [pre('rtb', a.id)], uses: (a) => list(a.route).flatMap(hops) },
+  aws_route: { uses: (a) => [pre('rtb', a.route_table_id)], extends: true, attaches: hops },
+  aws_route_table_association: { uses: (a) => subnet(a.subnet_id), extends: true, attaches: (a) => [pre('rtb', a.route_table_id)] },
+  aws_nat_gateway: { gives: (a) => [pre('hop', a.id)] },
+  aws_internet_gateway: { gives: (a) => [pre('hop', a.id)] },
+  aws_vpc_peering_connection: { gives: (a) => [pre('hop', a.id)] },
   aws_kms_key: { gives: (a) => kms(a.arn) },
 
   aws_iam_role: { gives: (a) => [...role(a.arn), pre('role-name', a.name)] },
@@ -229,6 +262,23 @@ TYPES.aws_alb_listener = TYPES.aws_lb_listener
 TYPES.aws_alb_listener_rule = TYPES.aws_lb_listener_rule
 TYPES.aws_alb_target_group = TYPES.aws_lb_target_group
 TYPES.aws_elasticsearch_domain = TYPES.aws_opensearch_domain
+
+// What a service uses according to AWS (`refs` of the topology), in the same identifiers as `uses`. The name of
+// a role also carries its account (`role-name/<name>:<account>`), because a service can assume a role of
+// another account: the account of the service would be the wrong one. `:` cannot be in the name of a role.
+const serviceRole = (v) => role(v).map((id) => (id?.startsWith('role-name/') && place(v).account ? `${id}:${place(v).account}` : id))
+export function serviceRefs(raw = {}) {
+  return clean([
+    ...sg(raw.sg),
+    ...list(raw.sgVerso).map((id) => pre('sg-to', id)),
+    ...subnet(raw.subnet),
+    ...list(raw.role).flatMap(serviceRole),
+    ...list(raw.kms).flatMap(kms),
+    ...list(raw.cluster).flatMap((c) => [pre('ecs-cluster', c), pre('ecs-cluster', tail(c))]),
+    ...list(raw.taskDefinition).map((t) => pre('taskdef', family(t))),
+    ...list(raw.targetGroup).map((t) => pre('tg', t)),
+  ])
+}
 
 export const SUPPORTED_TYPES = Object.keys(TYPES).sort()
 
@@ -250,14 +300,19 @@ function readable(values, sensitive) {
 const clean = (ids) => [...new Set((ids ?? []).filter(Boolean))]
 
 // One entry per `resource_changes` item, in the same order:
-//   { status, reason?, candidates?, targets: [{ service, relation, through, account }] }
+//   { status, reason?, candidates?, targets: [{ service, relation, through, account, link? }] }
 //
 // status     mapped | new | ambiguous | unmapped
 // relation   self       the resource is the service
 //            part-of    it configures the service
 //            used-by    the service refers to it, directly or through `through` (plan addresses)
 // account    how we know it is the right account: `arn`, `option`, or `assumed` when nothing says so
-export function mapPlanResources(plan, { services = [], accounts = {}, account = null } = {}) {
+// link       `aws` when the last step is not written in the plan but read from AWS; `aws-rule` when the service
+//            does not use the security group, but has a network rule to it
+//
+// `refs` (service id → identifiers it uses, from `serviceRefs`) is what links a plan to services that live
+// in ANOTHER state: with one state per layer, the network plan does not contain a single service.
+export function mapPlanResources(plan, { services = [], accounts = {}, refs = null, account = null } = {}) {
   const items = (plan?.resource_changes ?? []).map((r) => {
     const before = readable(r?.change?.before, r?.change?.before_sensitive)
     const after = readable(r?.change?.after, r?.change?.after_sensitive)
@@ -272,7 +327,8 @@ export function mapPlanResources(plan, { services = [], accounts = {}, account =
   const planAccount = ids.size === 1 ? [...ids][0] : null
   // Names are unique only within an account: these identifiers can be plain names, the others cannot.
   const namesAreSafe = ids.size <= 1
-  const usable = (id) => namesAreSafe || !/^(role-name|taskdef|ecs-cluster|profile|rule|db-params|cluster-params|cache-params)\//.test(id)
+  const isName = (id) => /^(role-name|taskdef|ecs-cluster|profile|rule|db-params|cluster-params|cache-params)\/(?!arn:)/.test(id)
+  const usable = (id) => namesAreSafe || !isName(id)
 
   const index = new Map()
   for (const s of services) {
@@ -301,14 +357,45 @@ export function mapPlanResources(plan, { services = [], accounts = {}, account =
     return { known: [...new Map(known.map((x) => [topologyNodeId(x.service.name, x.service.account), x])).values()] }
   }
 
-  const givers = new Map()
+  const outside = new Map()
+  for (const s of refs ? services : []) {
+    for (const id of refs[topologyNodeId(s.name, s.account)] ?? []) {
+      const [, ref, owner = null] = /^(role-name\/[^:]+):(\d{12})$/.exec(id) ?? [null, id]
+      outside.set(ref, [...(outside.get(ref) ?? []), { s, owner }])
+    }
+  }
+  const chosen = account ? accountIdOf(accounts[account]) : null
+  // Services that use `ref` according to AWS. An id or an ARN is unique everywhere; a name is not, and
+  // needs the account like everything else.
+  const usersInAws = (ref, item) => {
+    const wanted = place(item.now.arn).account ?? planAccount
+    const known = []
+    for (const { s, owner } of outside.get(ref) ?? []) {
+      // IAM is global, and an ARN says whose role it is: the service can live in another account.
+      const anywhere = ref.startsWith('role/arn:') || (owner && chosen === owner)
+      if (account && !anywhere && (s.account !== account || (owner && chosen))) continue
+      if (!isName(ref)) {
+        known.push({ service: s, account: 'arn' })
+        continue
+      }
+      const real = owner ?? accountIdOf(accounts[s.account]) ?? place(s.aws?.arn).account
+      if (wanted && real && wanted !== real) continue
+      known.push({ service: s, owner, account: wanted && real ? 'arn' : account ? 'option' : 'assumed' })
+    }
+    const doubtful = new Set(known.filter((k) => k.account === 'assumed').map((k) => k.owner ?? k.service.account)).size > 1
+    return { known, doubtful }
+  }
+
   const users = new Map()
+  const pointers = new Map()
   const add = (map, id, i) => map.set(id, [...(map.get(id) ?? []), i])
   items.forEach((item, i) => {
     if (!item.spec) return
-    for (const id of clean(item.spec.gives?.(item.now))) if (usable(id)) add(givers, id, i)
     if (!item.spec.extends) for (const id of clean(item.spec.uses?.(item.now))) if (usable(id)) add(users, id, i)
     for (const id of clean(item.spec.attaches?.(item.now))) if (usable(id)) add(users, id, i)
+    for (const { to, from } of item.spec.points?.(item.now) ?? []) {
+      if (text(to) && text(from) && to !== from) pointers.set(to, [...(pointers.get(to) ?? []), { from, address: item.address }])
+    }
   })
 
   return items.map((item) => {
@@ -339,23 +426,49 @@ export function mapPlanResources(plan, { services = [], accounts = {}, account =
     // Who refers to it, through the plan. Stops at the first monitored service on each path: beyond that
     // point it is the topology that speaks, with its own evidence.
     const seen = new Set([item])
+    const elsewhere = new Map()
     const start = item.spec.extends ? item.both.flatMap((a) => item.spec.uses(a)) : item.spec.gives?.(item.now)
-    const queue = [{ ids: clean(start).filter(usable), through: [] }]
-    let looked = item.spec.extends || item.spec.gives ? clean(start).length > 0 : null
-    while (queue.length) {
-      const { ids: refs, through } = queue.shift()
-      for (const ref of refs)
-        for (const i of users.get(ref) ?? []) {
-          const user = items[i]
-          if (seen.has(user)) continue
-          seen.add(user)
-          const path = [...through, user.address]
-          const found = targets.size
-          direct(user, path)
-          if (targets.size > found && user.spec.self) continue
-          const next = user.spec.extends ? user.spec.uses(user.now) : user.spec.gives?.(user.now)
-          queue.push({ ids: clean(next).filter(usable), through: path })
+    const looked = item.spec.extends || item.spec.gives ? clean(start).length > 0 : null
+    const walk = (queue) => {
+      while (queue.length) {
+        const { ids, through } = queue.shift()
+        for (const ref of ids) {
+          const inAws = usersInAws(ref, item)
+          for (const { service, account: how } of inAws.known) {
+            const id = topologyNodeId(service.name, service.account)
+            if (inAws.doubtful) ambiguous.add(id)
+            else elsewhere.set(id, elsewhere.get(id) ?? { service: { id, name: service.name, account: service.account ?? null, type: service.aws?.type ?? null }, relation: 'used-by', through, account: how, link: 'aws' })
+          }
+          for (const i of users.get(ref) ?? []) {
+            const user = items[i]
+            if (seen.has(user)) continue
+            seen.add(user)
+            const path = [...through, user.address]
+            const found = targets.size
+            direct(user, path)
+            if (targets.size > found && user.spec.self) continue
+            const next = user.spec.extends ? user.spec.uses(user.now) : user.spec.gives?.(user.now)
+            queue.push({ ids: clean(next).filter(usable), through: path })
+          }
         }
+      }
+    }
+    walk([{ ids: clean(start).filter(usable), through: [] }])
+    // The plan explains a link better than AWS does (it names the steps): AWS adds only what is missing.
+    const merge = () => { for (const [id, t] of elsewhere) if (!targets.has(id)) targets.set(id, t) }
+    merge()
+
+    // A security group no service uses, such as the one of the VPC endpoints: what matters is who has a rule
+    // to it. Only then: for a group that has its own service, those are its dependents, and the topology
+    // already lists them.
+    const group = text(item.spec.destination?.(item.now))
+    if (group && !targets.size && !ambiguous.size) {
+      for (const { service, account: how } of usersInAws(pre('sg-to', group), item).known) {
+        const id = topologyNodeId(service.name, service.account)
+        elsewhere.set(id, { service: { id, name: service.name, account: service.account ?? null, type: service.aws?.type ?? null }, relation: 'used-by', through: [], account: how, link: 'aws-rule' })
+      }
+      walk((pointers.get(group) ?? []).map(({ from, address }) => ({ ids: sg(from), through: address === item.address ? [] : [address] })))
+      merge()
     }
 
     const found = [...targets.values()]
@@ -363,7 +476,7 @@ export function mapPlanResources(plan, { services = [], accounts = {}, account =
     if (ambiguous.size) return { status: 'ambiguous', reason: 'several-services-match', candidates: [...ambiguous].sort(), targets: [] }
     if (item.creating && (item.spec.self || !(item.spec.part || item.spec.extends))) return { status: 'new', targets: [] }
     if (looked === false || (missing && looked === null)) return { status: 'unmapped', reason: 'identity-unknown', targets: [] }
-    if (looked && !item.spec.self && !item.spec.part) return { status: 'unmapped', reason: 'no-user-in-plan', targets: [] }
+    if (looked && !item.spec.self && !item.spec.part) return { status: 'unmapped', reason: refs ? 'no-user-found' : 'no-user-in-plan', targets: [] }
     return { status: 'unmapped', reason: 'not-monitored', targets: [] }
   })
 }

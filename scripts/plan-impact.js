@@ -12,6 +12,7 @@
 // result is up to whoever reads it.
 import { readFile, writeFile } from 'node:fs/promises'
 import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
+import { serviceRefs } from '../server/terraform/planMapping.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
 
 // The logger writes info lines to stdout: here stdout is the report, everything else goes to stderr.
@@ -68,18 +69,21 @@ async function readFleet() {
   const { services, accounts, discoveryProblems } = await step('services', resolveServices)
   if (!services.length) throw new Error('no service found: check the AWS credentials, or use --inventory')
   // An IAM permission alone is not a dependency here, so the slowest pass would be read to be thrown away.
-  const edges = await step('dependencies', () => deduceTopology(services, accounts, { iam: false })).then(
-    (t) => t.edges,
+  const topology = await step('dependencies', () => deduceTopology(services, accounts, { iam: false, riferimenti: true })).then(
+    (t) => t,
     (err) => {
       console.error(`dadaguard plan-impact: topology not read: ${err.message}`)
-      return null
+      return { edges: null, refs: null }
     },
   )
   // The reasons are already on stderr, from the logger. What could not be read goes in the report: a
   // resource nobody could list must not look like a resource nobody monitors.
   const unread = (discoveryProblems ?? []).flatMap((d) => (d.problems ?? []).map((p) => ({ account: d.account ?? null, what: p.what })))
-  return { services, accounts, edges, unread }
+  return { services, accounts, edges: topology.edges, refs: topology.refs, unread }
 }
+
+// The inventory stores the references already in the form the mapping compares.
+const canonical = (fleet) => ({ ...fleet, refs: fleet.refs && Object.fromEntries(Object.entries(fleet.refs).map(([k, r]) => [k, serviceRefs(r)])) })
 
 try {
   const args = parseArgs(process.argv.slice(2))
@@ -89,7 +93,7 @@ try {
     console.error(`${inventory.services.length} services, ${inventory.edges?.length ?? 'unknown'} dependencies → ${args.exportTo}`)
   } else {
     const plan = await readJson(args.plan, 'the plan')
-    const fleet = args.inventory ? readInventory(await readJson(args.inventory, 'the inventory')) : await readFleet()
+    const fleet = args.inventory ? readInventory(await readJson(args.inventory, 'the inventory')) : canonical(await readFleet())
     if (args.account && !(args.account in fleet.accounts)) {
       throw new Error(`unknown account '${args.account}' (known: ${Object.keys(fleet.accounts).join(', ') || 'none'})`)
     }

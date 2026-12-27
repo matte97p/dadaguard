@@ -3,15 +3,17 @@
 // It lets a pipeline analyze a plan WITHOUT AWS credentials: whoever has them exports the inventory, the
 // pipeline reads it. It holds names, identifiers and account ids of the infrastructure: no environment
 // value, no secret, no credential. It is internal data all the same, see docs/terraform-plan-impact.md.
-import { accountIdOf } from './planMapping.js'
+import { accountIdOf, serviceRefs } from './planMapping.js'
+import { topologyNodeId } from '../../shared/nodeId.js'
+import { CAMPI_IDENTITA } from '../topology/identita.js'
 
 export const INVENTORY_VERSION = 1
 
 // Only what identifies a resource. A service in `services.yaml` can carry more (thresholds, health URLs,
 // paths of secrets), and none of it leaves.
-const IDENTITY = ['type', 'region', 'function', 'cluster', 'service', 'taskDefinition', 'asg', 'instance', 'instanceId', 'arn', 'name', 'queue', 'table', 'replicationGroup', 'apiName', 'id', 'bucket', 'stream', 'domain', 'endpoint']
+const IDENTITY = ['type', 'region', ...CAMPI_IDENTITA]
 
-export function buildInventory({ services = [], accounts = {}, edges = null, unread = [], now = new Date() } = {}) {
+export function buildInventory({ services = [], accounts = {}, edges = null, refs = null, unread = [], now = new Date() } = {}) {
   return {
     version: INVENTORY_VERSION,
     generatedAt: now.toISOString(),
@@ -22,6 +24,8 @@ export function buildInventory({ services = [], accounts = {}, edges = null, unr
       name: s.name,
       account: s.account ?? null,
       aws: Object.fromEntries(IDENTITY.filter((f) => typeof s.aws?.[f] === 'string').map((f) => [f, s.aws[f]])),
+      // Security groups, roles, subnets it uses: what links it to a plan of another Terraform state.
+      ...(refs ? { refs: serviceRefs(refs[topologyNodeId(s.name, s.account)]) } : {}),
     })),
     edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [], ...(e.unresolved ? { unresolved: true } : {}) })) : null,
     unread: unread.map((u) => ({ account: u.account ?? null, what: u.what })),
@@ -31,5 +35,9 @@ export function buildInventory({ services = [], accounts = {}, edges = null, unr
 export function readInventory(data) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.services)) throw new TypeError('not a Dadaguard inventory')
   if (data.version !== INVENTORY_VERSION) throw new TypeError(`inventory version ${data.version} is not supported (expected ${INVENTORY_VERSION})`)
-  return { services: data.services, accounts: data.accounts ?? {}, edges: Array.isArray(data.edges) ? data.edges : null, unread: Array.isArray(data.unread) ? data.unread : [], generatedAt: data.generatedAt ?? null }
+  // An inventory without `refs` is still good: it links shared resources only within the plan.
+  const refs = data.services.some((s) => Array.isArray(s.refs))
+    ? Object.fromEntries(data.services.map((s) => [topologyNodeId(s.name, s.account), s.refs ?? []]))
+    : null
+  return { services: data.services, refs, accounts: data.accounts ?? {}, edges: Array.isArray(data.edges) ? data.edges : null, unread: Array.isArray(data.unread) ? data.unread : [], generatedAt: data.generatedAt ?? null }
 }
