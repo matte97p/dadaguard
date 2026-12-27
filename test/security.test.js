@@ -89,3 +89,20 @@ test('roleWildcards: una inline policy non leggibile marca la copertura incomple
   assert.deepEqual(result.wide, [])
   assert.equal(result.incomplete, true)
 })
+
+test('security: il motivo della copertura mancante è localizzato in italiano e in inglese', async () => {
+  const servizio = { aws: { securityGroupIds: ['sg-1'], roleName: 'api-role' } }
+  const cieco = {
+    openSgRules: async () => { throw new Error('AccessDenied') },
+    roleWildcards: async () => { throw new Error('AccessDenied') },
+  }
+  const attesi = {
+    it: 'impossibile verificare i Security Group · impossibile verificare le policy IAM',
+    en: 'unable to verify security groups · unable to verify IAM policies',
+  }
+  for (const [lang, atteso] of Object.entries(attesi)) {
+    const r = await run(servizio, { t: makeT(lang) }, cieco)
+    assert.equal(r.status, 'unknown')
+    assert.equal(r.reason, atteso)
+  }
+})
