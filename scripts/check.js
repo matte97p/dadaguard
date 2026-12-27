@@ -58,6 +58,9 @@ try {
 
   const fail = shouldFail(services, failOn)
   if (!json) console.log(fail ? '→ FAIL' : '→ OK')
+  // Su una pipe la scrittura è asincrona: `process.exit` subito dopo tagliava il JSON a 64 KB, cioè a
+  // poche decine di servizi. La callback di una scrittura vuota arriva quando è uscito tutto il resto.
+  await new Promise((fatto) => process.stdout.write('', fatto))
   process.exit(fail ? 1 : 0)
 } catch (err) {
   console.error(`dadaguard check: ${err.message}`)
