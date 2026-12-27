@@ -73,3 +73,4 @@ secrets are read **by name only**.
   AWS-independent logic you touch — don't write tests that call AWS.
 - PRs must pass **build** (`npm run build`) and **tests** (`npm test`).
 - Keep the tone of docs and code dry and factual. Match the existing style.
+- For changes to shared contracts, architecture, security/privacy or compatibility, follow the [public RFC process](docs/rfcs/README.md) and use its template. Routine fixes do not need an RFC.
