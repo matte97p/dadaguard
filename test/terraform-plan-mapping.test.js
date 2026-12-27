@@ -172,6 +172,59 @@ test('mapping: every monitored resource type has a working identity', () => {
   }
 })
 
+test('mapping: a network rule concerns both groups, even when the other side is in another plan', () => {
+  // The rule that lets the API reach Redis is on the group of Redis, but it lives in the plan of the API.
+  const services = [svc('api', 'p', { type: 'ecs', cluster: 'c', service: 'api' })]
+  const api = res('aws_ecs_service', { name: 'api', cluster: 'c', network_configuration: [{ security_groups: ['sg-api'] }] })
+  const opened = { security_group_id: 'sg-redis', referenced_security_group_id: 'sg-api' }
+  assert.deepEqual(brief(one([res('aws_vpc_security_group_ingress_rule', opened), api], { services })), ['p::api used-by'])
+  const old = { security_group_id: 'sg-redis', source_security_group_id: 'sg-api' }
+  assert.deepEqual(brief(one([res('aws_security_group_rule', old), api], { services })), ['p::api used-by'])
+  const other = { security_group_id: 'sg-redis', referenced_security_group_id: 'sg-worker' }
+  assert.equal(one([res('aws_vpc_security_group_ingress_rule', other), api], { services }).reason, 'no-user-in-plan')
+})
+
+test('mapping: resources attached to a service, or shared by it, one by one', () => {
+  const A = (s, r) => `arn:aws:${s}:eu-west-1:111122223333:${r}`
+  const listener = A('elasticloadbalancing', 'listener/app/web/50dc6c495c0c9188/0467ef3c8400ae65')
+  const ecs = [{ type: 'ecs', cluster: 'c', service: 's' }, 'aws_ecs_service', { name: 's', cluster: A('ecs', 'cluster/c') }]
+  const ec2 = [{ type: 'ec2', instanceId: 'i-1' }, 'aws_instance', { id: 'i-1', iam_instance_profile: 'prof' }]
+  const db = [{ type: 'rds', cluster: 'd' }, 'aws_rds_cluster', { cluster_identifier: 'd', db_cluster_parameter_group_name: 'pg' }]
+  const fnc = [{ type: 'lambda', function: 'f' }, 'aws_lambda_function', { function_name: 'f' }]
+  const cases = [
+    ['aws_appautoscaling_target', { resource_id: 'service/c/s' }, ecs, 'part-of'],
+    ['aws_appautoscaling_policy', { resource_id: 'service/c/s' }, ecs, 'part-of'],
+    ['aws_ecs_cluster', { name: 'c', arn: A('ecs', 'cluster/c') }, ecs, 'used-by'],
+    ['aws_lb_listener_certificate', { listener_arn: listener }, [{ type: 'alb', name: 'web' }], 'part-of'],
+    ['aws_lb_target_group_attachment', { target_group_arn: 'tg', target_id: 'i-1' }, ec2, 'part-of'],
+    ['aws_volume_attachment', { instance_id: 'i-1' }, ec2, 'part-of'],
+    ['aws_iam_instance_profile', { name: 'prof', role: 'r' }, ec2, 'used-by'],
+    ['aws_rds_cluster_parameter_group', { name: 'pg' }, db, 'used-by'],
+    ['aws_rds_cluster_endpoint', { cluster_identifier: 'd' }, db, 'part-of'],
+    ['aws_lambda_function_url', { function_name: 'f' }, fnc, 'part-of'],
+    ['aws_sqs_queue_redrive_allow_policy', { queue_url: 'https://sqs.eu-west-1.amazonaws.com/111122223333/q' }, [{ type: 'sqs', queue: 'q' }], 'part-of'],
+    ['aws_s3_bucket_object_lock_configuration', { bucket: 'b' }, [{ type: 's3', bucket: 'b' }], 'part-of'],
+  ]
+  for (const [type, before, [aws, ownerType, owner], relation] of cases) {
+    const plan = [res(type, before), ...(ownerType ? [res(ownerType, owner)] : [])]
+    assert.deepEqual(brief(one(plan, { services: [svc('x', 'p', aws)] })), [`p::x ${relation}`], type)
+  }
+})
+
+test('mapping: a schedule rule reaches the function through its target, and only on the same bus', () => {
+  const services = [svc('f', 'p', { type: 'lambda', function: 'f' })]
+  const target = (bus) => res('aws_cloudwatch_event_target', { rule: 'nightly', event_bus_name: bus, arn: 'arn:aws:lambda:eu-west-1:111122223333:function:f' })
+  const m = one([res('aws_cloudwatch_event_rule', { name: 'nightly', event_bus_name: 'default' }), target('default')], { services })
+  assert.deepEqual([brief(m)[0], m.targets[0].through], ['p::f used-by', ['aws_cloudwatch_event_target.x']])
+  assert.equal(one([res('aws_cloudwatch_event_rule', { name: 'nightly', event_bus_name: 'other' }), target('default')], { services }).status, 'unmapped')
+})
+
+test('mapping: a role reaches an instance through its profile', () => {
+  const services = [svc('box', 'p', { type: 'ec2', instanceId: 'i-1' })]
+  const plan = [res('aws_iam_role_policy', { role: 'r' }), res('aws_iam_instance_profile', { name: 'prof', role: 'r' }), res('aws_instance', { id: 'i-1', iam_instance_profile: 'prof' })]
+  assert.deepEqual(brief(one(plan, { services })), ['p::box used-by'])
+})
+
 test('plan JSON: an unsupported major format is refused, a newer minor is not', () => {
   assert.throws(() => parseTerraformPlan({ format_version: '2.0', resource_changes: [] }), /format_version 2\.x is not supported/)
   assert.doesNotThrow(() => parseTerraformPlan({ format_version: '1.9', resource_changes: [] }))

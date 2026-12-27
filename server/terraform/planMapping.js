@@ -74,6 +74,18 @@ const role = (v) => [pre('role', v), text(v)?.startsWith('arn:') ? pre('role-nam
 // services that use it, through references written in the plan itself.
 // The target of a schedule: a task definition, a function, or something we do not monitor.
 const scheduled = (td, arn) => (td ? [['ecs-scheduled', td]] : text(arn)?.includes(':function:') ? [['lambda', functionName(arn)]] : [])
+// What an autoscaling rule moves: `service/<cluster>/<service>`, `table/<name>`, `cluster:<name>`.
+function scaled(a) {
+  const id = text(a.resource_id) ?? ''
+  const [kind, x, y] = id.split('/')
+  if (kind === 'service') return [['ecs', ecsKey(x, y)]]
+  if (kind === 'table') return [['dynamodb', text(x)]]
+  if (id.startsWith('cluster:')) return [['rds', pre('cluster', id.slice('cluster:'.length))]]
+  return id ? [] : [['ecs', null]]
+}
+const rule = (bus, name) => (text(name) ? `rule/${text(bus) ? tail(bus) : 'default'}/${name}` : null)
+const bothGroups = (a) => [...sg(a.security_group_id), ...sg(a.referenced_security_group_id)]
+const queuePart = { part: (a) => [['sqs', text(a.queue_url) ? tail(a.queue_url) : null]] }
 const s3Part = { part: (a) => [['s3', text(a.bucket)]] }
 const TYPES = {
   aws_lambda_function: {
@@ -84,17 +96,24 @@ const TYPES = {
   aws_lambda_permission: { part: (a) => [['lambda', functionName(a.function_name)]] },
   aws_lambda_event_source_mapping: { part: (a) => [['lambda', functionName(a.function_arn) ?? functionName(a.function_name)]] },
   aws_lambda_function_event_invoke_config: { part: (a) => [['lambda', functionName(a.function_name)]] },
+  aws_lambda_function_url: { part: (a) => [['lambda', functionName(a.function_name)]] },
   aws_lambda_provisioned_concurrency_config: { part: (a) => [['lambda', functionName(a.function_name)]] },
 
   aws_ecs_service: {
     self: (a) => ['ecs', ecsKey(a.cluster, a.name)],
     uses: (a) => [
+      pre('ecs-cluster', a.cluster),
       pre('taskdef', family(a.task_definition)),
       ...sg(block(a.network_configuration).security_groups),
       ...subnet(block(a.network_configuration).subnets),
       ...list(a.load_balancer).map((l) => pre('tg', l?.target_group_arn)),
     ],
   },
+  // A service refers to its cluster by ARN, or by name when it was imported that way.
+  aws_ecs_cluster: { gives: (a) => [pre('ecs-cluster', a.arn), pre('ecs-cluster', a.name)] },
+  aws_appautoscaling_target: { part: scaled },
+  aws_appautoscaling_policy: { part: scaled },
+  aws_appautoscaling_scheduled_action: { part: scaled },
   aws_ecs_task_definition: {
     part: (a) => [['ecs-scheduled', text(a.family)]],
     gives: (a) => [pre('taskdef', a.family)],
@@ -107,7 +126,9 @@ const TYPES = {
       return scheduled(td, target.arn)
     },
   },
+  aws_cloudwatch_event_rule: { gives: (a) => [rule(a.event_bus_name, a.name)] },
   aws_cloudwatch_event_target: {
+    attaches: (a) => [rule(a.event_bus_name, a.rule)],
     part: (a) => {
       const td = family(block(a.ecs_target).task_definition_arn)
       return scheduled(td, a.arn)
@@ -118,22 +139,44 @@ const TYPES = {
     self: (a) => ['asg', text(a.name)],
     uses: (a) => [pre('lt', block(a.launch_template).id), ...subnet(a.vpc_zone_identifier), ...list(a.target_group_arns).map((t) => pre('tg', t))],
   },
-  aws_launch_template: { gives: (a) => [pre('lt', a.id)], uses: (a) => sg(a.vpc_security_group_ids) },
-  aws_instance: { self: (a) => ['ec2', text(a.id)], uses: (a) => [...sg(a.vpc_security_group_ids), pre('subnet', a.subnet_id)] },
+  aws_launch_template: {
+    gives: (a) => [pre('lt', a.id)],
+    uses: (a) => [...sg(a.vpc_security_group_ids), pre('profile', block(a.iam_instance_profile).name), pre('profile', block(a.iam_instance_profile).arn)],
+  },
+  aws_instance: { self: (a) => ['ec2', text(a.id)], uses: (a) => [...sg(a.vpc_security_group_ids), pre('subnet', a.subnet_id), pre('profile', a.iam_instance_profile)] },
+  aws_volume_attachment: { part: (a) => [['ec2', text(a.instance_id)]] },
+  aws_eip_association: { part: (a) => (text(a.instance_id) ? [['ec2', a.instance_id]] : []) },
 
-  aws_db_instance: { self: (a) => ['rds', pre('instance', a.identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id)] },
-  aws_rds_cluster: { self: (a) => ['rds', pre('cluster', a.cluster_identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id)] },
-  aws_rds_cluster_instance: { self: (a) => ['rds', pre('instance', a.identifier)], part: (a) => [['rds', pre('cluster', a.cluster_identifier)]] },
+  aws_db_instance: { self: (a) => ['rds', pre('instance', a.identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('db-params', a.parameter_group_name)] },
+  aws_rds_cluster: { self: (a) => ['rds', pre('cluster', a.cluster_identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('cluster-params', a.db_cluster_parameter_group_name)] },
+  aws_rds_cluster_instance: {
+    self: (a) => ['rds', pre('instance', a.identifier)],
+    part: (a) => [['rds', pre('cluster', a.cluster_identifier)]],
+    uses: (a) => [pre('db-params', a.db_parameter_group_name)],
+  },
+  aws_rds_cluster_endpoint: { part: (a) => [['rds', pre('cluster', a.cluster_identifier)]] },
+  aws_db_parameter_group: { gives: (a) => [pre('db-params', a.name)] },
+  aws_rds_cluster_parameter_group: { gives: (a) => [pre('cluster-params', a.name)] },
 
   aws_lb: { self: (a) => ['alb', lbName(a.arn) ?? text(a.name)], uses: (a) => [...sg(a.security_groups), ...subnet(a.subnets)] },
   aws_lb_listener: { part: (a) => [['alb', lbName(a.load_balancer_arn)]], uses: (a) => list(a.default_action).map((d) => pre('tg', d?.target_group_arn)) },
+  aws_lb_listener_certificate: { part: (a) => [['alb', lbName(a.listener_arn)]] },
   aws_lb_listener_rule: { part: (a) => [['alb', lbName(a.listener_arn)]], uses: (a) => list(a.action).map((d) => pre('tg', d?.target_group_arn)) },
   aws_lb_target_group: { part: (a) => list(a.load_balancer_arns).map((arn) => ['alb', lbName(arn)]), gives: (a) => [pre('tg', a.arn)] },
 
+  aws_lb_target_group_attachment: {
+    part: (a) => (text(a.target_id)?.startsWith('i-') ? [['ec2', a.target_id]] : []),
+    uses: (a) => [pre('tg', a.target_group_arn)],
+    extends: true,
+  },
+
   aws_sqs_queue: { self: (a) => ['sqs', text(a.name)], uses: (a) => kms(a.kms_master_key_id) },
-  aws_sqs_queue_policy: { part: (a) => [['sqs', text(a.queue_url) ? tail(a.queue_url) : null]] },
+  aws_sqs_queue_policy: queuePart,
+  aws_sqs_queue_redrive_policy: queuePart,
+  aws_sqs_queue_redrive_allow_policy: queuePart,
   aws_dynamodb_table: { self: (a) => ['dynamodb', text(a.name)], uses: (a) => kms(block(a.server_side_encryption).kms_key_arn) },
-  aws_elasticache_replication_group: { self: (a) => ['elasticache', pre('group', a.replication_group_id)], uses: (a) => [...sg(a.security_group_ids), ...kms(a.kms_key_id)] },
+  aws_elasticache_replication_group: { self: (a) => ['elasticache', pre('group', a.replication_group_id)], uses: (a) => [...sg(a.security_group_ids), ...kms(a.kms_key_id), pre('cache-params', a.parameter_group_name)] },
+  aws_elasticache_parameter_group: { gives: (a) => [pre('cache-params', a.name)] },
   aws_elasticache_cluster: {
     self: (a) => ['elasticache', pre('cluster', a.cluster_id)],
     part: (a) => (text(a.replication_group_id) ? [['elasticache', pre('group', a.replication_group_id)]] : []),
@@ -155,7 +198,9 @@ const TYPES = {
   aws_s3_bucket_acl: s3Part,
   aws_s3_bucket_cors_configuration: s3Part,
   aws_s3_bucket_lifecycle_configuration: s3Part,
+  aws_s3_bucket_logging: s3Part,
   aws_s3_bucket_notification: s3Part,
+  aws_s3_bucket_object_lock_configuration: s3Part,
   aws_s3_bucket_ownership_controls: s3Part,
   aws_s3_bucket_policy: s3Part,
   aws_s3_bucket_public_access_block: s3Part,
@@ -165,15 +210,18 @@ const TYPES = {
   aws_s3_bucket_website_configuration: s3Part,
 
   aws_security_group: { gives: (a) => sg(a.id) },
-  aws_security_group_rule: { uses: (a) => sg(a.security_group_id), extends: true },
-  aws_vpc_security_group_ingress_rule: { uses: (a) => sg(a.security_group_id), extends: true },
-  aws_vpc_security_group_egress_rule: { uses: (a) => sg(a.security_group_id), extends: true },
+  // A rule concerns BOTH groups. «Redis accepts the API» is written on the group of Redis, often from the
+  // plan of the API: removing it cuts the API off, and Redis is not even in that plan.
+  aws_security_group_rule: { uses: (a) => [...sg(a.security_group_id), ...sg(a.source_security_group_id)], extends: true },
+  aws_vpc_security_group_ingress_rule: { uses: bothGroups, extends: true },
+  aws_vpc_security_group_egress_rule: { uses: bothGroups, extends: true },
   aws_subnet: { gives: (a) => subnet(a.id) },
   aws_kms_key: { gives: (a) => kms(a.arn) },
 
   aws_iam_role: { gives: (a) => [...role(a.arn), pre('role-name', a.name)] },
   aws_iam_role_policy: { uses: (a) => [pre('role-name', a.role)], extends: true },
   aws_iam_role_policy_attachment: { uses: (a) => [pre('role-name', a.role)], extends: true, attaches: (a) => [pre('policy', a.policy_arn)] },
+  aws_iam_instance_profile: { gives: (a) => [pre('profile', a.name), pre('profile', a.arn)], uses: (a) => [pre('role-name', a.role)] },
   aws_iam_policy: { gives: (a) => [pre('policy', a.arn)] },
 }
 TYPES.aws_alb = TYPES.aws_lb
@@ -222,9 +270,9 @@ export function mapPlanResources(plan, { services = [], accounts = {}, account =
   // Data sources are left out: they often read another account on purpose.
   const ids = new Set(items.filter((i) => i.managed).map((i) => place(i.now.arn).account).filter(Boolean))
   const planAccount = ids.size === 1 ? [...ids][0] : null
-  // Names of roles and task definitions are unique only within an account.
+  // Names are unique only within an account: these identifiers can be plain names, the others cannot.
   const namesAreSafe = ids.size <= 1
-  const usable = (id) => namesAreSafe || !/^(role-name|taskdef)\//.test(id)
+  const usable = (id) => namesAreSafe || !/^(role-name|taskdef|ecs-cluster|profile|rule|db-params|cluster-params|cache-params)\//.test(id)
 
   const index = new Map()
   for (const s of services) {
