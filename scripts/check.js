@@ -11,7 +11,7 @@
 //
 // Auth AWS come la dashboard: profili/SSO in locale, ruolo dell'istanza in CI/cloud.
 import { getStatus } from '../server/status.js'
-import { shouldFail } from '../server/cliPolicy.js'
+import { matchesServiceFilter, shouldFail } from '../server/cliPolicy.js'
 
 const argv = process.argv.slice(2)
 const has = (f) => argv.includes(f)
@@ -31,7 +31,10 @@ const SYM = { up: '✓', degraded: '!', down: '✗', idle: '·', disabled: '·',
 try {
   const status = await getStatus(lang)
   let services = status.services
-  if (svc) services = services.filter((s) => s.name === svc || s.name.includes(svc))
+  if (svc) {
+    if (!matchesServiceFilter(services, svc)) throw new Error(`no service matched --service '${svc}'`)
+    services = services.filter((s) => s.name === svc || s.name.includes(svc))
+  }
 
   if (json) {
     console.log(JSON.stringify({ generatedAt: status.generatedAt, mode: status.mode, services }, null, 2))
