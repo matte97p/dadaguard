@@ -82,6 +82,36 @@ test('ECS comandato via API: servono cluster e nome, con lo stesso prefisso', ()
   assert.deepEqual(bersagliEcs(leggiEnv([{ nome: 'A_CLUSTER', valore: 'c' }, { nome: 'A_SERVICE', valore: 's' }])), [{ tipo: 'ecs', prefisso: 'a', nome: 's', cluster: 'c' }])
 })
 
+test('un\'email non è un indirizzo, un URL con le credenziali sì', () => {
+  const letto = (v) => leggiEnv([{ nome: 'X', valore: v }]).map((x) => x.valore.trim().replace(/\s+/g, ' '))
+  for (const v of ['posta@acme.example', 'mario.rossi+cron@posta.acme.example', 'mailto:posta@acme.example', 'a@uno.example, b@due.example;c@tre.example']) {
+    assert.doesNotMatch(letto(v).join(''), /example/, v)
+  }
+  assert.deepEqual(letto('Acme <posta@acme.example>'), ['acme < >'])
+  assert.deepEqual(letto('https://api.acme.example/invia?da=posta@partner.example'), ['https://api.acme.example/invia?da='])
+  for (const v of [
+    'postgres://utente:password@db.acme.example/ordini',
+    'postgres://utente:pass,word@db.acme.example:5432/ordini',
+    'https://chiave@errori.acme.example/42',
+    'mongodb://u:p@uno.acme.example:27017,due.acme.example:27017/x',
+    'utente:password@db.acme.example:5432',
+    'utente:password@db.acme.example',
+    'git@codice.acme.example:acme/repo.git',
+  ]) assert.deepEqual(letto(v), [v], v)
+})
+
+test('chi può chiamare un servizio non è una sua dipendenza', () => {
+  const web = { type: 'cloudfront', ids: ['app.acme.example'] }
+  const origine = 'https://app.acme.example,https://admin.acme.example'
+  for (const nome of ['CORS_ALLOWED_ORIGINS', 'OAUTH_REDIRECT_ALLOWED_ORIGINS', 'CORS_ORIGIN', 'ACCESS_CONTROL_ALLOW_ORIGIN', 'ALLOWED_HOSTS', 'CSRF_TRUSTED_ORIGINS']) {
+    assert.deepEqual(leggiEnv([{ nome, valore: origine }]), [], nome)
+    assert.equal(cita({ [nome]: origine }, web), false, nome)
+  }
+  assert.deepEqual(leggiEnv([{ nome: 'SETTINGS', valore: '{"cors":{"allowedOrigins":["https://app.acme.example"]},"apiUrl":"https://api.acme.example"}' }]).map((x) => x.nome), ['settings_api_url'])
+  // L'origine di una CDN o un proxy per il CORS sono invece macchine a cui ci si collega.
+  for (const nome of ['APP_URL', 'CDN_ORIGIN', 'CORS_PROXY_URL']) assert.equal(cita({ [nome]: origine }, web), true, nome)
+})
+
 test('risorse citate: gli URL delle code diventano ARN, anche dentro un JSON', () => {
   assert.deepEqual([...arnCitati([
     { nome: 'TARGETS', valore: '{"jobs":{"queueUrl":"https://sqs.eu-west-1.amazonaws.com/111122223333/acme-jobs"}}' },
@@ -225,4 +255,12 @@ test('un load balancer citato su una porta che non si conosce: dietro non si va 
   assert.equal(dipendentiConPercorso('p::acme-int', edges).get('p::acme-job').evidence, 'configured')
   // E l'inventario se lo porta dietro.
   assert.ok(buildInventory({ edges }).edges.some((e) => e.unresolved && e.source === 'p::acme-job'))
+})
+
+test('email e origini ammesse non creano sistemi esterni, un database con le credenziali sì', async () => {
+  const { edges, extraNodes } = await conFlotta([{ name: 'avvisi', account: 'p', aws: { type: 'lambda', function: 'avvisi' } }], {
+    avvisi: { FROM_EMAIL: 'posta@example.com', RECIPIENTS: 'a@partner.com', CORS_ALLOWED_ORIGINS: 'https://app.vetrina.com', DATABASE_URL: 'postgres://u:p@db.fornitore.com:5432/x' },
+  })
+  assert.deepEqual(extraNodes.map((n) => n.id), ['ext:host:fornitore.com'])
+  assert.deepEqual(edges, [{ source: 'p::avvisi', target: 'ext:host:fornitore.com', vias: ['env'] }])
 })

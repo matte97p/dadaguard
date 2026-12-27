@@ -21,6 +21,9 @@
 //     senza quel task funziona lo stesso. E un JSON con cluster e nome di tanti servizi è un elenco di cose da
 //     tenere d'occhio o da aggiornare, non di cose da cui si dipende: la coppia vale solo fra variabili vere
 //   - chi legge i LOG di un altro (`LOG_GROUP=…`): il registro resta, anche a servizio fermo
+//   - chi può CHIAMARE questo servizio (`CORS_ALLOWED_ORIGINS=…`, `ALLOWED_HOSTS=…`): l'arco andrebbe nell'altro
+//     verso, e nemmeno quello è certo, perché un permesso non è un uso
+//   - a chi SCRIVE: `posta@example.com` è un destinatario, non una macchina a cui ci si collega
 // In un DOCUMENTO su più righe (la configurazione di un agente in una variabile sola) contano gli indirizzi,
 // tolti i commenti: tutto il resto è prosa.
 //
@@ -51,7 +54,15 @@ const SOLO_INDIRIZZO = new Set(['ecs', 'ecs-scheduled', 'alb'])
 const parolaComune = (id) => /^[a-z]+$/.test(id)
 const senzaCommenti = (v) => (v.includes('\n') ? v.replace(/(^|\s)#.*$/gm, '$1') : v)
 
-// Le variabili come coppie nome/valore, minuscole, commenti tolti. Un oggetto JSON in una variabile vale
+// Toglie le email e lascia gli indirizzi con le credenziali davanti, che hanno anche loro una `@`:
+// `postgres://u:p@db.acme.com`, `u:p@db.acme.com:5432`, `git@codice.acme.example:repo`. Un URL
+// si salta intero, tranne i parametri dopo `?`. Fuori da un URL è un'email solo ciò che non ha un `utente:` prima né
+// una porta o un percorso dopo.
+const URL_O_EMAIL = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>,;?]*|(?<![\w.+-]|[^\s:]:)(?:mailto:)?[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-]|\.[a-z0-9]|[:/])/g
+const senzaEmail = (v) => (v.includes('@') ? v.replace(URL_O_EMAIL, (m) => (m.includes('://') ? m : ' ')) : v)
+const CHI_CHIAMA = /(^|_)(cors|allow|allowed|trusted)_(\w+_)?(origins?|hosts?|domains?)(_|$)/
+
+// Le variabili come coppie nome/valore, minuscole, senza commenti, email ed elenchi di chi può chiamare. Un oggetto JSON in una variabile vale
 // come tante variabili, una per proprietà: `{"table":"orders"}` dice la stessa cosa di `TABLE=orders`.
 // Accetta anche una stringa sola, `NOME=valore` o senza nome.
 export function leggiEnv(env) {
@@ -59,9 +70,10 @@ export function leggiEnv(env) {
   const voci = typeof env === 'string' ? [{ nome: nomeSolo, valore: valoreSolo }] : (env ?? [])
   const out = []
   const aggiungi = (nome, valore, json = false) => {
-    const v = senzaCommenti(String(valore ?? '')).toLowerCase()
+    const v = senzaEmail(senzaCommenti(String(valore ?? '')).toLowerCase())
     // `queueUrl` in un JSON e `QUEUE_URL` in una variabile sono lo stesso nome.
-    if (v.trim()) out.push({ nome: nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase(), valore: v, ...(json ? { json } : {}) })
+    const n = nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
+    if (v.trim() && !CHI_CHIAMA.test(n)) out.push({ nome: n, valore: v, ...(json ? { json } : {}) })
   }
   const foglie = (nome, x) => {
     if (typeof x === 'string') aggiungi(nome, x, true)

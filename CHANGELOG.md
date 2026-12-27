@@ -6,6 +6,10 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **Un indirizzo email in una variabile non è più una dipendenza** (27/12/2026). `posta@example.com` creava una
+  freccia verso `example.com`, come se il servizio ci si collegasse. Lo stesso facevano le origini ammesse
+  (`CORS_ALLOWED_ORIGINS`), che dicono chi può chiamare il servizio e non chi chiama lui. Gli URL con le
+  credenziali restano.
 - **I cron su ECS compaiono fra chi soffre se un database o una cache si ferma** (27/12/2026). La topologia
   non leggeva nulla di ciò che usa un task schedulato, e un cron risultava senza dipendenze. Ora variabili e
   ruoli arrivano dalla task definition, security group e subnet dallo schedule. Vale anche per
