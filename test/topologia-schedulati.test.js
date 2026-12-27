@@ -44,6 +44,7 @@ test('un task schedulato dipende da ciò che nominano le sue variabili e da chi 
   assert.deepEqual(refs['p::acme-report'], {
     subnet: ['subnet-a'], cluster: [arn('ecs', 'cluster/acme')], taskDefinition: [td('acme-report')],
     role: [arn('iam', 'role/acme-report'), arn('iam', 'role/exec')], sg: ['sg-cron'],
+    host: ['acme-orders.abc.eu-west-1.rds.amazonaws.com'],
   })
 })
 

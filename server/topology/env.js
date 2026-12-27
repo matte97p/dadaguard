@@ -205,6 +205,11 @@ export function arnCitati(env) {
 const RUOLO = /arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=.@/-]+/g
 export const ruoliCitati = (env) => [...new Set((env ?? []).flatMap(({ valore }) => senzaCommenti(String(valore ?? '')).match(RUOLO) ?? []))]
 
+// Gli host AWS di database, cache, domini di ricerca e load balancer citati. Se nessuno di quelli monitorati ha
+// quell'indirizzo, qui resta comunque scritto chi lo usa. Pura/testabile.
+const HOST_RISORSA = /(?<![\w.-])[a-z0-9][a-z0-9.-]*\.(?:rds|cache|es|elb)\.amazonaws\.com(?![\w-])/g
+export const hostCitati = (env) => [...new Set(leggiEnv(env).flatMap(({ valore }) => valore.match(HOST_RISORSA) ?? []))]
+
 // Quali servizi sono citati. Ogni candidato ha `ids` (tutti gli identificativi) e, se si sanno, `type` e
 // `nomi`: gli identificativi veri della risorsa, senza il nome che il servizio ha qui da noi, che nessuna
 // configurazione è tenuta a conoscere. `ecs` = { cluster, nome } per i servizi e i task ECS.

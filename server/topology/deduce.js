@@ -23,9 +23,9 @@
 //
 // Ogni sorgente è isolata in try/catch: un permesso mancante non rompe nulla, semplicemente
 // non produce quegli archi. I VALORI delle env var sono usati solo per il match a runtime e
-// non vengono MAI restituiti al client né salvati (coerente con "secret solo per nome"). Un'eccezione sola:
-// gli ARN dei ruoli IAM citati, che con `riferimenti: true` finiscono in `refs` (e quindi nell'inventario di
-// plan:impact, mai nel browser). Sono identificativi, come quelli dei ruoli che AWS dice in chiaro.
+// non vengono MAI restituiti al client né salvati (coerente con "secret solo per nome"). Due eccezioni:
+// gli ARN dei ruoli IAM e gli host AWS citati (un database, una cache), che con `riferimenti: true` finiscono in
+// `refs` (e quindi nell'inventario di plan:impact, mai nel browser). Sono identificativi che AWS dice in chiaro.
 import {
   LambdaClient,
   GetFunctionConfigurationCommand,
@@ -55,7 +55,7 @@ import {
 import { clientOpts } from '../runtime/awsClient.js'
 import { mapLimit } from '../util/pool.js'
 import { CAMPI_IDENTITA } from './identita.js'
-import { arnCitati, famigliaTask, ruoliCitati, servizioCitato, testoEnv } from './env.js'
+import { arnCitati, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
 
 // Tetto alle chiamate in volo. `Promise.all` su tutti i servizi ne apriva 78 insieme, e sopra ~10
 // richieste al secondo per account AWS non risponde più veloce: mette in coda e fa ritentare, quindi il
@@ -732,7 +732,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   const daEnv = (s, self, env) => {
     for (const t of matchEnvTargets(env, self, idList, domini)) push(keyOf(s), t.key, 'env')
     citati.push([keyOf(s), arnCitati(env)])
-    nota(keyOf(s), { role: ruoliCitati(env) })
+    nota(keyOf(s), { role: ruoliCitati(env), host: hostCitati(env) })
     const testo = testoEnv(env)
     perEndpoint(keyOf(s), testo)
     // Sistemi di terze parti nominati nella configurazione (Supabase, ClickHouse, un endpoint di ricerca…):
