@@ -37,6 +37,25 @@ test('computeOverall: tutto up → nessuna causa', () => {
   assert.deepEqual(r.causes, [])
 })
 
+test('computeOverall: unknown vince su idle indipendentemente dall’ordine', () => {
+  const unknownFirst = computeOverall({
+    alarms: { key: 'alarms', status: 'unknown' },
+    runtime: { key: 'runtime', status: 'idle' },
+  })
+  const idleFirst = computeOverall({
+    runtime: { key: 'runtime', status: 'idle' },
+    alarms: { key: 'alarms', status: 'unknown' },
+  })
+  assert.equal(unknownFirst.overall, 'unknown')
+  assert.equal(idleFirst.overall, 'unknown')
+})
+
+test('computeOverall: unknown vince su disabled, ma idle/disabled da soli restano invariati', () => {
+  assert.equal(computeOverall({ alarms: { key: 'alarms', status: 'unknown' }, backups: { key: 'backups', status: 'disabled' } }).overall, 'unknown')
+  assert.equal(computeOverall({ runtime: { key: 'runtime', status: 'idle' } }).overall, 'idle')
+  assert.equal(computeOverall({ runtime: { key: 'runtime', status: 'disabled' } }).overall, 'disabled')
+})
+
 test('computeOverall: un check degraded → il badge punta a quel check', () => {
   const r = computeOverall({
     runtime: { key: 'runtime', status: 'up' },
