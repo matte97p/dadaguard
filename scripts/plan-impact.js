@@ -85,6 +85,9 @@ try {
     const report = analyzePlanImpact(plan, { ...fleet, account: args.account ?? null })
     print(args.json ? JSON.stringify(report, null, 2) : formatPlanImpact(report))
   }
+  // Writing to a pipe is asynchronous: exiting right away cut a large report at 64 KB. The callback of an
+  // empty write comes after everything before it is out.
+  await new Promise((done) => process.stdout.write('', done))
   process.exit(0)
 } catch (err) {
   console.error(`dadaguard plan-impact: ${err.message}`)

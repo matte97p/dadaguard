@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { analyzePlanImpact, effectOf, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
@@ -130,6 +131,23 @@ test('plan:impact CLI: offline, text and JSON', () => {
   assert.equal(text.stderr, '')
   const json = cli(['-', '--inventory', INVENTORY, '--json'], { env, input: readFileSync(PLAN) })
   assert.deepEqual(JSON.parse(json.stdout), JSON.parse(JSON.stringify(report)))
+})
+
+test('plan:impact CLI: a large report arrives whole, even to a slow reader', async () => {
+  const resource_changes = Array.from({ length: 600 }, (_, i) => ({
+    address: `aws_lambda_function.f["${i}"]`, mode: 'managed', type: 'aws_lambda_function',
+    change: { actions: ['update'], before: { function_name: `f${i}`, memory_size: 1 }, after: { function_name: `f${i}`, memory_size: 2 } },
+  }))
+  const p = spawn(process.execPath, [path('../scripts/plan-impact.js'), '-', '--inventory', INVENTORY, '--json'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const exit = new Promise((r) => p.on('exit', r))
+  p.stdin.end(JSON.stringify({ resource_changes }))
+  // Nobody reads until the pipe is full: that is where the early exit used to cut.
+  await Promise.race([exit, wait(1500)])
+  let out = ''
+  for await (const chunk of p.stdout) out += chunk
+  assert.ok(out.length > 65_536)
+  assert.equal(JSON.parse(out).changes.length, 600)
+  assert.equal(await exit, 0)
 })
 
 test('plan:impact CLI: errors exit 2, on stderr, without quoting the plan', () => {
