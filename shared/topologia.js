@@ -71,7 +71,9 @@ export function dipendentiConPercorso(chiave, edges = []) {
     for (const [nodo, info] of fronte) {
       for (const e of usati) {
         if (e.target !== nodo || e.source === chiave || trovati.has(e.source)) continue
-        const prova = provaDi(e.vias)
+        // Un load balancer citato senza sapere chi risponde dietro: che dipenda dal load balancer è certo, che
+        // dipenda da questo servizio là dietro no.
+        const prova = e.unresolved && info.hops > 0 ? 'inferred' : provaDi(e.vias)
         const nuovo = {
           hops: info.hops + 1,
           evidence: piuDebole(info.evidence, prova),

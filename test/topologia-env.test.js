@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { servizioCitato, leggiEnv, indirizzi } from '../server/topology/env.js'
+import { arnCitati, bersagliEcs, servizioCitato, leggiEnv, indirizzi } from '../server/topology/env.js'
 import { deduceTopology, dominiPropri, identifiers } from '../server/topology/deduce.js'
+import { dipendentiConPercorso } from '../shared/topologia.js'
+import { buildInventory } from '../server/terraform/inventory.js'
 import { awsFinto } from './awsFinto.js'
 
 // CHE COSA PROVA UNA DIPENDENZA. Un arco falso qui ne porta altri a catena: chi dipende da quel servizio
@@ -51,6 +53,42 @@ test('un servizio ECS si raggiunge per indirizzo: il suo nome da solo non è un 
   for (const v of [{ U: 'http://acme-web:8080/x' }, { U: 'acme-web:8080' }, { U: 'https://acme-web.acme.internal' }, { D: 'host=acme-web port=5432' }, { D: 'postgres://u:p@acme-web:5432/db' }]) {
     assert.equal(cita(v, ecs('acme-web')), true, JSON.stringify(v))
   }
+})
+
+test('ECS comandato via API: servono cluster e nome, con lo stesso prefisso', () => {
+  const web = { ...ecs('backend'), ecs: { nome: 'backend', cluster: 'acme' } }
+  const report = { type: 'ecs-scheduled', ids: ['acme-report'], ecs: { nome: 'acme-report', cluster: 'acme' } }
+  // Chi lancia un task o accende un servizio ne ha bisogno: anche una parola comune, qui, è un nome esatto.
+  assert.equal(cita({ REPORT_CLUSTER: 'acme', REPORT_TASK_FAMILY: 'acme-report' }, report), true)
+  assert.equal(cita({ REPORT_CLUSTER: 'acme', REPORT_TASK_DEFINITION: 'acme-report:12' }, report), true)
+  assert.equal(cita({ DEMO_ECS_CLUSTER: 'arn:aws:ecs:eu-west-1:111122223333:cluster/acme', DEMO_ECS_SERVICE_NAME: 'backend' }, web), true)
+  assert.equal(cita({ SETTINGS: '{"demo":{"clusterName":"acme","serviceName":"backend"}}' }, web), true)
+  // Un guardiano: agisce sul task, ma senza funziona lo stesso.
+  assert.equal(cita({ CLUSTER: 'acme', FAMILY: 'acme-report' }, report), false)
+  assert.equal(cita({ FAMILY: 'acme-report' }, report), false)
+  // Metà coppia, prefissi diversi, un altro cluster, un elenco, un log group: niente.
+  for (const v of [
+    { DEMO_SERVICE: 'backend' },
+    { DEMO_CLUSTER: 'acme', OTEL_SERVICE_NAME: 'backend' },
+    { DEMO_CLUSTER: 'altro', DEMO_SERVICE: 'backend' },
+    { DEMO_CLUSTER: 'acme', DEMO_SERVICES: 'backend,web' },
+    { DEMO_CLUSTER: 'acme', DEMO_SERVICE: 'backend,web' },
+    { DEMO_CLUSTER: 'acme', DEMO_LOG_GROUP: '/ecs/acme/backend' },
+  ]) assert.equal(cita(v, web), false, JSON.stringify(v))
+  // Un servizio non è il task con lo stesso nome.
+  assert.deepEqual(bersagliEcs(leggiEnv([{ nome: 'A_CLUSTER', valore: 'c' }, { nome: 'A_SERVICE', valore: 's' }])), [{ tipo: 'ecs', prefisso: 'a', nome: 's', cluster: 'c' }])
+})
+
+test('risorse citate: gli URL delle code diventano ARN, anche dentro un JSON', () => {
+  assert.deepEqual([...arnCitati([
+    { nome: 'TARGETS', valore: '{"jobs":{"queueUrl":"https://sqs.eu-west-1.amazonaws.com/111122223333/acme-jobs"}}' },
+    { nome: 'OLD', valore: 'https://eu-west-1.queue.amazonaws.com/111122223333/acme-mail' },
+    { nome: 'STREAM', valore: 'arn:aws:kinesis:eu-west-1:111122223333:stream/acme-events' },
+  ])], [
+    'arn:aws:sqs:eu-west-1:111122223333:acme-jobs',
+    'arn:aws:sqs:eu-west-1:111122223333:acme-mail',
+    'arn:aws:kinesis:eu-west-1:111122223333:stream/acme-events',
+  ])
 })
 
 test('una parola comune in un hostname è il servizio solo se è una macchina nostra', () => {
@@ -125,4 +163,63 @@ test('un collector con la configurazione in una variabile non diventa il centro 
   } finally {
     finto.ripristina()
   }
+})
+
+// Una flotta inventata, per ciò che si vede solo col grafo intero.
+const conFlotta = async (services, env, risposte = {}) => {
+  const finto = awsFinto({
+    GetFunctionConfigurationCommand: ({ FunctionName: n }) => ({ Environment: { Variables: env[n] ?? {} } }),
+    ListEventSourceMappingsCommand: { EventSourceMappings: [] },
+    DescribeServicesCommand: ({ services: [n] }) => ({ services: [{ taskDefinition: n, loadBalancers: [{ targetGroupArn: `tg-${n}` }] }] }),
+    DescribeTaskDefinitionCommand: ({ taskDefinition: n }) => ({ taskDefinition: { containerDefinitions: [{ environment: Object.entries(env[n] ?? {}).map(([name, value]) => ({ name, value })) }] } }),
+    ...risposte,
+  })
+  try {
+    return await deduceTopology(services, { p: {} }, { deboli: false })
+  } finally {
+    finto.ripristina()
+  }
+}
+
+test('chi scrive su una coda non monitorata è collegato alla coda che una Lambda legge', async () => {
+  const lambda = (n) => ({ name: n, account: 'p', aws: { type: 'lambda', function: n } })
+  const url = (conto) => `{"queueUrl":"https://sqs.eu-west-1.amazonaws.com/${conto}/acme-jobs"}`
+  const { edges } = await conFlotta(
+    [lambda('scrive'), lambda('legge'), lambda('altrove')],
+    { scrive: { TARGETS: url('111122223333') }, altrove: { TARGETS: url('444455556666') } },
+    { ListEventSourceMappingsCommand: ({ FunctionName }) => ({ EventSourceMappings: FunctionName === 'legge' ? [{ EventSourceArn: 'arn:aws:sqs:eu-west-1:111122223333:acme-jobs' }] : [] }) },
+  )
+  // `altrove` cita una coda omonima di un altro account: non è questa.
+  assert.deepEqual(edges, [
+    { source: 'p::legge', target: 'ext:sqs:acme-jobs', vias: ['event'] },
+    { source: 'p::scrive', target: 'ext:sqs:acme-jobs', vias: ['env'] },
+  ])
+})
+
+test('un load balancer citato su una porta che non si conosce: dietro non si va per certo', async () => {
+  const servizio = (n) => ({ name: n, account: 'p', aws: { type: 'ecs', cluster: 'acme', service: n } })
+  const dns = 'internal-acme-int-1.eu-west-1.elb.amazonaws.com'
+  const { edges } = await conFlotta(
+    [servizio('acme-api'), servizio('acme-web'), servizio('acme-job'), { name: 'acme-int', account: 'p', aws: { type: 'alb', name: 'acme-int' } }],
+    { 'acme-web': { API: `http://${dns}:8000` }, 'acme-job': { API: `http://${dns}:9999` } },
+    {
+      DescribeLoadBalancersCommand: { LoadBalancers: [{ LoadBalancerArn: 'lb', LoadBalancerName: 'acme-int', DNSName: dns }] },
+      DescribeListenersCommand: { Listeners: [{ Port: 8000, ListenerArn: 'l', DefaultActions: [{ TargetGroupArn: 'tg-acme-api' }] }] },
+      DescribeRulesCommand: { Rules: [] },
+      DescribeTargetGroupsCommand: { TargetGroups: [{ TargetGroupArn: 'tg-acme-api' }] },
+    },
+  )
+  const arco = (a, b) => edges.find((e) => e.source === a && e.target === b)
+  assert.deepEqual(arco('p::acme-web', 'p::acme-api'), { source: 'p::acme-web', target: 'p::acme-api', vias: ['route'] })
+  assert.deepEqual(arco('p::acme-job', 'p::acme-int'), { source: 'p::acme-job', target: 'p::acme-int', vias: ['route'], unresolved: true })
+
+  const api = dipendentiConPercorso('p::acme-api', edges)
+  assert.equal(api.get('p::acme-web').evidence, 'configured')
+  assert.equal(api.get('p::acme-int').evidence, 'configured')
+  assert.equal(api.get('p::acme-job').evidence, 'inferred')
+  assert.deepEqual(api.get('p::acme-job').path.map((p) => p.evidence), ['configured', 'inferred'])
+  // Dal load balancer in sé, invece, dipende di certo.
+  assert.equal(dipendentiConPercorso('p::acme-int', edges).get('p::acme-job').evidence, 'configured')
+  // E l'inventario se lo porta dietro.
+  assert.ok(buildInventory({ edges }).edges.some((e) => e.unresolved && e.source === 'p::acme-job'))
 })

@@ -12,7 +12,14 @@
 //
 // Una PAROLA COMUNE (`backend`, `orders`) non basta mai da sola: anche come valore intero vuole il tipo nel
 // nome della variabile, e in un hostname conta solo se è il nome della macchina, non un pezzo qualunque.
-// Un SERVIZIO ECS si raggiunge per indirizzo e basta: il suo nome lo scrive chi lo rilascia o lo osserva.
+// Un SERVIZIO ECS si raggiunge per indirizzo: il suo nome da solo lo scrive chi lo rilascia o lo osserva.
+// L'eccezione è chi lo comanda via API (`run_task`, `update_service`), che ha bisogno di due dati insieme:
+// `REPORT_CLUSTER` e `REPORT_TASK_FAMILY`. Lo stesso prefisso li lega, e il cluster deve essere quello vero.
+//
+// UN ARCO VUOL DIRE: se quello si ferma, questo ne soffre. Per questo restano fuori, anche se il nome c'è:
+//   - chi SORVEGLIA. `FAMILY=<nome>` senza prefisso è la configurazione di un guardiano: agisce sul task, ma
+//     senza quel task funziona lo stesso
+//   - chi legge i LOG di un altro (`LOG_GROUP=…`): il registro resta, anche a servizio fermo
 // In un DOCUMENTO su più righe (la configurazione di un agente in una variabile sola) contano gli indirizzi,
 // tolti i commenti: tutto il resto è prosa.
 //
@@ -52,7 +59,8 @@ export function leggiEnv(env) {
   const out = []
   const aggiungi = (nome, valore) => {
     const v = senzaCommenti(String(valore ?? '')).toLowerCase()
-    if (v.trim()) out.push({ nome: nome.toLowerCase(), valore: v })
+    // `queueUrl` in un JSON e `QUEUE_URL` in una variabile sono lo stesso nome.
+    if (v.trim()) out.push({ nome: nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase(), valore: v })
   }
   const foglie = (nome, x) => {
     if (typeof x === 'string') aggiungi(nome, x)
@@ -146,11 +154,45 @@ export function indirizzi(valore, dominiPropri = new Set()) {
   return out
 }
 
+// Chi viene comandato via API ECS: coppie di variabili con lo stesso prefisso, una per il cluster e una per il
+// servizio o il task. Senza prefisso non è una coppia: vedi in testa al file. Pura/testabile.
+const ultimo = (v) => v.trim().split('/').pop()
+export const famigliaTask = (v) => ultimo(v).split(':')[0]
+const RUMORE = new Set(['ecs', 'aws', 'name', 'arn', 'id'])
+export function bersagliEcs(voci) {
+  const cluster = new Map()
+  const bersagli = []
+  for (const { nome, valore } of voci) {
+    const parole = nome.split(/[^a-z0-9]+/).filter((p) => p && !RUMORE.has(p))
+    const senza = (...tolte) => parole.filter((p) => !tolte.includes(p)).join('_')
+    if (parole.includes('cluster')) cluster.set(senza('cluster', 'service', 'task'), ultimo(valore))
+    else if (parole.includes('service')) bersagli.push({ tipo: 'ecs', prefisso: senza('service', 'task'), nome: ultimo(valore) })
+    else if (parole.includes('family') || (parole.includes('task') && parole.includes('definition'))) {
+      bersagli.push({ tipo: 'ecs-scheduled', prefisso: senza('task', 'family', 'definition'), nome: famigliaTask(valore) })
+    }
+  }
+  return bersagli.filter((b) => b.prefisso && cluster.has(b.prefisso)).map((b) => ({ ...b, cluster: cluster.get(b.prefisso) }))
+}
+
+// Le risorse citate per ARN, o per URL se sono code SQS, tutte in forma di ARN. Serve a ritrovare quelle che
+// il grafo conosce solo come sorgente di una Lambda: la coda c'è, ma non è un servizio. Pura/testabile.
+const URL_CODA = /https?:\/\/(?:sqs\.([a-z0-9-]+)|([a-z0-9-]+)\.queue)\.amazonaws\.com\/(\d{12})\/([\w.-]+)/g
+export function arnCitati(env) {
+  const out = new Set()
+  for (const { valore } of leggiEnv(env)) {
+    for (const [arn] of valore.matchAll(ARN)) out.add(arn)
+    for (const [, a, b, conto, coda] of valore.matchAll(URL_CODA)) out.add(`arn:aws:sqs:${a ?? b}:${conto}:${coda}`)
+  }
+  return out
+}
+
 // Quali servizi sono citati. Ogni candidato ha `ids` (tutti gli identificativi) e, se si sanno, `type` e
 // `nomi`: gli identificativi veri della risorsa, senza il nome che il servizio ha qui da noi, che nessuna
-// configurazione è tenuta a conoscere.
+// configurazione è tenuta a conoscere. `ecs` = { cluster, nome } per i servizi e i task ECS.
 export function servizioCitato(env, dominiPropri = new Set()) {
-  const letture = leggiEnv(env).map(({ nome, valore }) => {
+  const voci = leggiEnv(env)
+  const comandati = bersagliEcs(voci)
+  const letture = voci.map(({ nome, valore }) => {
     const documento = valore.trim().includes('\n')
     return {
       nome,
@@ -165,7 +207,8 @@ export function servizioCitato(env, dominiPropri = new Set()) {
     if (insiemi.some((s) => s?.has(id))) return true
     return parolaComune(id) ? v.macchine.has(id) && !SENZA_HOST.has(type) : v.host.has(id)
   }
-  return ({ ids, nomi = ids, type }) =>
+  return ({ ids, nomi = ids, type, ecs }) =>
+    (ecs != null && comandati.some((b) => b.tipo === type && b.nome === ecs.nome && (!ecs.cluster || b.cluster === ecs.cluster))) ||
     letture.some((v) =>
       ids.some((id) => {
         if (daIndirizzo(v, id, type)) return true
