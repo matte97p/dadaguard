@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { deduceTopology } from '../server/topology/deduce.js'
 import { registroLetture } from '../server/topology/letture.js'
-import { isRetryable, isThrottle } from '../server/runtime/awsClient.js'
+import { awsErrorName, awsReason, cleanAwsReason, isRetryable, isThrottle } from '../server/runtime/awsClient.js'
 import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
 import { raggruppaLetture, serviziNonLetti } from '../shared/letture.js'
@@ -106,6 +106,41 @@ test('le riprove vanno una alla volta, e oltre il tetto non si riprova', async (
   let volte = 0
   assert.equal(await due.leggi('x', { service: 'a' }, async () => { volte++; throw limite() }, 'niente'), 'niente')
   assert.deepEqual([volte, due.elenco()[0].reason], [1, 'throttled'])
+})
+
+test('il tetto conta il tempo speso a riprovare, non quello passato', async () => {
+  let ora = 0
+  const r = registroLetture({ pausaMs: 0, tettoMs: 100, adesso: () => ora })
+  // Ogni tentativo dura `ms`. Fallisce il primo, poi riesce quando `riesce` lo dice.
+  const lettura = async (service, ms, riesce) => {
+    let volte = 0
+    const esito = await r.leggi('x', { service }, async () => { ora += ms; if (++volte > 1 && riesce) return 'letto'; throw limite() }, 'niente')
+    return [esito, volte]
+  }
+  assert.deepEqual(await lettura('a', 10, true), ['letto', 2])
+  ora += 10_000 // la flotta è grande, e per molto tempo non fallisce niente
+  assert.deepEqual(await lettura('b', 10, true), ['letto', 2])
+  // Due riprove da 60 finiscono il tempo: chi viene dopo non ne ha.
+  assert.deepEqual(await lettura('c', 60, false), ['niente', 3])
+  assert.deepEqual(await lettura('d', 10, true), ['niente', 1])
+  assert.deepEqual(r.elenco().map((u) => u.service), ['c', 'd'])
+})
+
+test('un errore di rete ha il suo motivo e il suo nome, anche nel report', async () => {
+  const rete = (code, name = 'Error') => Object.assign(new Error(`getaddrinfo ${code} acme.example`), { code, name })
+  for (const c of ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH']) assert.deepEqual([awsReason(rete(c)), awsErrorName(rete(c)), isRetryable(rete(c))], ['network', c, true])
+  // L'SDK chiama `TimeoutError` anche una connessione caduta: il motivo resta il suo, il nome dice quale.
+  assert.deepEqual([awsReason(rete('ECONNRESET', 'TimeoutError')), awsErrorName(rete('ECONNRESET', 'TimeoutError'))], ['timeout', 'ECONNRESET'])
+  // Un `code` che non è una stringa, o che non è di rete, non prende il posto del nome.
+  assert.equal(awsErrorName(new DOMException('interrotta', 'AbortError')), 'AbortError')
+  assert.deepEqual([awsReason(rete('ERR_INVALID_ARG_TYPE', 'TypeError')), awsErrorName(rete('ERR_INVALID_ARG_TYPE', 'TypeError'))], ['error', 'TypeError'])
+  assert.equal(awsErrorName(undefined), 'Error')
+  // La dashboard continua a mostrare il messaggio.
+  assert.equal(cleanAwsReason(rete('ENOTFOUND')), 'getaddrinfo ENOTFOUND acme.example')
+
+  const { unread } = await giro([ecs('acme-api'), db], { DescribeServicesCommand: rete('ENOTFOUND') })
+  assert.deepEqual(unread, [{ account: 'p', service: 'p::acme-api', what: 'configuration', reason: 'network', error: 'ENOTFOUND' }])
+  assert.match(formatPlanImpact(analyzePlanImpact({ resource_changes: [] }, { edges: [], unread })), /configuration of 1 service \(p::acme-api\) in p: network error, read again later \(ENOTFOUND\)/)
 })
 
 test('che cosa si può riprovare', () => {

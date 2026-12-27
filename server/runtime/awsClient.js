@@ -69,13 +69,24 @@ function awsReasonKey(err) {
   return null
 }
 
-// Il motivo in una parola, per chi lo deve contare o tradurre: throttled, denied, notfound, expired, timeout, error.
-export const awsReason = (err) => awsReasonKey(err) ?? 'error'
+// La richiesta non è arrivata ad AWS, o si è persa per strada: DNS, connessione rifiutata o caduta. Node lo dice nel
+// `code`, mentre `name` è un generico `Error`. Sono i codici che riprova anche l'SDK.
+const RETE = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'])
+
+// Il motivo in una parola, per chi lo deve contare o tradurre: throttled, denied, notfound, expired, timeout,
+// network, error. `network` sta qui e non in `awsReasonKey`: la dashboard mostra già il messaggio dell'errore.
+export const awsReason = (err) => awsReasonKey(err) ?? (RETE.has(err?.code) ? 'network' : 'error')
+
+// Il nome con cui cercare l'errore. In un errore di rete è il codice (`ENOTFOUND`), non `Error`. Il `code` di una
+// DOMException è un numero e non dice niente: lì resta il nome.
+export function awsErrorName(err) {
+  if (typeof err?.code === 'string' && ['network', 'timeout'].includes(awsReason(err))) return err.code
+  return err?.name ?? 'Error'
+}
 
 // Può riuscire se si riprova: AWS ha rallentato, non ha risposto o si è rotta lei. Un permesso negato no.
 export function isRetryable(err) {
-  if (['throttled', 'timeout'].includes(awsReasonKey(err))) return true
-  return (err?.$metadata?.httpStatusCode ?? 0) >= 500 || /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|EAI_AGAIN|ENOTFOUND/.test(err?.code ?? '')
+  return ['throttled', 'timeout', 'network'].includes(awsReason(err)) || (err?.$metadata?.httpStatusCode ?? 0) >= 500
 }
 
 // "Non ti è permesso" (per scegliere una strada alternativa invece di arrendersi al check).
