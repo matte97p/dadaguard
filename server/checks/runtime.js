@@ -53,6 +53,9 @@ const PROVIDERS = {
   sagemaker: sagemakerRuntime,
 }
 
+// I tipi di risorsa supportati: il test del contratto pretende un esempio per ognuno.
+export const TIPI = Object.keys(PROVIDERS)
+
 export async function run(service, ctx) {
   const cfg = service.aws
   if (!cfg?.type) return null // segnale non applicabile a questo servizio

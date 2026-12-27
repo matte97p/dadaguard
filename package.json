@@ -13,6 +13,7 @@
     "config:push": "node scripts/push-config.js",
     "build": "vite build",
     "preview": "vite preview",
+    "docs:checks": "node scripts/docs-checks.js",
     "test": "node --test",
     "smoke": "node scripts/smoke.js"
   },
@@ -71,6 +72,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.2.0",
+    "ajv": "^8.20.0",
     "concurrently": "^8.2.2",
     "vite": "^8.1.0"
   }
