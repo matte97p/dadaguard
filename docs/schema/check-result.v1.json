@@ -1,0 +1,398 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/matte97p/dadaguard/main/docs/schema/check-result.v1.json",
+  "title": "Dadaguard check result, version 1",
+  "description": "One entry of `services[].checks` in GET /api/status and in `npm run check -- --json`. Consumers must ignore properties they do not know: new optional ones can be added within version 1.",
+  "type": "object",
+  "required": [
+    "key",
+    "status"
+  ],
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "Stable identifier of the check. See the registry in docs/check-contract.md.",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "description": "Outcome of the check. `unknown` means that it could not be established: it is never healthy.",
+      "enum": [
+        "up",
+        "idle",
+        "disabled",
+        "unknown",
+        "degraded",
+        "down"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "description": "Localized text for people. Do not parse it."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Localized text: why the outcome is what it is, or what could not be read. Do not parse it."
+    },
+    "alert": {
+      "type": "string",
+      "description": "Localized text for notifications, when it differs from `summary`. Do not parse it."
+    },
+    "livello": {
+      "type": "string",
+      "description": "Added by the API. Traffic light derived from `status`.",
+      "enum": [
+        "ok",
+        "off",
+        "warn",
+        "crit"
+      ]
+    },
+    "owner": {
+      "type": "string",
+      "description": "Added by the API. Who can usually fix it: application developers or operations.",
+      "enum": [
+        "dev",
+        "ops"
+      ]
+    },
+    "dettaglio": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Added by the API. `reason`, `alert` and HTTP data in one localized line."
+    },
+    "comando": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Added by the API when the check needs attention. A read-only command to start from."
+    },
+    "provisional": {
+      "type": "boolean",
+      "description": "Seen by the short window only, not confirmed by the long one yet."
+    },
+    "causeType": {
+      "type": "string",
+      "description": "Resource type that caused the problem, when it is not the type of the service."
+    },
+    "notificatoAltrove": {
+      "type": "boolean",
+      "description": "alarms: every firing alarm already has its own SNS notification."
+    },
+    "httpStatus": {
+      "type": "integer",
+      "description": "liveness: status code of the answer."
+    },
+    "latencyMs": {
+      "type": "number",
+      "description": "liveness: duration of the probe, in milliseconds."
+    },
+    "expected": {
+      "type": "string",
+      "description": "version: the expected version, when a comparison was made."
+    },
+    "expectedSource": {
+      "type": "string",
+      "description": "version: where the expected version comes from.",
+      "enum": [
+        "url",
+        "config"
+      ]
+    },
+    "expectedFrom": {
+      "type": "string",
+      "description": "version: host of the URL, or `config`."
+    },
+    "build": {
+      "type": "object",
+      "description": "version: what is running, as data.",
+      "required": [
+        "tag",
+        "repo",
+        "revision",
+        "deployedAt",
+        "by"
+      ],
+      "properties": {
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Image tag, or Lambda version."
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Image repository name."
+        },
+        "revision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Task definition revision."
+        },
+        "deployedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Date of the deploy."
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Who deployed."
+        }
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "secrets: how many exist."
+    },
+    "missing": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "secrets: how many exist in the reference environment and not here."
+    },
+    "desiredCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, ECS and ASG: desired tasks or instances."
+    },
+    "runningCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, ECS and ASG: running tasks, or healthy instances."
+    },
+    "pendingCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, ECS: tasks that are starting."
+    },
+    "deploying": {
+      "type": "boolean",
+      "description": "runtime, ECS: a rollout is in progress."
+    },
+    "targetHealth": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "runtime, ECS: load balancer targets. `null` without a load balancer, or when they could not be read."
+    },
+    "registered": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, ALB: registered targets."
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "runtime: public endpoint of the resource, when known."
+    },
+    "metrics": {
+      "type": "array",
+      "description": "runtime: numbers to show next to the summary. Labels and values are localized.",
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Localized label."
+          },
+          "value": {
+            "type": "string",
+            "description": "Formatted value."
+          },
+          "tone": {
+            "type": "string",
+            "description": "How to read it.",
+            "enum": [
+              "good",
+              "warning",
+              "critical"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`latency` when `ms` is present."
+          },
+          "ms": {
+            "type": "number",
+            "description": "The value in milliseconds."
+          },
+          "spark": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "description": "Series over the window, oldest first."
+          },
+          "sparkUnit": {
+            "type": "string",
+            "description": "Unit of `spark`."
+          }
+        }
+      }
+    },
+    "window": {
+      "type": "string",
+      "description": "runtime: period the numbers refer to, such as `60m`."
+    },
+    "acuteWindow": {
+      "type": "string",
+      "description": "runtime, Bedrock: the short window."
+    },
+    "outcome": {
+      "type": "string",
+      "description": "runtime, scheduled jobs: result of the last expected run.",
+      "enum": [
+        "ok",
+        "failed",
+        "missed"
+      ]
+    },
+    "schedule": {
+      "type": "string",
+      "description": "runtime, scheduled jobs: cadence."
+    },
+    "scheduleExpr": {
+      "type": "string",
+      "description": "runtime, scheduled jobs: EventBridge expression."
+    },
+    "nextRunAt": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "runtime, scheduled jobs: next run, epoch milliseconds."
+    },
+    "nextRunLabel": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "runtime, scheduled jobs: next run, localized."
+    },
+    "durationMs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "runtime, scheduled ECS: duration of the last run."
+    },
+    "rilasciatoAt": {
+      "type": "number",
+      "description": "runtime, scheduled ECS: a new version was released after the failed run, epoch milliseconds."
+    },
+    "invocations": {
+      "type": "number",
+      "description": "runtime, Lambda: invocations in the window."
+    },
+    "errors": {
+      "type": "number",
+      "description": "runtime, Lambda: errors in the window."
+    },
+    "throttles": {
+      "type": "number",
+      "description": "runtime, Lambda and Bedrock: throttled calls in the window."
+    },
+    "p95Ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "runtime, Lambda: p95 duration."
+    },
+    "timeoutSec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "runtime, Lambda: configured timeout."
+    },
+    "clientErrors": {
+      "type": "number",
+      "description": "runtime, Bedrock: 4xx in the window."
+    },
+    "serverErrors": {
+      "type": "number",
+      "description": "runtime, Bedrock: 5xx in the window."
+    },
+    "over": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "runtime, Bedrock: signals above threshold in the long window."
+    },
+    "overAcute": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "runtime, Bedrock: signals above threshold in the short window."
+    },
+    "contratto": {
+      "type": "object",
+      "description": "runtime, Bedrock: the thresholds that decided this status."
+    },
+    "depth": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, SQS: visible messages."
+    },
+    "inflight": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "runtime, SQS: messages in flight."
+    },
+    "daysToExpiry": {
+      "type": "integer",
+      "description": "runtime, ACM: days to expiry, negative when expired."
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "unknown"
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "then": {
+    "anyOf": [
+      {
+        "required": [
+          "reason"
+        ]
+      },
+      {
+        "required": [
+          "summary"
+        ]
+      }
+    ]
+  }
+}

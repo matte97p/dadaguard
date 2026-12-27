@@ -29,7 +29,7 @@ import { linkServizio } from './meta/link.js'
 // Registro dei check attivi. Aggiungere un segnale = importare il modulo
 // e aggiungerlo qui. Ogni modulo espone { key, run(service, ctx) }.
 // run() può ritornare null se il segnale non si applica al servizio.
-const CHECKS = [liveness, version, runtime, drift, secrets, security, alarms, backups]
+export const CHECKS = [liveness, version, runtime, drift, secrets, security, alarms, backups]
 
 // Endpoint pubblico del servizio: l'ORIGINE dell'`healthUrl` dichiarato in config
 // (https://api.x.com/health → https://api.x.com). È già in config (il check liveness lo usa) → zero
