@@ -104,7 +104,7 @@ test('i domini di casa vengono dagli healthUrl, senza quelli condivisi', () => {
   assert.deepEqual([...dominiPropri([s('https://api.acme.com/health'), s('https://x.vercel.app'), s('non un url'), {}])], ['acme.com'])
 })
 
-test('dal vero: un collector con la configurazione in una variabile non diventa il centro del grafo', async () => {
+test('un collector con la configurazione in una variabile non diventa il centro del grafo', async () => {
   const services = [
     { name: 'collector', account: 'p', aws: { type: 'ecs', cluster: 'acme', service: 'collector' } },
     { name: 'backend', account: 'p', aws: { type: 'ecs', cluster: 'acme', service: 'backend' } },
