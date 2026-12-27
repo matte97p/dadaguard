@@ -123,10 +123,69 @@ test('up → unknown non notifica: "non lo so" è un problema del controllo, non
   assert.deepEqual(transitions, [])
 })
 
-test('unknown → down notifica comunque (il controllo torna a vedere, e vede un guasto)', () => {
+test('unknown → down senza uno stato noto prima: non si annuncia', () => {
   const prev = stato({ 'staging/api': { confirmed: 'unknown', pending: { overall: 'down', count: 1 } } })
   const { transitions } = diffStates(prev, snapshot([svc('api', 'Staging', 'down', 'runtime')]), conferma)
   assert.deepEqual(transitions, [], 'da "non lo so" non si può dire cosa è cambiato')
+})
+
+// Gioca una sequenza di letture, segnando gli allarmi come annunciati (è quello che fa `runOnce`).
+const gioca = (partenza, letture) => {
+  let prev = partenza
+  const detti = []
+  for (const s of letture) {
+    const { transitions, next } = diffStates(prev, snapshot([s]), conferma)
+    for (const tr of transitions) {
+      detti.push(`${tr.kind}:${tr.from}→${tr.to}`)
+      next.services[tr.key].alerted = tr.kind !== 'recovery'
+    }
+    prev = next
+  }
+  return { detti, voce: prev.services['staging/api'] }
+}
+const due = (s) => [s, s]
+const api = (overall, cause = null, checks = null) => ({ ...svc('api', 'Staging', overall, cause), ...(checks ? { checks } : {}) })
+
+test('up → unknown → down: il «non lo so» in mezzo non fa tacere il guasto', () => {
+  const { detti } = gioca(stato({ 'staging/api': { confirmed: 'up' } }), [...due(api('unknown')), ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, ['alert:up→down'])
+})
+
+test('down → unknown → up: il rientro arriva', () => {
+  const aperto = stato({ 'staging/api': { confirmed: 'down', cause: 'runtime', alerted: true } })
+  const { detti, voce } = gioca(aperto, [...due(api('unknown')), ...due(api('up'))])
+  assert.deepEqual(detti, ['recovery:down→up'])
+  assert.equal(voce.noto, undefined, 'la memoria serve solo finché lo stato è unknown')
+})
+
+test('down → unknown → down: lo stesso guasto non si annuncia due volte', () => {
+  const aperto = stato({ 'staging/api': { confirmed: 'down', cause: 'runtime', alerted: true } })
+  const { detti } = gioca(aperto, [...due(api('unknown')), ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, [])
+})
+
+test('degraded → unknown → down: è un peggioramento e si dice', () => {
+  const aperto = stato({ 'staging/api': { confirmed: 'degraded', cause: 'runtime', alerted: true } })
+  const { detti } = gioca(aperto, [...due(api('unknown')), ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, ['alert:degraded→down'])
+})
+
+test('un servizio nato unknown per un solo check cieco, ma con il runtime sano: il guasto si annuncia', () => {
+  const cieco = api('unknown', null, { runtime: { status: 'up' }, security: { status: 'unknown' } })
+  const { detti } = gioca(stato({ 'staging/altro': { confirmed: 'up' } }), [cieco, ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, ['alert:up→down'])
+})
+
+test('uno stato salvato prima di questa memoria la recupera dai check che leggono', () => {
+  const cieco = api('unknown', null, { runtime: { status: 'up' }, security: { status: 'unknown' } })
+  const { detti } = gioca(stato({ 'staging/api': { confirmed: 'unknown' } }), [cieco, ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, ['alert:up→down'])
+})
+
+test('nato tutto unknown: da «non lo so» non si può dire cosa è cambiato', () => {
+  const cieco = api('unknown', null, { runtime: { status: 'unknown' } })
+  const { detti } = gioca(stato({ 'staging/altro': { confirmed: 'up' } }), [cieco, ...due(api('down', 'runtime'))])
+  assert.deepEqual(detti, [])
 })
 
 test('cron spento di proposito: down → disabled è un rientro, non un allarme', () => {
