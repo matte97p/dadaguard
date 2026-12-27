@@ -183,7 +183,7 @@ Fargate dietro **Cloudflare Access** (Zero Trust, zero porte pubbliche), con la 
 Oltre alla dashboard, due interfacce per il flusso DevOps (read-only, on-demand):
 ```bash
 npm run check                 # esegue tutti i check; exit ≠0 se un servizio è giù
-npm run check -- --json       # output machine-readable
+npm run -s check -- --json       # output machine-readable
 npm run check -- --fail-on degraded   # soglia più severa (gating di pipeline)
 npm run check -- --fail-on unknown    # la più severa: fallisce anche se un check non è verificabile
 ```
