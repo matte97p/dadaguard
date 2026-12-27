@@ -185,7 +185,7 @@ Oltre alla dashboard, due interfacce per il flusso DevOps (read-only, on-demand)
 npm run check                 # esegue tutti i check; exit ≠0 se un servizio è giù
 npm run check -- --json       # output machine-readable
 npm run check -- --fail-on degraded   # soglia più severa (gating di pipeline)
-npm run check -- --fail-on unknown    # fallisce se anche un check non è verificabile
+npm run check -- --fail-on unknown    # la più severa: fallisce anche se un check non è verificabile
 ```
 - **`/metrics`** — formato Prometheus (severità per servizio/check + latenza + running/desired): aggancialo a Grafana/Alertmanager per dashboard, alert e storico, senza che Dadaguard diventi un servizio stateful.
 - **`/healthz`** — liveness dell'app (non chiama AWS).

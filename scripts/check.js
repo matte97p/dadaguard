@@ -5,7 +5,7 @@
 //   node scripts/check.js                      # tabella leggibile, exit 1 se un servizio è "down"
 //   node scripts/check.js --json               # output JSON (machine-readable)
 //   node scripts/check.js --service webhook    # filtra (match esatto o sottostringa)
-//   node scripts/check.js --fail-on unknown    # fallisce se almeno un check è unknown
+//   node scripts/check.js --fail-on unknown    # la più severa: anche un solo check unknown, oltre a degraded e down
 //   node scripts/check.js --fail-on degraded   # soglia: down (default) | degraded | unknown | none
 //   node scripts/check.js --lang it            # lingua dei summary (default en)
 //
