@@ -1,0 +1,630 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "planned_values": {
+    "root_module": {}
+  },
+  "resource_changes": [
+    {
+      "address": "module.api.aws_ecs_service.this",
+      "mode": "managed",
+      "type": "aws_ecs_service",
+      "name": "this",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "api",
+          "cluster": "arn:aws:ecs:eu-west-1:111122223333:cluster/acme-production",
+          "arn": "arn:aws:ecs:eu-west-1:111122223333:service/acme-production/api",
+          "task_definition": "arn:aws:ecs:eu-west-1:111122223333:task-definition/acme-api:41",
+          "desired_count": 2,
+          "network_configuration": [
+            {
+              "security_groups": [
+                "sg-0a1b2c3d4e5f60718"
+              ],
+              "subnets": [
+                "subnet-0aa",
+                "subnet-0bb"
+              ],
+              "assign_public_ip": false
+            }
+          ],
+          "load_balancer": [
+            {
+              "target_group_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/acme-api/6d0ecf831eec9f09",
+              "container_name": "api",
+              "container_port": 8080,
+              "elb_name": ""
+            }
+          ]
+        },
+        "after": {
+          "name": "api",
+          "cluster": "arn:aws:ecs:eu-west-1:111122223333:cluster/acme-production",
+          "arn": "arn:aws:ecs:eu-west-1:111122223333:service/acme-production/api",
+          "desired_count": 2,
+          "network_configuration": [
+            {
+              "security_groups": [
+                "sg-0a1b2c3d4e5f60718"
+              ],
+              "subnets": [
+                "subnet-0aa",
+                "subnet-0bb"
+              ],
+              "assign_public_ip": false
+            }
+          ],
+          "load_balancer": [
+            {
+              "target_group_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/acme-api/6d0ecf831eec9f09",
+              "container_name": "api",
+              "container_port": 8080,
+              "elb_name": ""
+            }
+          ]
+        },
+        "after_unknown": {
+          "task_definition": true
+        },
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.api.aws_ecs_task_definition.this",
+      "mode": "managed",
+      "type": "aws_ecs_task_definition",
+      "name": "this",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "before": {
+          "family": "acme-api",
+          "arn": "arn:aws:ecs:eu-west-1:111122223333:task-definition/acme-api:41",
+          "revision": 41,
+          "task_role_arn": "arn:aws:iam::111122223333:role/acme-api-task",
+          "execution_role_arn": "arn:aws:iam::111122223333:role/acme-exec",
+          "container_definitions": "[{\"name\": \"api\", \"image\": \"repo/api:41\", \"environment\": [{\"name\": \"DB_PASSWORD\", \"value\": \"hunter2-plan-secret\"}]}]"
+        },
+        "after": {
+          "family": "acme-api",
+          "task_role_arn": "arn:aws:iam::111122223333:role/acme-api-task",
+          "execution_role_arn": "arn:aws:iam::111122223333:role/acme-exec",
+          "container_definitions": "[{\"name\": \"api\", \"image\": \"repo/api:42\", \"environment\": [{\"name\": \"DB_PASSWORD\", \"value\": \"hunter2-plan-secret\"}]}]"
+        },
+        "after_unknown": {
+          "arn": true,
+          "revision": true
+        },
+        "before_sensitive": {},
+        "after_sensitive": {},
+        "replace_paths": [
+          [
+            "container_definitions"
+          ]
+        ]
+      },
+      "action_reason": "replace_because_cannot_update"
+    },
+    {
+      "address": "module.api.aws_iam_role.task",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "task",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "name": "acme-api-task",
+          "arn": "arn:aws:iam::111122223333:role/acme-api-task",
+          "id": "acme-api-task"
+        },
+        "after": {
+          "name": "acme-api-task",
+          "arn": "arn:aws:iam::111122223333:role/acme-api-task",
+          "id": "acme-api-task"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.api.aws_iam_role_policy_attachment.queue",
+      "mode": "managed",
+      "type": "aws_iam_role_policy_attachment",
+      "name": "queue",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "role": "acme-api-task",
+          "policy_arn": "arn:aws:iam::111122223333:policy/acme-queue-write"
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "action_reason": "delete_because_no_resource_config"
+    },
+    {
+      "address": "module.api.aws_iam_policy.queue",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "queue",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "acme-queue-write",
+          "arn": "arn:aws:iam::111122223333:policy/acme-queue-write",
+          "policy": "{\"Statement\":[]}"
+        },
+        "after": {
+          "name": "acme-queue-write",
+          "arn": "arn:aws:iam::111122223333:policy/acme-queue-write",
+          "policy": "{\"Statement\":[{}]}"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.api.aws_security_group.this",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "this",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "id": "sg-0a1b2c3d4e5f60718",
+          "arn": "arn:aws:ec2:eu-west-1:111122223333:security-group/sg-0a1b2c3d4e5f60718",
+          "name": "acme-api",
+          "ingress": []
+        },
+        "after": {
+          "id": "sg-0a1b2c3d4e5f60718",
+          "arn": "arn:aws:ec2:eu-west-1:111122223333:security-group/sg-0a1b2c3d4e5f60718",
+          "name": "acme-api",
+          "ingress": [
+            {
+              "from_port": 22
+            }
+          ]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "module.data.aws_db_instance.main",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "main",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "before": {
+          "identifier": "acme-main",
+          "arn": "arn:aws:rds:eu-west-1:111122223333:db:acme-main",
+          "engine": "postgres",
+          "engine_version": "15.4",
+          "storage_encrypted": false,
+          "username": "acme",
+          "password": "hunter2-plan-secret",
+          "vpc_security_group_ids": [
+            "sg-0ddddddddddddddd1"
+          ]
+        },
+        "after": {
+          "identifier": "acme-main",
+          "engine": "postgres",
+          "engine_version": "15.4",
+          "storage_encrypted": true,
+          "username": "acme",
+          "password": "hunter2-plan-secret",
+          "vpc_security_group_ids": [
+            "sg-0ddddddddddddddd1"
+          ]
+        },
+        "after_unknown": {
+          "arn": true
+        },
+        "before_sensitive": {
+          "password": true
+        },
+        "after_sensitive": {
+          "password": true
+        },
+        "replace_paths": [
+          [
+            "storage_encrypted"
+          ]
+        ]
+      },
+      "action_reason": "replace_because_cannot_update"
+    },
+    {
+      "address": "aws_lb.public",
+      "mode": "managed",
+      "type": "aws_lb",
+      "name": "public",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "name": "acme-public",
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/acme-public/50dc6c495c0c9188",
+          "internal": false,
+          "security_groups": [
+            "sg-0eeeeeeeeeeeeeee1"
+          ],
+          "subnets": [
+            "subnet-0aa"
+          ]
+        },
+        "after": {
+          "name": "acme-public",
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/acme-public/50dc6c495c0c9188",
+          "internal": false,
+          "security_groups": [
+            "sg-0eeeeeeeeeeeeeee1"
+          ],
+          "subnets": [
+            "subnet-0aa"
+          ]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_lb_target_group.api",
+      "mode": "managed",
+      "type": "aws_lb_target_group",
+      "name": "api",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "acme-api",
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/acme-api/6d0ecf831eec9f09",
+          "load_balancer_arns": [
+            "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/acme-public/50dc6c495c0c9188"
+          ],
+          "health_check": [
+            {
+              "path": "/"
+            }
+          ]
+        },
+        "after": {
+          "name": "acme-api",
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/acme-api/6d0ecf831eec9f09",
+          "load_balancer_arns": [
+            "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/acme-public/50dc6c495c0c9188"
+          ],
+          "health_check": [
+            {
+              "path": "/health"
+            }
+          ]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_lb_listener_rule.api",
+      "mode": "managed",
+      "type": "aws_lb_listener_rule",
+      "name": "api",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener-rule/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65/9683b2d02a6cabee",
+          "listener_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65",
+          "priority": 10
+        },
+        "after": {
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener-rule/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65/9683b2d02a6cabee",
+          "listener_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65",
+          "priority": 20
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_lambda_function.jobs[\"thumbs\"]",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "jobs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "function_name": "acme-thumbs",
+          "arn": "arn:aws:lambda:eu-west-1:111122223333:function:acme-thumbs",
+          "role": "arn:aws:iam::111122223333:role/acme-acme-thumbs",
+          "memory_size": 128,
+          "runtime": "nodejs22.x"
+        },
+        "after": {
+          "function_name": "acme-thumbs",
+          "arn": "arn:aws:lambda:eu-west-1:111122223333:function:acme-thumbs",
+          "role": "arn:aws:iam::111122223333:role/acme-acme-thumbs",
+          "memory_size": 256,
+          "runtime": "nodejs22.x"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "index": "thumbs"
+    },
+    {
+      "address": "aws_lambda_function.jobs[\"old\"]",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "jobs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "function_name": "acme-old",
+          "arn": "arn:aws:lambda:eu-west-1:111122223333:function:acme-old",
+          "role": "arn:aws:iam::111122223333:role/acme-acme-old",
+          "memory_size": 128,
+          "runtime": "nodejs22.x"
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "index": "old",
+      "action_reason": "delete_because_each_key"
+    },
+    {
+      "address": "aws_lambda_function.jobs[\"new\"]",
+      "mode": "managed",
+      "type": "aws_lambda_function",
+      "name": "jobs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "function_name": "acme-new",
+          "memory_size": 128
+        },
+        "after_unknown": {
+          "arn": true,
+          "role": true
+        },
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "index": "new"
+    },
+    {
+      "address": "aws_scheduler_schedule.report",
+      "mode": "managed",
+      "type": "aws_scheduler_schedule",
+      "name": "report",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "report",
+          "arn": "arn:aws:scheduler:eu-west-1:111122223333:schedule/default/report",
+          "schedule_expression": "cron(0 3 * * ? *)",
+          "target": [
+            {
+              "arn": "arn:aws:ecs:eu-west-1:111122223333:cluster/acme-production",
+              "ecs_parameters": [
+                {
+                  "task_definition_arn": "arn:aws:ecs:eu-west-1:111122223333:task-definition/acme-report"
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "name": "report",
+          "arn": "arn:aws:scheduler:eu-west-1:111122223333:schedule/default/report",
+          "schedule_expression": "cron(0 4 * * ? *)",
+          "target": [
+            {
+              "arn": "arn:aws:ecs:eu-west-1:111122223333:cluster/acme-production",
+              "ecs_parameters": [
+                {
+                  "task_definition_arn": "arn:aws:ecs:eu-west-1:111122223333:task-definition/acme-report"
+                }
+              ]
+            }
+          ]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket.assets",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "assets",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {
+          "bucket": "acme-assets",
+          "arn": "arn:aws:s3:::acme-assets"
+        },
+        "after": {
+          "bucket": "acme-assets",
+          "arn": "arn:aws:s3:::acme-assets"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.assets",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "assets",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "bucket": "acme-assets",
+          "block_public_acls": true
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "action_reason": "delete_because_no_resource_config"
+    },
+    {
+      "address": "aws_cloudwatch_log_group.api",
+      "mode": "managed",
+      "type": "aws_cloudwatch_log_group",
+      "name": "api",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "/ecs/api",
+          "retention_in_days": 30
+        },
+        "after": {
+          "name": "/ecs/api",
+          "retention_in_days": 7
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "aws_instance.bastion",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "bastion",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "id": "i-0123456789abcdef0",
+          "arn": "arn:aws:ec2:eu-west-1:111122223333:instance/i-0123456789abcdef0",
+          "vpc_security_group_ids": []
+        },
+        "after": null,
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      },
+      "deposed": "3a1b2c3d"
+    },
+    {
+      "address": "aws_sqs_queue.jobs",
+      "mode": "managed",
+      "type": "aws_sqs_queue",
+      "name": "jobs",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "name": "acme-jobs",
+          "arn": "arn:aws:sqs:eu-west-1:111122223333:acme-jobs",
+          "visibility_timeout_seconds": 30
+        },
+        "after": {
+          "name": "acme-jobs",
+          "arn": "arn:aws:sqs:eu-west-1:111122223333:acme-jobs",
+          "visibility_timeout_seconds": 60
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "data.aws_iam_policy_document.queue",
+      "mode": "data",
+      "type": "aws_iam_policy_document",
+      "name": "queue",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "read"
+        ],
+        "before": null,
+        "after": {
+          "json": "{}"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ],
+  "configuration": {}
+}

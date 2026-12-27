@@ -1,6 +1,8 @@
 # Check result contract, version 1
 
-What a program can rely on when it reads the checks of Dadaguard, from `GET /api/status` (`services[].checks`) or from `npm run check -- --json`.
+What a program can rely on when it reads the checks of Dadaguard, from `GET /api/status` (`services[].checks`) or from `npm run -s check -- --json`.
+
+`-s` matters when a program reads the output: without it, npm prints its own header on stdout, before the JSON. `node scripts/check.js --json` works too.
 
 - **Shape:** [`schema/check-result.v1.json`](schema/check-result.v1.json), a JSON Schema (draft-07).
 - **Meaning:** the registry below, generated from `server/checks/contract.js`.

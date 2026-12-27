@@ -40,10 +40,6 @@ This command reads a local file or stdin. It does not make AWS calls, invoke Ter
 
 ## Current limitations
 
-This is the parsing foundation for the planned Terraform impact analysis. It does not yet:
-- map Terraform addresses to discovered Dadaguard services;
-- calculate dependency blast radius;
-- assign an operational risk score;
-- predict runtime outcomes.
+This command only describes the plan. To link it to your services and their dependents, see [Terraform plan impact](terraform-plan-impact.md).
 
-Do not interpret the action summary as a deployment safety verdict. Those capabilities require a separate, evidence-based mapping to Dadaguard's topology and must distinguish inferred edges from verified dependencies.
+It does not assign a risk score or predict runtime outcomes. Do not read the action summary as a deployment safety verdict.
