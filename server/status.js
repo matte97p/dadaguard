@@ -114,10 +114,16 @@ function causeRank(k) {
 // livello. La causa ha senso solo per gli stati "problema"; up/idle/unknown non hanno colpevole.
 export function computeOverall(checks) {
   const list = Object.values(checks)
-  const overall = list.reduce(
-    (worst, c) => (SEVERITY[c.status] > SEVERITY[worst] ? c.status : worst),
-    'up',
-  )
+  const overall = list.reduce((worst, c) => {
+    const currentSeverity = SEVERITY[c.status] ?? 0
+    const worstSeverity = SEVERITY[worst] ?? 0
+    // Unknown must not be hidden by an equally severe idle/disabled signal. Without this tie-break,
+    // the summary depended on CHECKS iteration order and could look idle while health was unverified.
+    if (currentSeverity > worstSeverity || (currentSeverity === worstSeverity && c.status === 'unknown' && worst !== 'unknown')) {
+      return c.status
+    }
+    return worst
+  }, 'up')
   const causes =
     overall === 'degraded' || overall === 'down'
       ? list.filter((c) => c.status === overall).map((c) => c.key)
