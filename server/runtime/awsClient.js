@@ -1,15 +1,16 @@
 import { fromIni, fromTemporaryCredentials } from '@aws-sdk/credential-providers'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
+import { ricordaCredenziali } from './credenziali.js'
 
 // Opzioni client AWS SDK dal contesto: { region, profile, roleArn, externalId }.
 //  - roleArn → AssumeRole: in cloud il task role assume un ruolo read-only cross-account
 //    (pattern Datadog/Vanta; ExternalId contro il confused-deputy). Niente chiavi custodite.
 //  - profile → credential file / SSO (uso locale).
 //  - niente → catena di default (env / role del container).
-// Provider di credenziali CONDIVISO per account (per roleArn/profile): senza cache OGNI client creato
-// (uno per check × servizio) istanzia il proprio provider → una AssumeRole STS a testa → con molti
-// servizi si arriva a centinaia di AssumeRole per refresh = throttling (429). Cachandolo, tutti i
-// client di un account condividono UNA sola AssumeRole (che l'SDK rinnova alla scadenza).
+// Un provider per account (per roleArn/profile), che RICORDA le credenziali: senza, ogni client creato (uno per
+// check × servizio) fa la sua AssumeRole, e con molti servizi si arriva a centinaia per refresh = throttling (429).
+// Ricordare il provider non bastava: è quello che faceva questa cache, e ogni client chiedeva lo stesso le sue
+// (vedi credenziali.js).
 const credCache = new Map()
 function credentialsFor(aws) {
   if (aws.roleArn) {
@@ -17,16 +18,16 @@ function credentialsFor(aws) {
     if (!credCache.has(k)) {
       credCache.set(
         k,
-        fromTemporaryCredentials({
+        ricordaCredenziali(fromTemporaryCredentials({
           params: { RoleArn: aws.roleArn, ExternalId: aws.externalId, RoleSessionName: 'dadaguard' },
-        }),
+        })),
       )
     }
     return credCache.get(k)
   }
   if (aws.profile) {
     const k = `profile:${aws.profile}`
-    if (!credCache.has(k)) credCache.set(k, fromIni({ profile: aws.profile }))
+    if (!credCache.has(k)) credCache.set(k, ricordaCredenziali(fromIni({ profile: aws.profile })))
     return credCache.get(k)
   }
   return undefined
