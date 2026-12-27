@@ -43,6 +43,17 @@ test('plan CLI: missing argument returns usage error', () => {
   assert.match(result.stderr, /Usage:/)
 })
 
+test('plan CLI: a parse error never quotes the start of the input', () => {
+  // The offending token at the very beginning is the case where V8 echoes the input back.
+  for (const input of ['s3cr3t', 'password=s3cr3t', '{"a":s3cr3t}', '']) {
+    const result = spawnSync(process.execPath, [script, '-'], { input, encoding: 'utf8' })
+    assert.equal(result.status, 2)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /not valid JSON/)
+    assert.doesNotMatch(result.stderr, /s3cr3t|password|Unexpected/)
+  }
+})
+
 test('plan CLI: malformed JSON exits non-zero without echoing input', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dadaguard-plan-invalid-'))
   try {

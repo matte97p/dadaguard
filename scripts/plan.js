@@ -5,6 +5,16 @@
 import { readFile } from 'node:fs/promises'
 import { parseTerraformPlan } from '../server/terraform/planJson.js'
 
+// V8 quotes the start of the input in its SyntaxError (`Unexpected token 'p', "password=…`): the plan
+// is sensitive, so the original message must never reach stderr or a CI log.
+function parseJson(raw) {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw new Error('input is not valid JSON (expected the output of `terraform show -json`)')
+  }
+}
+
 async function readStdin() {
   const chunks = []
   for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk))
@@ -22,7 +32,7 @@ if (args.length === 1 && args[0] === '--help') {
 } else {
   try {
     const raw = args[0] === '-' ? await readStdin() : await readFile(args[0], 'utf8')
-    const plan = JSON.parse(raw)
+    const plan = parseJson(raw)
     const report = parseTerraformPlan(plan)
     console.log(JSON.stringify(report, null, 2))
   } catch (err) {
