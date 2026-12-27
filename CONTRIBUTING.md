@@ -40,11 +40,12 @@ These define the product. A PR that breaks one of them won't be merged.
 - **Read-only on the infra.** Dadaguard never creates, modifies, or destroys
   anything in AWS. Only `Describe*` / `Get*` / `List*`-style calls. Infra changes
   go through Terraform, not through this tool.
-- **No LLM or external AI model.** Analysis is deterministic and rule-based;
-  there is no model dependency. The topology engine does infer relationships
-  from environment variables, IAM policies, event mappings, load balancers and
-  security groups. Those edges are inferred evidence, not proof of runtime
-  traffic, and must never be described as verified dependencies.
+- **No LLM.** 100% deterministic and rule-based. The topology engine does infer
+  relationships from environment variables, IAM policies, event mappings, load
+  balancers and security groups: those edges are inferred evidence, not proof of
+  runtime traffic, and must never be described as verified dependencies. There are
+  no LLM calls and there is no external AI model, so there is no model
+  dependency. Keeps it free, fast, and predictable.
 - **Fetch-on-load, zero storage.** No database, no persisted state. `services.yaml`
   is re-read on every request; results are computed live and not cached server-side.
 
