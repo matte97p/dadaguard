@@ -132,15 +132,21 @@ export function traceReport() {
   )
 }
 
+// UN gestore HTTP per tutti i client, cioè un solo gruppo di connessioni. Un client nasce quasi per ogni lettura, e
+// con un gestore suo ogni lettura rifaceva DNS, TCP e TLS: il tempo andava lì, e con molte letture insieme qualche
+// connessione scadeva. I limiti restano quelli dell'SDK: 50 connessioni per host, e chi arriva dopo aspetta.
+// Un client non va quindi chiuso con `destroy()`: chiuderebbe le connessioni di tutti.
+const gestoreHttp = TRACE ? new TracingHandler() : new NodeHttpHandler()
+
 export function clientOpts(aws = {}) {
   // Retry ADATTIVO: sotto throttling (429/TooManyRequests) l'SDK applica un rate-limit client-side e
   // ritenta con backoff, invece di far fallire subito. maxAttempts alzato (override: DADAGUARD_AWS_MAX_ATTEMPTS).
   const opts = {
     retryMode: 'adaptive',
     maxAttempts: Number(process.env.DADAGUARD_AWS_MAX_ATTEMPTS) || 6,
+    requestHandler: gestoreHttp,
   }
   if (aws.region) opts.region = aws.region
-  if (TRACE) opts.requestHandler = new TracingHandler()
   const creds = credentialsFor(aws)
   if (creds) opts.credentials = creds
   return opts
