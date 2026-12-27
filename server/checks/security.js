@@ -34,7 +34,7 @@ const SENSITIVE = new Set([22, 3389, 3306, 5432, 6379, 27017, 9200, 1433, 5984, 
 const OPEN_V4 = '0.0.0.0/0'
 const OPEN_V6 = '::/0'
 
-export async function run(service, ctx) {
+export async function run(service, ctx, deps = {}) {
   const t = ctx?.t ?? ((k) => k)
   const cfg = service.aws ?? {}
   const aws = {
@@ -51,35 +51,44 @@ export async function run(service, ctx) {
   if (!sgIds.length && !roleName) return null
 
   const findings = []
+  const incomplete = []
+  const readSg = deps.openSgRules ?? openSgRules
+  const readIam = deps.roleWildcards ?? roleWildcards
 
-  // (a) Security Group aperti.
+  // I due rami sono indipendenti: il fallimento di uno non deve impedire di trovare un problema noto
+  // nell'altro. Un risultato pulito è valido solo se tutte le fonti applicabili sono state lette.
   if (sgIds.length) {
     try {
-      const open = await openSgRules(sgIds, aws, t)
-      if (open.length) {
-        findings.push(t('security.sgopen', { n: open.length, list: truncateList(open) }))
-      }
+      const open = await readSg(sgIds, aws, t)
+      if (open.length) findings.push(t('security.sgopen', { n: open.length, list: truncateList(open) }))
     } catch {
-      return { key, status: 'unknown', reason: t('security.nosg') }
+      incomplete.push(t('security.sgUnavailable'))
     }
   }
 
-  // (b) IAM wildcard sul ruolo del servizio.
   if (roleName) {
     try {
-      const wild = await roleWildcards(roleName, aws)
-      if (wild.length) {
-        // Anche qui col tetto: prima si tagliava a due SENZA dirlo, e "4 policy con wildcard ampia
-        // (a, b)" fa contare due nomi e leggere quattro.
-        findings.push(t('security.iamwildcard', { n: wild.length, list: truncateList(wild) }))
+      const result = await readIam(roleName, aws)
+      const wide = Array.isArray(result) ? result : result?.wide ?? []
+      if (wide.length) {
+        // Anche qui col tetto: il conteggio resta quello reale, l'elenco è solo abbreviato.
+        findings.push(t('security.iamwildcard', { n: wide.length, list: truncateList(wide) }))
       }
+      if (!Array.isArray(result) && result?.incomplete) incomplete.push(t('security.iamIncomplete'))
     } catch {
-      // permessi IAM read mancanti: non rompere — se non c'era nemmeno un SG, marca unknown.
-      if (!sgIds.length) return { key, status: 'unknown', reason: t('security.notapplicable') }
+      incomplete.push(t('security.iamUnavailable'))
     }
   }
 
-  if (findings.length) return { key, status: 'degraded', summary: findings.join(' · ') }
+  if (findings.length) {
+    return {
+      key,
+      status: 'degraded',
+      summary: findings.join(' · '),
+      ...(incomplete.length ? { reason: incomplete.join(' · ') } : {}),
+    }
+  }
+  if (incomplete.length) return { key, status: 'unknown', reason: incomplete.join(' · ') }
   return { key, status: 'up', summary: t('security.clean') }
 }
 
@@ -110,36 +119,50 @@ async function openSgRules(sgIds, aws, t) {
 
 // Policy (managed attached + inline) del ruolo con Action:"*" o Resource:"*" su Allow.
 // Ritorna i nomi delle policy “larghe”.
-async function roleWildcards(roleName, aws) {
-  const iam = new IAMClient(clientOpts(aws))
+export async function roleWildcards(roleName, aws, iamClient = null) {
+  const iam = iamClient ?? new IAMClient(clientOpts(aws))
   const wide = []
+  let incomplete = false
 
-  // Managed attached.
-  const attached = await iam.send(new ListAttachedRolePoliciesCommand({ RoleName: roleName }))
-  for (const p of attached.AttachedPolicies ?? []) {
+  // Managed attached. Ogni policy non leggibile riduce la copertura, non diventa un falso «pulito».
+  let attached = []
+  try {
+    attached = (await iam.send(new ListAttachedRolePoliciesCommand({ RoleName: roleName }))).AttachedPolicies ?? []
+  } catch {
+    incomplete = true
+  }
+  for (const p of attached) {
     try {
       const meta = await iam.send(new GetPolicyCommand({ PolicyArn: p.PolicyArn }))
       const ver = meta.Policy?.DefaultVersionId
-      if (!ver) continue
+      if (!ver) {
+        incomplete = true
+        continue
+      }
       const v = await iam.send(new GetPolicyVersionCommand({ PolicyArn: p.PolicyArn, VersionId: ver }))
       if (docHasWildcard(v.PolicyVersion?.Document)) wide.push(p.PolicyName ?? p.PolicyArn)
     } catch {
-      /* policy non leggibile: salta, non rompere */
+      incomplete = true
     }
   }
 
-  // Inline.
-  const inline = await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }))
-  for (const name of inline.PolicyNames ?? []) {
+  // Inline. Anche un errore nell'elenco significa che non possiamo dichiarare completa la scansione.
+  let inline = []
+  try {
+    inline = (await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }))).PolicyNames ?? []
+  } catch {
+    incomplete = true
+  }
+  for (const name of inline) {
     try {
       const doc = await iam.send(new GetRolePolicyCommand({ RoleName: roleName, PolicyName: name }))
       if (docHasWildcard(doc.PolicyDocument)) wide.push(name)
     } catch {
-      /* salta */
+      incomplete = true
     }
   }
 
-  return [...new Set(wide)]
+  return { wide: [...new Set(wide)], incomplete }
 }
 
 // Il documento policy (URL-encoded o JSON) ha uno statement Allow con Action:"*" o Resource:"*".
