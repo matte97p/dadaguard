@@ -426,6 +426,10 @@ async function deduceBySecurityGroups(services, accounts, push, noti = new Map()
     for (const g of groups) {
       const targets = sgToServices.get(g.GroupId) // servizi che ESPONGONO questo SG (es. il DB)
       if (!targets) continue
+      // Verso quali gruppi possono USCIRE. Serve per i gruppi che non sono di nessun servizio, come quello
+      // degli endpoint VPC: chi ci passa si vede solo da qui.
+      const verso = (g.IpPermissionsEgress ?? []).flatMap((p) => (p.UserIdGroupPairs ?? []).map((x) => x.GroupId))
+      if (verso.length) for (const t of targets) nota(t, { sgVerso: verso })
       for (const perm of g.IpPermissions ?? []) {
         for (const pair of perm.UserIdGroupPairs ?? []) {
           const sources = sgToServices.get(pair.GroupId) // servizi che usano l'SG sorgente (es. l'app)

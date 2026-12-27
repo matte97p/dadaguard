@@ -61,6 +61,37 @@ test('cross-state: a name needs the account, an id or an ARN does not', () => {
   assert.deepEqual(ids(one(policy, { ...fleet, account: 's' })), ['s::api'])
 })
 
+test('cross-state: a group no service uses is linked to those with a rule to it', () => {
+  // The group of the VPC endpoints: no service is in it, and the outbound rules live with each service.
+  const withRules = { ...raw, 'p::api': { ...raw['p::api'], sgVerso: ['sg-endpoints'] }, 'p::jobs': { ...raw['p::jobs'], sgVerso: ['sg-api'] } }
+  const f = { ...fleet, refs: Object.fromEntries(Object.entries(withRules).map(([k, r]) => [k, serviceRefs(r)])) }
+  const group = one(res('aws_security_group', { id: 'sg-endpoints' }), f)
+  assert.deepEqual([ids(group), group.targets[0].link], [['p::api'], 'aws-rule'])
+  const inbound = one(res('aws_vpc_security_group_ingress_rule', { security_group_id: 'sg-endpoints', cidr_ipv4: '10.0.0.0/8' }), f)
+  assert.deepEqual(ids(inbound), ['p::api'])
+  // A group with its own service: who connects to it is a dependent, not something this change touches.
+  assert.deepEqual(ids(one(res('aws_security_group', { id: 'sg-api' }), f)), ['p::api'])
+  const text = formatPlanImpact(analyzePlanImpact({ resource_changes: [res('aws_security_group', { id: 'sg-endpoints', name: 'a' }, 'x', ['delete']), res('aws_security_group', { id: 'sg-nobody' }, 'y', ['delete'])] }, { ...f, edges: [] }))
+  assert.match(text, /delete aws_security_group\.x {2}\(has a network rule to it, in AWS\)/)
+  assert.match(text, /aws_security_group\.y: no monitored service is known to use it, or to have a rule to it \(rules by address range are not checked\)/)
+})
+
+test('cross-state: the same link, when the rule is written in the plan', () => {
+  const f = { ...fleet, refs: null }
+  const service = res('aws_ecs_service', { name: 'api', cluster: arn('ecs', 'cluster/acme'), arn: arn('ecs', 'service/acme/api'), network_configuration: [{ security_groups: ['sg-api'] }] })
+  const group = res('aws_security_group', { id: 'sg-endpoints' })
+  for (const [type, rule] of [
+    ['aws_vpc_security_group_egress_rule', { security_group_id: 'sg-api', referenced_security_group_id: 'sg-endpoints' }],
+    ['aws_vpc_security_group_ingress_rule', { security_group_id: 'sg-endpoints', referenced_security_group_id: 'sg-api' }],
+    ['aws_security_group_rule', { type: 'egress', security_group_id: 'sg-api', source_security_group_id: 'sg-endpoints' }],
+  ]) {
+    const m = one([group, res(type, rule, 'to_endpoints'), service], f)
+    assert.deepEqual([ids(m), m.targets[0].through], [['p::api'], [`${type}.to_endpoints`, 'aws_ecs_service.x']], type)
+  }
+  const inline = res('aws_security_group', { id: 'sg-endpoints', ingress: [{ security_groups: ['sg-api'] }] })
+  assert.deepEqual(ids(one([inline, service], f)), ['p::api'])
+})
+
 test('cross-state: when the plan has the link too, the plan explains it', () => {
   const service = res('aws_ecs_service', { name: 'api', cluster: arn('ecs', 'cluster/acme'), arn: arn('ecs', 'service/acme/api'), network_configuration: [{ security_groups: ['sg-api'] }] })
   const m = one([res('aws_security_group', { id: 'sg-api' }), service])
@@ -98,6 +129,7 @@ test('topology: references cost no extra call, and /api/topology does not delive
       DescribeTaskDefinitionCommand: { taskDefinition: { taskRoleArn: 'r-api', executionRoleArn: 'r-exec', containerDefinitions: [] } },
       DescribeLoadBalancersCommand: { LoadBalancers: [{ LoadBalancerArn: 'lb', LoadBalancerName: 'web', SecurityGroups: ['sg-web'], AvailabilityZones: [{ SubnetId: 'subnet-p' }] }] },
       DescribeDBInstancesCommand: { DBInstances: [{ VpcSecurityGroups: [{ VpcSecurityGroupId: 'sg-db' }] }] },
+      DescribeSecurityGroupsCommand: { SecurityGroups: [{ GroupId: 'sg-api', IpPermissionsEgress: [{ UserIdGroupPairs: [{ GroupId: 'sg-endpoints' }] }] }] },
     })
     try {
       return { t: await deduceTopology(flotta, { p: {} }, opzioni), chiamate: [...finto.chiamate].sort() }
@@ -111,7 +143,7 @@ test('topology: references cost no extra call, and /api/topology does not delive
   assert.ok(!('refs' in senza.t))
   assert.deepEqual(con.t.edges, senza.t.edges)
   assert.deepEqual(con.t.refs, {
-    'p::api': { subnet: ['subnet-a'], role: ['r-api', 'r-exec'], cluster: ['c-arn'], taskDefinition: ['td:1'], targetGroup: ['tg-1'], sg: ['sg-api'] },
+    'p::api': { subnet: ['subnet-a'], role: ['r-api', 'r-exec'], cluster: ['c-arn'], taskDefinition: ['td:1'], targetGroup: ['tg-1'], sg: ['sg-api'], sgVerso: ['sg-endpoints'] },
     'p::web': { sg: ['sg-web'], subnet: ['subnet-p'] },
     'p::jobs': { subnet: ['subnet-b'], role: ['r-jobs'], sg: ['sg-jobs'] },
     'p::db': { sg: ['sg-db'] },

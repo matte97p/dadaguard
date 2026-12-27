@@ -133,10 +133,12 @@ const REASON = {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const MAX_ATTRIBUTES = 5
 
+const LINK = { aws: 'used in AWS', 'aws-rule': 'has a network rule to it, in AWS' }
+
 // How a change reaches the service: the plan resources in between, and whether the last step was read from
 // AWS because the service is not in this plan.
 const via = ({ through, link }) => {
-  const steps = [through.length ? `via ${through.join(' > ')}` : null, link === 'aws' ? 'used in AWS' : null].filter(Boolean)
+  const steps = [through.length ? `via ${through.join(' > ')}` : null, LINK[link]].filter(Boolean)
   return steps.length ? `  (${steps.join(', ')})` : ''
 }
 
@@ -186,7 +188,8 @@ export function formatPlanImpact(r, { allDependents = false } = {}) {
   if (loose.length) {
     out.push('', `Not linked to a service (${loose.length}):`)
     for (const c of loose) {
-      const why = c.mapping.status === 'new' ? 'new resource' : (REASON[c.mapping.reason] ?? c.mapping.reason)
+      const blind = c.mapping.reason === 'no-user-found' && /security_group/.test(c.type)
+      const why = c.mapping.status === 'new' ? 'new resource' : `${REASON[c.mapping.reason] ?? c.mapping.reason}${blind ? ', or to have a rule to it (rules by address range are not checked)' : ''}`
       out.push(`    ${c.action} ${c.address}: ${why}${c.mapping.candidates ? ` (${c.mapping.candidates.join(', ')})` : ''}`)
     }
   }

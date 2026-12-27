@@ -5,12 +5,13 @@
 // value, no secret, no credential. It is internal data all the same, see docs/terraform-plan-impact.md.
 import { accountIdOf, serviceRefs } from './planMapping.js'
 import { topologyNodeId } from '../../shared/nodeId.js'
+import { CAMPI_IDENTITA } from '../topology/identita.js'
 
 export const INVENTORY_VERSION = 1
 
 // Only what identifies a resource. A service in `services.yaml` can carry more (thresholds, health URLs,
 // paths of secrets), and none of it leaves.
-const IDENTITY = ['type', 'region', 'function', 'cluster', 'service', 'taskDefinition', 'asg', 'instance', 'instanceId', 'arn', 'name', 'queue', 'table', 'replicationGroup', 'apiName', 'id', 'bucket', 'stream', 'domain', 'endpoint']
+const IDENTITY = ['type', 'region', ...CAMPI_IDENTITA]
 
 export function buildInventory({ services = [], accounts = {}, edges = null, refs = null, unread = [], now = new Date() } = {}) {
   return {
