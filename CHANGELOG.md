@@ -6,6 +6,10 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Fixed
+- **I cron su ECS compaiono fra chi soffre se un database o una cache si ferma** (27/12/2026). La topologia
+  non leggeva nulla di ciò che usa un task schedulato, e un cron risultava senza dipendenze. Ora variabili e
+  ruoli arrivano dalla task definition, security group e subnet dallo schedule. Vale anche per
+  `plan:impact`. Nessun permesso nuovo.
 - **Gli errori di un servizio che scrive log JSON si leggono nel thread dell'allarme** (24/12/2026). Una
   riga JSON finiva nel messaggio com'era, e la pulizia dei valori lunghi copriva proprio il messaggio e
   l'eccezione (`"exception":"…"`). Ora si legge come una riga di testo: livello, modulo, messaggio e la

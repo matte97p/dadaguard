@@ -95,8 +95,11 @@ export function qualifier(s) {
 }
 
 // Unione watchlist + servizi scoperti: i DICHIARATI vincono (conservano i loro override); un
-// servizio scoperto si aggiunge solo se la sua risorsa non è già in watchlist.
+// servizio scoperto si aggiunge solo se la sua risorsa non è già in watchlist. Di uno scartato si tiene la
+// `rete`, che sta nello schedule e che nessuno dichiara a mano.
 export function mergeServices(declared, discovered) {
   const seen = new Set((declared ?? []).map(serviceKey))
-  return [...(declared ?? []), ...(discovered ?? []).filter((s) => !seen.has(serviceKey(s)))]
+  const reti = new Map((discovered ?? []).filter((s) => s.rete).map((s) => [serviceKey(s), s.rete]))
+  const dichiarati = (declared ?? []).map((s) => (reti.has(serviceKey(s)) ? { ...s, rete: reti.get(serviceKey(s)) } : s))
+  return [...dichiarati, ...(discovered ?? []).filter((s) => !seen.has(serviceKey(s)))]
 }
