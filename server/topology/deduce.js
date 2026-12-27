@@ -50,6 +50,8 @@ import {
 } from '@aws-sdk/client-iam'
 import { clientOpts } from '../runtime/awsClient.js'
 import { mapLimit } from '../util/pool.js'
+import { CAMPI_IDENTITA } from './identita.js'
+import { servizioCitato, testoEnv } from './env.js'
 
 // Tetto alle chiamate in volo. `Promise.all` su tutti i servizi ne apriva 78 insieme, e sopra ~10
 // richieste al secondo per account AWS non risponde più veloce: mette in coda e fa ritentare, quindi il
@@ -74,8 +76,7 @@ function awsFor(service, accounts) {
 // regola sugli identificativi condivisi si prova senza rete.
 export async function identifiers(service, aws) {
   const cfg = service.aws ?? {}
-  // Identificativi generici: il nome del servizio + ogni nome/ARN/id di risorsa dichiarato nel cfg
-  // (function, cluster, service, name, instanceId, arn, table, queue, stream, topic, domain, …).
+  // Il nome del servizio + ogni nome/ARN/id di risorsa dichiarato nel cfg (vedi identita.js).
   // Così il match "per ARN" (event source, Step Functions, IAM) copre tutti i tipi senza casistiche
   // per tipo. Dagli ARN estraiamo anche il nome-risorsa finale (dopo l'ultimo : o /).
   const ids = [service.name]
@@ -90,8 +91,9 @@ export async function identifiers(service, aws) {
   //
   // La coppia `cluster/servizio` invece resta: quella e' specifica, e compare negli ARN veri.
   const CONDIVISI = cfg.type === 'ecs' || cfg.type === 'ecs-scheduled' ? new Set(['cluster']) : new Set()
-  for (const [k, v] of Object.entries(cfg)) {
-    if (k === 'type' || k === 'region' || typeof v !== 'string') continue
+  for (const k of CAMPI_IDENTITA) {
+    const v = cfg[k]
+    if (typeof v !== 'string') continue
     if (CONDIVISI.has(k)) continue
     ids.push(v)
     if (v.startsWith('arn:')) {
@@ -121,10 +123,10 @@ export async function identifiers(service, aws) {
   return [...new Set(ids)].filter((t) => t && t.length >= 5).map((t) => t.toLowerCase())
 }
 
-// Riferimenti che una Lambda "emette": valori env (concatenati, mai esposti) + ARN delle sorgenti evento.
+// Riferimenti che una Lambda "emette": variabili env (solo per il confronto, mai esposte) + ARN delle sorgenti evento.
 async function lambdaReferences(service, aws) {
   const lambda = new LambdaClient(clientOpts(aws))
-  let env = ''
+  let env = []
   let role = null
   let sgs = null // null = non letti, che non è «nessuno»
   let usa = {}
@@ -133,9 +135,7 @@ async function lambdaReferences(service, aws) {
     const conf = await lambda.send(
       new GetFunctionConfigurationCommand({ FunctionName: service.aws.function }),
     )
-    env = Object.values(conf.Environment?.Variables ?? {})
-      .join(' \n ')
-      .toLowerCase()
+    env = Object.entries(conf.Environment?.Variables ?? {}).map(([nome, valore]) => ({ nome, valore }))
     role = conf.Role ?? null // ARN del ruolo di esecuzione → sorgente 'iam'
     sgs = conf.VpcConfig?.SecurityGroupIds ?? []
     usa = { subnet: conf.VpcConfig?.SubnetIds, role: [conf.Role], kms: [conf.KMSKeyArn] }
@@ -166,15 +166,13 @@ async function ecsInfo(service, aws) {
     const svc = so.services?.[0]
     const tgArns = (svc?.loadBalancers ?? []).map((lb) => lb.targetGroupArn).filter(Boolean)
     const tdArn = svc?.deployments?.find((d) => d.status === 'PRIMARY')?.taskDefinition ?? svc?.taskDefinition
-    let env = ''
+    let env = []
     let roleArn = null
     let execArn = null
     if (tdArn) {
       const td = await ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))
-      const vals = []
       for (const c of td.taskDefinition?.containerDefinitions ?? [])
-        for (const e of c.environment ?? []) if (e.value) vals.push(e.value)
-      env = vals.join(' \n ').toLowerCase()
+        for (const e of c.environment ?? []) if (e.value) env.push({ nome: e.name ?? '', valore: e.value })
       roleArn = td.taskDefinition?.taskRoleArn ?? null // ruolo del task → sorgente 'iam'
       execArn = td.taskDefinition?.executionRoleArn ?? null
     }
@@ -188,36 +186,13 @@ async function ecsInfo(service, aws) {
     }
     return { env, tgArns, roleArn, sgs, usa }
   } catch {
-    return { env: '', tgArns: [], roleArn: null, sgs: null }
+    return { env: [], tgArns: [], roleArn: null, sgs: null }
   }
 }
 
 // ARN citati nel testo (definizione Step Functions, ecc.). Puro e testabile.
 export function extractArns(text) {
   return [...String(text ?? '').matchAll(/arn:aws[a-z-]*:[^"'\s,}\]]+/gi)].map((m) => m[0])
-}
-
-// Match env→servizio (puro, testabile): token ESATTO (no substring, niente "prod" dentro
-// "production") + disambiguazione per account. Se c'è un candidato nello STESSO account è quello
-// (uccide le collisioni di nomi tra ambienti); se il token è unico e vive in un altro account,
-// è una dipendenza cross-account VERA (es. lambda staging che legge il DB prod) → la tengo.
-// I token di un valore di configurazione. Due passaggi, e il secondo è quello che mancava:
-//  1. si spezza sui separatori (spazi, virgole, `:`, `/`, `=`, `?`, `&`…), così un URL diventa i suoi
-//     pezzi e l'hostname resta INTERO, che è giusto: un endpoint RDS si riconosce per intero;
-//  2. ogni pezzo che contiene dei PUNTI viene spezzato anche lì, e le etichette diventano token loro.
-//     Senza questo passaggio `master.acme-production-redis.abc.euc1.cache.amazonaws.com` era un token
-//     unico e non uguagliava mai il servizio `acme-production-redis`: e' il motivo per cui nel grafo non
-//     c'era NESSUN data store (non Redis, non Bedrock, non i database) e la mappa mostrava solo
-//     l'idraulica di ingresso. Il punto non stava fra i separatori, e nessuno se n'era accorto.
-// Pura/testabile.
-export function envTokens(env) {
-  const grezzi = String(env || '').split(/[\s,;:'"(){}\[\]|=/@?&]+/).filter(Boolean)
-  const out = new Set(grezzi)
-  for (const g of grezzi) {
-    if (!g.includes('.')) continue
-    for (const etichetta of g.split('.')) if (etichetta) out.add(etichetta)
-  }
-  return out
 }
 
 // Hostname citati in un valore di configurazione: servono a riconoscere i sistemi ESTERNI (un progetto
@@ -261,9 +236,32 @@ export function chiRispondeA({ porta }, lb) {
   return dietro?.length ? dietro : [lb.key]
 }
 
-export function matchEnvTargets(env, self, idList) {
-  const tokens = envTokens(env)
-  const candidates = idList.filter((t) => t.name !== self.name && t.ids.some((tok) => tokens.has(tok)))
+// Gli identificativi veri della risorsa, senza il nome che il servizio ha qui da noi. Pura.
+const nomiRisorsa = (s) => CAMPI_IDENTITA.map((k) => s.aws?.[k]).filter((v) => typeof v === 'string').map((v) => v.toLowerCase())
+
+// I domini di casa: quelli degli `healthUrl`. Servono a leggere `backend.acme.com` come «il nostro backend» e
+// `backend.fornitore.com` no. I domini condivisi delle piattaforme non sono di nessuno. Pura.
+const CONDIVISI_DA_TUTTI = new Set(['amazonaws.com', 'cloudfront.net', 'vercel.app', 'railway.app', 'workers.dev', 'pages.dev', 'herokuapp.com', 'netlify.app', 'supabase.co', 'co.uk'])
+export function dominiPropri(services) {
+  const out = new Set()
+  for (const s of services) {
+    try {
+      const d = new URL(s.healthUrl).hostname.toLowerCase().split('.').slice(-2).join('.')
+      if (d.includes('.') && !CONDIVISI_DA_TUTTI.has(d)) out.add(d)
+    } catch {
+      /* nessun healthUrl, o non è un indirizzo */
+    }
+  }
+  return out
+}
+
+// Match env→servizio (puro, testabile): che cosa conta come prova lo decide env.js. Qui si disambigua per
+// account: se c'è un candidato nello STESSO account è quello (uccide le collisioni di nomi tra ambienti);
+// se vive solo in un altro account è una dipendenza cross-account VERA (es. lambda staging che legge il DB
+// prod) → la tengo.
+export function matchEnvTargets(env, self, idList, dominiPropri) {
+  const citato = servizioCitato(env, dominiPropri)
+  const candidates = idList.filter((t) => t.name !== self.name && citato(t))
   const sameAcct = candidates.filter((t) => t.account === self.account)
   return sameAcct.length ? sameAcct : candidates
 }
@@ -607,6 +605,8 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     if (Object.keys(r).length) refs.set(chiave, r)
   }
   const idList = await mapLimit(services, LIMITE, async (s) => ({
+      type: s.aws?.type,
+      nomi: nomiRisorsa(s),
       name: s.name,
       account: s.account ?? '__none__', // serve a disambiguare i match tra account diversi
       key: keyOf(s),
@@ -663,6 +663,20 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     nota(chiave, info.usa ?? {})
   }
 
+  // Tutto ciò che si ricava dalle variabili di un servizio: chi cita, a quale indirizzo, quali terze parti.
+  const domini = dominiPropri(services)
+  const daEnv = (s, self, env) => {
+    for (const t of matchEnvTargets(env, self, idList, domini)) push(keyOf(s), t.key, 'env')
+    const testo = testoEnv(env)
+    perEndpoint(keyOf(s), testo)
+    // Sistemi di terze parti nominati nella configurazione (Supabase, ClickHouse, un endpoint di ricerca…):
+    // non sono risorse AWS, quindi nessun match poteva riuscire, e finivano nel nulla.
+    for (const e of esterniDaHost(extractHosts(testo))) {
+      if (!extra.has(e.id)) extra.set(e.id, e)
+      push(keyOf(s), e.id, 'env')
+    }
+  }
+
   // env (Lambda + ECS) + event source (Lambda).
   await mapLimit(services, LIMITE, async (s) => {
       const type = s.aws?.type
@@ -673,17 +687,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
         if (role) roleByService.set(keyOf(s), role)
         if (sgs) sgNoti.set(keyOf(s), sgs)
         nota(keyOf(s), usa)
-        // Match a TOKEN ESATTO (non substring): le env sono già stringhe separate; tokenizzo su
-        // spazi e separatori comuni di URL/connection-string. Evita i falsi positivi del substring
-        // (es. "prod" dentro "production"). Endpoint RDS e nomi funzione restano token interi.
-        for (const t of matchEnvTargets(env, self, idList)) push(keyOf(s), t.key, 'env')
-        perEndpoint(keyOf(s), env)
-        // Sistemi di terze parti nominati nella configurazione (Supabase, ClickHouse, un endpoint di
-        // ricerca…): non sono risorse AWS, quindi nessun match poteva riuscire, e finivano nel nulla.
-        for (const e of esterniDaHost(extractHosts(env))) {
-          if (!extra.has(e.id)) extra.set(e.id, e)
-          push(keyOf(s), e.id, 'env')
-        }
+        daEnv(s, self, env)
 
         for (const arn of sources) {
           const matched = matchByArn(arn, idList, self)
@@ -700,13 +704,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
           push(keyOf(s), id, 'event')
         }
       } else if (type === 'ecs') {
-        for (const t of matchEnvTargets(ecsData.get(keyOf(s))?.env ?? '', self, idList))
-          push(keyOf(s), t.key, 'env')
-        perEndpoint(keyOf(s), ecsData.get(keyOf(s))?.env ?? '')
-        for (const e of esterniDaHost(extractHosts(ecsData.get(keyOf(s))?.env ?? ''))) {
-          if (!extra.has(e.id)) extra.set(e.id, e)
-          push(keyOf(s), e.id, 'env')
-        }
+        daEnv(s, self, ecsData.get(keyOf(s))?.env ?? [])
       }
     })
 
