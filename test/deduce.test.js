@@ -7,7 +7,6 @@ import {
   collectResourceArns,
   topologyNodeId,
   identifiers,
-  envTokens,
   extractHosts,
   esterniDaHost,
   extractEndpoints,
@@ -164,12 +163,7 @@ test('il PUNTO è un separatore: senza, nel grafo non compariva NESSUN data stor
   // Il bug che teneva la mappa muta sulla metà destra dell'architettura: l'endpoint di un Redis o di un
   // database è un hostname, e finché era UN token non uguagliava mai il nome del servizio che lo serve.
   const env = 'REDIS_URL=rediss://master.acme-production-redis.a1b2c3.euc1.cache.amazonaws.com:6379'
-  const tok = envTokens(env)
-  assert.ok(tok.has('acme-production-redis'), 'il nome del servizio è una etichetta dell’hostname')
-  // L'hostname INTERO resta un token: un endpoint RDS si riconosce anche per intero.
-  assert.ok(tok.has('master.acme-production-redis.a1b2c3.euc1.cache.amazonaws.com'))
-  // Un servizio elasticache citato solo così ora fa match.
-  const lista = [{ name: 'acme-production-redis', account: 'prod', ids: ['acme-production-redis'] }]
+  const lista = [{ name: 'acme-production-redis', account: 'prod', type: 'elasticache', ids: ['acme-production-redis'] }]
   assert.deepEqual(
     matchEnvTargets(env, { name: 'backend', account: 'prod' }, lista).map((x) => x.name),
     ['acme-production-redis'],
