@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 const ACTIONS = new Set(['no-op', 'read', 'create', 'update', 'delete', 'forget'])
 const MAX_CHANGED_PATHS = 100
+const SUPPORTED_MAJOR = 1
 
 function actionKind(actions) {
   if (!Array.isArray(actions) || actions.length === 0) return 'unknown'
@@ -92,6 +93,11 @@ export function parseTerraformPlan(plan) {
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
     throw new TypeError('Terraform plan must be a JSON object')
   }
+  // The format promises that a new major version is not compatible: refuse it instead of reading it wrong.
+  const major = Number.parseInt(plan.format_version, 10)
+  if (major > SUPPORTED_MAJOR) {
+    throw new TypeError(`Terraform plan format_version ${major}.x is not supported (expected ${SUPPORTED_MAJOR}.x or older)`)
+  }
   const resourceChanges = plan.resource_changes ?? []
   if (!Array.isArray(resourceChanges)) {
     throw new TypeError('Terraform plan resource_changes must be an array')
@@ -120,6 +126,9 @@ export function parseTerraformPlan(plan) {
       action,
       actions,
       changed,
+      // A deposed object is a leftover of an interrupted replacement: deleting it does not delete the
+      // live resource, which has the same address.
+      deposed: resource?.deposed != null,
       changedAttributes: attributes.slice(0, MAX_CHANGED_PATHS),
       changedAttributesTruncated: attributes.length > MAX_CHANGED_PATHS,
       replacePaths: Array.isArray(change.replace_paths)
