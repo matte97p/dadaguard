@@ -30,6 +30,17 @@ export function stateClass(overall) {
 // Il verde definitivo resta l'unica cosa che chiude l'allarme: qui non si esce mai dal rosso.
 const GRAVITA = { degraded: 1, down: 2 }
 
+// L'ultimo stato che SAPEVAMO, per i servizi oggi in `unknown`. Un «non lo so» in mezzo non deve far
+// dimenticare cosa c'era prima: senza questa memoria `up → unknown → down` non avvisava nessuno, e
+// `down → unknown → up` lasciava aperto un allarme rientrato.
+// Al primo avvistamento la memoria non c'è: se almeno un altro check ha letto qualcosa, quel qualcosa
+// è per forza tranquillo (un problema avrebbe vinto su `unknown`), e si parte da lì. Se nessun check ha
+// letto niente resta `null`, e da «non lo so» non si può dire cosa è cambiato.
+function vistoSotto(overall, checks) {
+  if (overall !== 'unknown') return null
+  return Object.values(checks ?? {}).some((c) => !c?.notificatoAltrove && stateClass(c?.status) === 'quiet') ? 'up' : null
+}
+
 // La chiave di un servizio nello stato del watcher. È l'identità della RISORSA quando il payload la
 // porta (`resourceId` = account|tipo|cluster/arn/asg…, vedi server/status.js), non il nome: due
 // risorse omonime nello stesso account (un servizio ECS e il suo ALB, o la stessa ECS in due cluster)
@@ -62,6 +73,7 @@ export function snapshot(services = []) {
     out[serviceKey(s)] = {
       overall: perSlack.overall ?? 'unknown',
       cause,
+      visto: vistoSotto(perSlack.overall ?? 'unknown', s.checks),
       overallReale: s.perNotifica ? (s.overall ?? 'unknown') : null,
       // `alert` prima di `summary`: la card e la chat non vogliono la stessa frase. Il summary è
       // scritto per stare accanto alle metriche e al pannello dei task ("6/7 target sani", "no ·
@@ -143,10 +155,12 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
     if (!before) {
       // `alerted: false` è esplicito di proposito: è la memoria di "per questa chiave non abbiamo mai
       // annunciato niente", e serve a non mandare un rientro per un allarme che nessuno ha visto.
-      next[key] = { confirmed: obs.overall, cause: obs.cause, since: obs.at ?? null, pending: null, alerted: false }
+      next[key] = { confirmed: obs.overall, cause: obs.cause, since: obs.at ?? null, pending: null, alerted: false, ...(obs.visto ? { noto: obs.visto } : {}) }
       continue
     }
     const confirmed = before.confirmed ?? 'unknown'
+    // Da dove si parte per dire cosa è cambiato: lo stato confermato o, se è `unknown`, l'ultimo noto.
+    const noto = confirmed === 'unknown' ? (before.noto ?? null) : confirmed
     // Un allarme che ABBIAMO aperto per gli allarmi CloudWatch resta aperto finche' suonano davvero,
     // anche se nel frattempo sono diventati «gia' detti da altri». Senza, al primo giro dopo il rilascio
     // di quella regola un allarme aperto e ancora attivo sparirebbe dal semaforo per Slack e partirebbe
@@ -156,7 +170,8 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
     const tieniAperto = before.alerted && before.cause === 'alarms' && obs.overallReale != null
     const osservato = tieniAperto ? obs.overallReale : obs.overall
     if (osservato === confirmed) {
-      next[key] = { ...before, confirmed, pending: null } // tornato quello noto: candidato annullato
+      const memoria = confirmed === 'unknown' ? (noto ?? obs.visto) : null
+      next[key] = { ...before, confirmed, pending: null, ...(memoria ? { noto: memoria } : {}) } // tornato quello noto: candidato annullato
       continue
     }
     // stato diverso da quello confermato: conta le letture consecutive
@@ -169,9 +184,12 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
     // `route` (dove è stato aperto l'allarme) si conserva: serve a mandare il rientro nello stesso posto
     // `alerted` va conservato come `route`: un cambio di gravità dentro la stessa classe non chiude
     // l'allarme, e se perdessimo il flag il rientro vero verrebbe poi soppresso come orfano.
+    const siPerde = osservato === 'unknown' && noto != null
     next[key] = {
       confirmed: osservato,
-      cause: obs.cause,
+      // Entrando in `unknown` la causa dell'allarme aperto resta la sua: serve a `tieniAperto`.
+      cause: siPerde ? (before.cause ?? null) : obs.cause,
+      ...(siPerde ? { noto } : {}),
       pending: null,
       ...(before.route ? { route: before.route } : {}),
       ...(before.alerted ? { alerted: true } : {}),
@@ -179,7 +197,8 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
       // la sua riga diventa ✅, quindi si conserva come `route`.
       ...(before.msg ? { msg: before.msg } : {}),
     }
-    const from = stateClass(confirmed)
+    const partenza = noto ?? confirmed
+    const from = stateClass(partenza)
     const to = stateClass(osservato)
     const attraversa = from !== to && from !== 'unknown' && to !== 'unknown'
     // Regola 4: un rientro si annuncia SOLO se l'allarme è stato davvero mandato. Una chiave mai
@@ -190,8 +209,8 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
     const rientroOrfano = to !== 'problem' && !before.alerted
     // Cambio di gravità restando nel rosso (regola 5). Il miglioramento segue la stessa regola del
     // rientro: se l'allarme non è mai stato mandato, non si annuncia nemmeno il suo alleggerimento.
-    const dentro = from === 'problem' && to === 'problem' && GRAVITA[osservato] !== GRAVITA[confirmed]
-    const peggiora = dentro && GRAVITA[osservato] > GRAVITA[confirmed]
+    const dentro = from === 'problem' && to === 'problem' && GRAVITA[osservato] !== GRAVITA[partenza]
+    const peggiora = dentro && GRAVITA[osservato] > GRAVITA[partenza]
     const migliora = dentro && !peggiora && before.alerted
     if ((attraversa && !rientroOrfano) || peggiora || migliora) {
       transitions.push({
@@ -199,7 +218,7 @@ export function diffStates(prev, now, { confirmations = 2 } = {}) {
         key,
         name: obs.name,
         account: obs.account,
-        from: confirmed,
+        from: partenza,
         to: osservato,
         cause: obs.cause,
         detail: obs.detail,
