@@ -11,7 +11,7 @@
 //
 // Auth AWS come la dashboard: profili/SSO in locale, ruolo dell'istanza in CI/cloud.
 import { getStatus } from '../server/status.js'
-import { matchesServiceFilter, shouldFail } from '../server/cliPolicy.js'
+import { matchesServiceFilter, parseFailOn, shouldFail } from '../server/cliPolicy.js'
 
 const argv = process.argv.slice(2)
 const has = (f) => argv.includes(f)
@@ -23,12 +23,12 @@ const val = (f, d) => {
 const json = has('--json')
 const svc = val('--service', null)
 const lang = val('--lang', 'en')
-const failOn = val('--fail-on', 'down') // down | degraded | unknown | none
 
 const SEV = { up: 0, idle: 1, disabled: 1, unknown: 1, degraded: 2, down: 3 }
 const SYM = { up: '✓', degraded: '!', down: '✗', idle: '·', disabled: '·', unknown: '?' }
 
 try {
+  const failOn = parseFailOn(argv) // down | degraded | unknown | none; un valore sbagliato esce con 2, prima di chiamare AWS
   const status = await getStatus(lang)
   let services = status.services
   if (svc) {
