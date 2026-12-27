@@ -155,12 +155,14 @@ function dependentsLine(dependents) {
 }
 
 // The reason decides what to do about it: wait and read again, or grant a permission.
-const WHY = { throttled: 'AWS rate limit, read again later', denied: 'permission missing', expired: 'credentials expired', timeout: 'no answer from AWS, read again later', notfound: 'not found' }
+const WHY = { throttled: 'AWS rate limit, read again later', denied: 'permission missing', expired: 'credentials expired', timeout: 'no answer from AWS, read again later', network: 'network error, read again later', notfound: 'not found' }
 const MAX_SERVICES = 5
 export function unreadLine({ account, what, reason, error, services }) {
   const names = services.slice(0, MAX_SERVICES).join(', ')
   const of = services.length ? ` of ${plural(services.length, 'service')} (${names}${services.length > MAX_SERVICES ? ', …' : ''})` : ''
-  return `${what}${of}${account ? ` in ${account}` : ''}: ${WHY[reason] ?? error ?? 'error'}`
+  // `ENOTFOUND` and `ECONNREFUSED` send you to two different places: the name server, or a proxy.
+  const code = reason === 'network' && error ? ` (${error})` : ''
+  return `${what}${of}${account ? ` in ${account}` : ''}: ${WHY[reason] ?? error ?? 'error'}${code}`
 }
 
 // `allDependents` spells them out for every service, not only for those that are taken away.
