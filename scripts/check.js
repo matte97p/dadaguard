@@ -21,6 +21,10 @@ const val = (f, d) => {
 }
 
 const json = has('--json')
+// Il logger scrive info e warn su stdout: con `--json` la prima riga era sempre un log, e l'output non
+// era JSON per nessuno. Qui stdout è il risultato, il resto va su stderr.
+const stampa = console.log.bind(console)
+if (json) console.log = console.error
 const svc = val('--service', null)
 const lang = val('--lang', 'en')
 
@@ -37,7 +41,7 @@ try {
   }
 
   if (json) {
-    console.log(JSON.stringify({ generatedAt: status.generatedAt, mode: status.mode, services }, null, 2))
+    stampa(JSON.stringify({ generatedAt: status.generatedAt, mode: status.mode, services }, null, 2))
   } else {
     for (const s of services) {
       // mostra il check messo peggio del servizio (il motivo del semaforo)
