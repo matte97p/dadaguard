@@ -25,10 +25,19 @@ function pathText(path) {
 
 // Return only attribute paths. Never copy a Terraform value into the output.
 // Sensitive/unknown subtrees are collapsed to their parent path.
+function hasTrueFlag(value) {
+  return value === true || Boolean(value && typeof value === 'object' && Object.values(value).some(hasTrueFlag))
+}
+
 function changedPaths(before, after, beforeSensitive, afterSensitive, afterUnknown, prefix = '') {
   const paths = []
-  const visit = (a, b, bs, as, au, path) => {
-    if (isDeepStrictEqual(a, b) && au !== true) return
+  const visit = (a, b, bs, as, au, path, depth = 0) => {
+    if (paths.length > MAX_CHANGED_PATHS) return
+    if (depth > 64) {
+      paths.push(path || '$')
+      return
+    }
+    if (isDeepStrictEqual(a, b) && !hasTrueFlag(au)) return
     if (bs === true || as === true || au === true) {
       paths.push(path || '$')
       return
@@ -36,19 +45,30 @@ function changedPaths(before, after, beforeSensitive, afterSensitive, afterUnkno
     const aObj = a !== null && typeof a === 'object' && !Array.isArray(a)
     const bObj = b !== null && typeof b === 'object' && !Array.isArray(b)
     if (aObj || bObj) {
-      const keys = new Set([...Object.keys(aObj ? a : {}), ...Object.keys(bObj ? b : {})])
+      const bsObj = bs && typeof bs === 'object' && !Array.isArray(bs)
+      const asObj = as && typeof as === 'object' && !Array.isArray(as)
+      const auObj = au && typeof au === 'object' && !Array.isArray(au)
+      const keys = new Set([
+        ...Object.keys(aObj ? a : {}),
+        ...Object.keys(bObj ? b : {}),
+        ...Object.keys(bsObj ? bs : {}),
+        ...Object.keys(asObj ? as : {}),
+        ...Object.keys(auObj ? au : {}),
+      ])
       if (!keys.size) {
         paths.push(path || '$')
         return
       }
       for (const key of keys) {
+        if (paths.length > MAX_CHANGED_PATHS) break
         visit(
           aObj ? a[key] : undefined,
           bObj ? b[key] : undefined,
-          bs && typeof bs === 'object' ? bs[key] : false,
-          as && typeof as === 'object' ? as[key] : false,
-          au && typeof au === 'object' ? au[key] : false,
+          bsObj ? bs[key] : false,
+          asObj ? as[key] : false,
+          auObj ? au[key] : false,
           path ? `${path}.${key}` : key,
+          depth + 1,
         )
       }
       return
