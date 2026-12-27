@@ -21,6 +21,10 @@ const val = (f, d) => {
 }
 
 const json = has('--json')
+// Il logger scrive info e warn su stdout: con `--json` la prima riga era sempre un log, e l'output non
+// era JSON per nessuno. Qui stdout è il risultato, il resto va su stderr.
+const stampa = console.log.bind(console)
+if (json) console.log = console.error
 const svc = val('--service', null)
 const lang = val('--lang', 'en')
 
@@ -37,7 +41,7 @@ try {
   }
 
   if (json) {
-    console.log(JSON.stringify({ generatedAt: status.generatedAt, mode: status.mode, services }, null, 2))
+    stampa(JSON.stringify({ generatedAt: status.generatedAt, mode: status.mode, services }, null, 2))
   } else {
     for (const s of services) {
       // mostra il check messo peggio del servizio (il motivo del semaforo)
@@ -54,6 +58,9 @@ try {
 
   const fail = shouldFail(services, failOn)
   if (!json) console.log(fail ? '→ FAIL' : '→ OK')
+  // Su una pipe la scrittura è asincrona: `process.exit` subito dopo tagliava il JSON a 64 KB, cioè a
+  // poche decine di servizi. La callback di una scrittura vuota arriva quando è uscito tutto il resto.
+  await new Promise((fatto) => process.stdout.write('', fatto))
   process.exit(fail ? 1 : 0)
 } catch (err) {
   console.error(`dadaguard check: ${err.message}`)
