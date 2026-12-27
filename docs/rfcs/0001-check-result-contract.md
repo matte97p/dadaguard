@@ -31,11 +31,13 @@ This RFC proposes documenting that existing contract first, then extending it ad
 
 The current check registry is in `server/status.js`. Check modules live in `server/checks/` and export `key` plus `run(service, ctx)`.
 
-### Applicability
+### Result omission and applicability
 
-- A check returning `null` means the signal does not apply or cannot honestly be correlated to that service.
+- A check returning `null` emits no row in the service's `checks` object.
+- **The meaning of omission is check-specific.** It can mean the check does not apply (for example, an RDS-only backup check on an ECS service), or that a sparse signal has no current finding (for example, the alarms check after a successful read finds no firing alarms).
+- Therefore, generic consumers must not interpret `null` as either `healthy` or proof that the check was inapplicable. The check registry/documentation must explain whether omission means not-applicable, no-finding, or another explicitly defined case.
 - A non-null result is included in the service's `checks` object, keyed by the check's `key`.
-- A check that cannot establish a result should use `unknown`, not report success.
+- A check that attempted to verify a signal but could not establish the result should emit `unknown`, not return `null` or report success.
 
 ### Current status vocabulary
 
@@ -50,7 +52,7 @@ The service aggregation code currently recognizes:
 | `degraded` | A problem requiring attention |
 | `down` | A critical/unavailable state |
 
-The aggregation severity ordering is currently `up < idle/disabled/unknown < degraded < down`. This is a presentation/aggregation rule, not a universal numeric risk score. In particular, `unknown` is not equivalent to healthy.
+The aggregation severity ordering is currently `up < idle/disabled/unknown < degraded < down`. This is a presentation/aggregation rule, not a universal numeric risk score. In particular, `unknown` is not equivalent to healthy. At this baseline, equal-severity ties can depend on check iteration order; [issue #373](https://github.com/matte97p/dadaguard/issues/373) proposes making `unknown` win ties against `idle` and `disabled`.
 
 ### Existing fields
 
@@ -69,8 +71,8 @@ The first implementation should document and validate the existing response shap
 
 1. **Stable key:** `key` is the check identifier within a service response. Renaming it is a compatibility change.
 2. **Known status:** `status` must be one of the currently supported values listed above.
-3. **Applicability:** `null` means not applicable; it is not an error and should not be serialized as a synthetic healthy check.
-4. **Uncertainty:** use `unknown` when the check ran or was expected to run but could not establish the result (for example, permission denied or source unavailable).
+3. **Omission:** `null` means no check result was emitted. Its meaning is check-specific (not applicable vs no current finding); consumers must not treat it as healthy. Document this behavior for each stable check key.
+4. **Uncertainty:** emit `unknown` when an applicable check could not establish the result (for example, permission denied, partial policy reads, or source unavailable). Do not silently omit a failed check.
 5. **Evidence:** where available, expose structured, non-secret evidence separately from localized prose. Do not require a check to invent evidence it cannot obtain.
 6. **Localization:** `summary`, `alert` and `reason` are presentation strings; machine consumers must branch on stable fields, not translated text.
 7. **Privacy:** never include secret values, credentials, access tokens, or unredacted sensitive plan/state contents in results.
@@ -127,7 +129,7 @@ A future freshness indicator may be derived by consumers from `observedAt` and t
 ## Acceptance criteria for the implementation
 
 - [ ] The documented status vocabulary matches the code.
-- [ ] The `null` / `unknown` / healthy distinction is tested.
+- [ ] The `null` / `unknown` / healthy distinction is documented and tested, including sparse checks that omit a row when there is no active finding.
 - [ ] Existing check keys and Prometheus names remain unchanged.
 - [ ] Examples are derived from real check behavior and clearly marked where conceptual.
 - [ ] No mandatory persistence, telemetry, external service or LLM is introduced.
