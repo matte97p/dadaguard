@@ -51,7 +51,7 @@ import {
 import { clientOpts } from '../runtime/awsClient.js'
 import { mapLimit } from '../util/pool.js'
 import { CAMPI_IDENTITA } from './identita.js'
-import { servizioCitato, testoEnv } from './env.js'
+import { arnCitati, famigliaTask, servizioCitato, testoEnv } from './env.js'
 
 // Tetto alle chiamate in volo. `Promise.all` su tutti i servizi ne apriva 78 insieme, e sopra ~10
 // richieste al secondo per account AWS non risponde più veloce: mette in coda e fa ritentare, quindi il
@@ -238,6 +238,13 @@ export function chiRispondeA({ porta }, lb) {
 
 // Gli identificativi veri della risorsa, senza il nome che il servizio ha qui da noi. Pura.
 const nomiRisorsa = (s) => CAMPI_IDENTITA.map((k) => s.aws?.[k]).filter((v) => typeof v === 'string').map((v) => v.toLowerCase())
+
+// Come lo chiama l'API di ECS: cluster e nome, senza ARN né revisione. Pura.
+function bersaglioEcs(s) {
+  const a = s.aws ?? {}
+  const nome = a.type === 'ecs' ? a.service : a.type === 'ecs-scheduled' && a.taskDefinition ? famigliaTask(a.taskDefinition) : null
+  return nome ? { nome: nome.toLowerCase(), cluster: a.cluster?.split('/').pop().toLowerCase() ?? null } : null
+}
 
 // I domini di casa: quelli degli `healthUrl`. Servono a leggere `backend.acme.com` come «il nostro backend» e
 // `backend.fornitore.com` no. I domini condivisi delle piattaforme non sono di nessuno. Pura.
@@ -578,7 +585,8 @@ export function esterniDaHost(hosts = []) {
 }
 
 // Deduzione completa. Ritorna { edges, extraNodes, nodes }:
-//   edges      [{ source, target, vias[] }] — source/target sono CHIAVI (`account::nome`), non nomi
+//   edges      [{ source, target, vias[], unresolved? }] — source/target sono CHIAVI (`account::nome`), non nomi.
+//              `unresolved` = cita un load balancer senza che si sappia chi risponde dietro
 //   extraNodes [{ id, type, label }]        — sorgenti evento non tracciate (code/stream), id già unico
 //   nodes      [{ id, name, account, type }] — chiave → servizio, per etichettare senza indovinare
 // `deboli: false` salta le due passate LENTE (IAM e security group). Misurato sulla flotta vera:
@@ -611,6 +619,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   const idList = await mapLimit(services, LIMITE, async (s) => ({
       type: s.aws?.type,
       nomi: nomiRisorsa(s),
+      ecs: bersaglioEcs(s),
       name: s.name,
       account: s.account ?? '__none__', // serve a disambiguare i match tra account diversi
       key: keyOf(s),
@@ -627,12 +636,10 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   const extra = new Map()
   const roleByService = new Map() // nome servizio → ARN del ruolo (per la sorgente 'iam')
   const push = (source, target, via) => {
-    const e = edges.find((x) => x.source === source && x.target === target)
-    if (e) {
-      if (!e.vias.includes(via)) e.vias.push(via)
-      return
-    }
-    edges.push({ source, target, vias: [via] })
+    let e = edges.find((x) => x.source === source && x.target === target)
+    if (!e) edges.push((e = { source, target, vias: [] }))
+    if (!e.vias.includes(via)) e.vias.push(via)
+    return e
   }
 
   // relazioni dichiarate a mano (se presenti) — restano valide e marcate 'declared'.
@@ -657,7 +664,13 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     for (const ep of extractEndpoints(env)) {
       const lb = perDns.get(ep.host)
       if (!lb) continue
-      for (const t of chiRispondeA(ep, lb)) if (t !== chiave) push(chiave, t, 'route')
+      for (const t of chiRispondeA(ep, lb)) {
+        if (t === chiave) continue
+        const e = push(chiave, t, 'route')
+        // Il ripiego sul load balancer: l'indirizzo è vero, ma chi risponde dietro non si sa. Va detto, o chi
+        // percorre il grafo prosegue verso tutto ciò che sta dietro le altre porte come se fosse provato.
+        if (t === lb.key) e.unresolved = true
+      }
     }
   }
 
@@ -669,8 +682,11 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
 
   // Tutto ciò che si ricava dalle variabili di un servizio: chi cita, a quale indirizzo, quali terze parti.
   const domini = dominiPropri(services)
+  const sorgenti = new Map() // ARN di una sorgente evento non tracciata → id del suo nodo
+  const citati = [] // [chiave, ARN citati]: si collegano dopo il giro, quando i nodi ci sono tutti
   const daEnv = (s, self, env) => {
     for (const t of matchEnvTargets(env, self, idList, domini)) push(keyOf(s), t.key, 'env')
+    citati.push([keyOf(s), arnCitati(env)])
     const testo = testoEnv(env)
     perEndpoint(keyOf(s), testo)
     // Sistemi di terze parti nominati nella configurazione (Supabase, ClickHouse, un endpoint di ricerca…):
@@ -705,12 +721,18 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
           const resName = parts.slice(5).join(':') || arn
           const id = `ext:${kind}:${resName}`
           if (!extra.has(id)) extra.set(id, { id, type: kind, label: resName })
+          sorgenti.set(arn.toLowerCase(), id)
           push(keyOf(s), id, 'event')
         }
       } else if (type === 'ecs') {
         daEnv(s, self, ecsData.get(keyOf(s))?.env ?? [])
       }
     })
+
+  // Chi SCRIVE su una coda che il grafo conosce solo perché una Lambda la legge. Senza questo arco la coda
+  // aveva un consumatore e nessun produttore. L'ARN intero: due code omonime in due account sono due code.
+  for (const [chiave, arns] of citati)
+    for (const arn of arns) if (sorgenti.has(arn)) push(chiave, sorgenti.get(arn), 'env')
 
   // Step Functions → risorse citate nella definizione (i task orchestrati).
   await mapLimit(services .filter((s) => s.aws?.type === 'sfn' && s.aws.arn), LIMITE, async (s) => {

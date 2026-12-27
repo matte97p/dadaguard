@@ -27,7 +27,7 @@ export function buildInventory({ services = [], accounts = {}, edges = null, ref
       // Security groups, roles, subnets it uses: what links it to a plan of another Terraform state.
       ...(refs ? { refs: serviceRefs(refs[topologyNodeId(s.name, s.account)]) } : {}),
     })),
-    edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [] })) : null,
+    edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [], ...(e.unresolved ? { unresolved: true } : {}) })) : null,
     unread: unread.map((u) => ({ account: u.account ?? null, what: u.what })),
   }
 }

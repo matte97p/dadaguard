@@ -86,10 +86,11 @@ Dependencies are those of the topology page. Each step keeps its provenance:
 | `declared` | `dependsOn` in `services.yaml` |
 | `inferred` | An environment variable that names the resource, by address or by identifier (`env`), or a security group that allows the connection (`net`) |
 
-A chain is as good as its weakest step. An IAM permission alone does not count as a dependency. **None of these proves that traffic flows.**
+A chain is as good as its weakest step. When a service calls a load balancer and the port does not say who answers, the dependency on the load balancer is `configured`, and the one on the services behind it is `inferred`. An IAM permission alone does not count as a dependency. **None of these proves that traffic flows.**
 
 ## Limits
 
+- A dependency means that the service suffers if the other one stops. A service that only watches another, or reads its logs, is not listed as a dependent.
 - An update can cause downtime too, for example changing the class of a database. The report shows which attributes change, not how AWS applies them.
 - Services of other Terraform states are linked through what AWS says they use: security groups, subnets, roles, cluster, task definition, target groups. This is read for ECS, Lambda, load balancers, RDS and EC2, where the topology already reads it: not every type has every link. An inventory exported by an older version does not have it, and the report says so.
 - A route reaches the services of its subnets, not what it leads to.
