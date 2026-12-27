@@ -33,7 +33,7 @@ const GRAVITA = { degraded: 1, down: 2 }
 // L'ultimo stato che SAPEVAMO, per i servizi oggi in `unknown`. Un «non lo so» in mezzo non deve far
 // dimenticare cosa c'era prima: senza questa memoria `up → unknown → down` non avvisava nessuno, e
 // `down → unknown → up` lasciava aperto un allarme rientrato.
-// Al primo avvistamento la memoria non c'è: se almeno un altro check ha letto qualcosa, quel qualcosa
+// Alla prima lettura la memoria non c'è: se almeno un altro check ha letto qualcosa, quel qualcosa
 // è per forza tranquillo (un problema avrebbe vinto su `unknown`), e si parte da lì. Se nessun check ha
 // letto niente resta `null`, e da «non lo so» non si può dire cosa è cambiato.
 function vistoSotto(overall, checks) {
