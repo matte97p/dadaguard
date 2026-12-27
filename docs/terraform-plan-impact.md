@@ -23,7 +23,7 @@ It does not run Terraform, does not write to AWS, and prints no value from the p
 | Option | Effect |
 | --- | --- |
 | `-` instead of a file | Reads the plan from stdin |
-| `--json` | Full report, for programs |
+| `--json` | Full report, for programs. Use `npm run -s plan:impact`: without `-s`, npm prints its own header on stdout, before the JSON |
 | `--all-dependents` | Lists who depends on every service touched. Without it, only for those destroyed or replaced |
 | `--account <key>` | Matches only services of that account. Use it when the plan does not say which account it is for |
 | `--inventory <file>` | Reads the fleet from a file: no AWS call, no credentials |
