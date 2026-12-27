@@ -91,9 +91,7 @@ Does the real state of the resource match the desired one?
 - **No row when:** `not-applicable`: no `aws.type`
 - **Reads:** the Describe/Get API of the resource type; CloudWatch metrics; CloudWatch Logs for scheduled ECS tasks
 - **AWS permissions:** per resource type: see `deploy/dadaguard-readonly-role.example.tf`
-- **Limit:** ECS: if target health cannot be read, the status comes from the task count alone.
 - **Limit:** Lambda: if the configuration cannot be read, the duration is not compared with the timeout.
-- **Limit:** ALB: if target health cannot be read, the status is `degraded`, not `unknown`.
 
 ### `drift`
 

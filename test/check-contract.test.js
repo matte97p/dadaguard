@@ -122,7 +122,6 @@ test('AWS nega tutto: nessun check che ha chiamato AWS dice up, idle o disabled'
 // aggiungerne una vuol dire scriverla anche lì.
 const RESTA_SANO = new Set([
   'version LookupEventsCommand', // solo «chi l'ha modificato»
-  'runtime:ecs DescribeTargetHealthCommand',
   'runtime:lambda GetFunctionConfigurationCommand', // solo il confronto col timeout
 ])
 test('AWS nega un permesso alla volta: chi era sano non lo resta, salvo eccezioni dichiarate', async () => {

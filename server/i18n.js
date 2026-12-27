@@ -246,6 +246,7 @@ const S = {
 
     'ecs.tasks': '{running}/{desired} task attivi',
     'ecs.targets': 'solo {healthy}/{total} sani dietro il load balancer',
+    'ecs.targetsUnreadable': 'salute dei target non leggibile: {why}',
     'ecs.pending': ' · {n} in avvio',
     'ecs.deploying': 'rollout in corso · {running}/{desired}',
     'ecs.notfound': 'servizio ECS non trovato',
@@ -658,6 +659,7 @@ const S = {
 
     'ecs.tasks': '{running}/{desired} tasks running',
     'ecs.targets': 'only {healthy}/{total} healthy behind the load balancer',
+    'ecs.targetsUnreadable': 'target health unreadable: {why}',
     'ecs.pending': ' · {n} starting',
     'ecs.deploying': 'rollout in progress · {running}/{desired}',
     'ecs.notfound': 'ECS service not found',

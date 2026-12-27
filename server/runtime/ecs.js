@@ -9,7 +9,7 @@ import {
   DescribeLoadBalancersCommand,
   DescribeTargetHealthCommand,
 } from '@aws-sdk/client-elastic-load-balancing-v2'
-import { clientOpts } from './awsClient.js'
+import { clientOpts, cleanAwsReason } from './awsClient.js'
 import { cached } from '../util/ttlcache.js'
 import { publicUrlOfLb, unhealthyList, countTargets } from './alb.js'
 import { principalName } from '../util/principal.js'
@@ -177,8 +177,10 @@ async function targetHealth(svc, aws) {
       }),
       { total: 0, healthy: 0, transitioning: 0, registered: 0, bad: [] },
     )
-  } catch {
-    return null // permesso mancante o chiamata fallita: nessun segnale, non un falso allarme
+  } catch (err) {
+    // Permesso mancante o chiamata fallita: non è un guasto, ma nemmeno una conferma. Lo si dice a chi
+    // chiama, che altrimenti resterebbe col conteggio dei task: il verde che questa lettura smentisce.
+    return { errore: err }
   }
 }
 
@@ -207,7 +209,8 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
   // Salute dei target: per un servizio interno è l'unico segnale di liveness, e per uno pubblico dice
   // se il load balancer gli manda davvero traffico. Peggiora lo stato quando i container sono su ma
   // l'ALB non li considera sani — che per chi usa il servizio significa GIÙ.
-  const [url, health] = await Promise.all([ecsAlbUrl(svc, aws), targetHealth(svc, aws)])
+  const [url, letta] = await Promise.all([ecsAlbUrl(svc, aws), targetHealth(svc, aws)])
+  const health = letta?.errore ? null : letta
   if (health && health.total > 0 && !deploying) {
     metrics.push({
       label: t('m.targets'),
@@ -215,7 +218,10 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
       tone: health.healthy === health.total ? 'good' : health.healthy === 0 ? 'critical' : 'warning',
     })
   }
-  const { status: finalStatus } = applyTargetHealth({ status, desiredCount, deploying }, health)
+  // Task a posto ma target non leggibili: il traffico potrebbe non arrivare, e non lo sappiamo. Un
+  // guasto già visto dai task resta tale, e durante un rilascio i target non si giudicano comunque.
+  const motivo = letta?.errore && status === 'up' && !deploying ? t('ecs.targetsUnreadable', { why: cleanAwsReason(letta.errore, t) }) : null
+  const finalStatus = motivo ? 'unknown' : applyTargetHealth({ status, desiredCount, deploying }, health).status
   const targetiFuori = Boolean(health && health.total > 0 && health.healthy < health.total && !deploying)
   // I target in transizione non contano nel colore, ma vanno DETTI: senza questa coda un servizio con
   // «2/2 target sani» e un terzo che sta uscendo racconta una flotta più piccola di quella vera, e il
@@ -228,7 +234,8 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
     : ''
   const finalSummary =
     (targetiFuori ? `${summary} · ${t('ecs.targets', { healthy: health.healthy, total: health.total })}` : summary) +
-    codaTransizione
+    codaTransizione +
+    (motivo ? ` · ${motivo}` : '')
   // In chat il conteggio dei task non spiega niente se il problema sta dietro al load balancer: qui si
   // dice quale target è fuori e con che motivo (dalla stessa risposta AWS già in mano).
   const alert =
@@ -245,6 +252,7 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
   return {
     status: finalStatus,
     summary: finalSummary,
+    ...(motivo ? { reason: motivo } : {}),
     ...(alert ? { alert } : {}),
     // Se il servizio è degradato DAI TARGET (container tutti su, load balancer che non manda traffico),
     // la notifica deve intestare la riga «target»: `task` nominerebbe il segnale che sta bene.
