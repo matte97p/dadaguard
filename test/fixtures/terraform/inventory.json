@@ -1,0 +1,144 @@
+{
+  "services": [
+    {
+      "name": "api",
+      "account": "production",
+      "aws": {
+        "type": "ecs",
+        "cluster": "acme-production",
+        "service": "api"
+      }
+    },
+    {
+      "name": "api",
+      "account": "staging",
+      "aws": {
+        "type": "ecs",
+        "cluster": "acme-staging",
+        "service": "api"
+      }
+    },
+    {
+      "name": "web",
+      "account": "production",
+      "aws": {
+        "type": "ecs",
+        "cluster": "acme-production",
+        "service": "web"
+      }
+    },
+    {
+      "name": "acme-report",
+      "account": "production",
+      "aws": {
+        "type": "ecs-scheduled",
+        "cluster": "acme-production",
+        "taskDefinition": "arn:aws:ecs:eu-west-1:111122223333:task-definition/acme-report:7"
+      }
+    },
+    {
+      "name": "main-db",
+      "account": "production",
+      "aws": {
+        "type": "rds",
+        "instance": "acme-main"
+      }
+    },
+    {
+      "name": "acme-public",
+      "account": "production",
+      "aws": {
+        "type": "alb",
+        "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/acme-public/50dc6c495c0c9188",
+        "name": "acme-public"
+      }
+    },
+    {
+      "name": "acme-thumbs",
+      "account": "production",
+      "aws": {
+        "type": "lambda",
+        "function": "acme-thumbs"
+      }
+    },
+    {
+      "name": "acme-old",
+      "account": "production",
+      "aws": {
+        "type": "lambda",
+        "function": "acme-old"
+      }
+    },
+    {
+      "name": "assets",
+      "account": "production",
+      "aws": {
+        "type": "s3",
+        "bucket": "acme-assets"
+      }
+    },
+    {
+      "name": "bastion",
+      "account": "production",
+      "aws": {
+        "type": "ec2",
+        "instanceId": "i-0123456789abcdef0"
+      }
+    }
+  ],
+  "accounts": {
+    "production": {
+      "accountId": "111122223333",
+      "region": "eu-west-1"
+    },
+    "staging": {
+      "accountId": "444455556666",
+      "region": "eu-west-1"
+    }
+  },
+  "edges": [
+    {
+      "source": "production::acme-public",
+      "target": "production::api",
+      "vias": [
+        "lb"
+      ]
+    },
+    {
+      "source": "production::web",
+      "target": "production::api",
+      "vias": [
+        "env"
+      ]
+    },
+    {
+      "source": "production::api",
+      "target": "production::main-db",
+      "vias": [
+        "env",
+        "net"
+      ]
+    },
+    {
+      "source": "production::acme-report",
+      "target": "production::main-db",
+      "vias": [
+        "net"
+      ]
+    },
+    {
+      "source": "production::acme-thumbs",
+      "target": "production::main-db",
+      "vias": [
+        "iam"
+      ]
+    },
+    {
+      "source": "production::api",
+      "target": "production::acme-old",
+      "vias": [
+        "env"
+      ]
+    }
+  ]
+}
