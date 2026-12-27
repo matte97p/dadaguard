@@ -290,6 +290,7 @@ export function candidatesToServices(candidates, accountKey, region) {
     aws: region ? { ...c.aws, region } : c.aws,
     ...(c.managed !== undefined ? { managed: c.managed } : {}),
     ...(c.description ? { description: c.description } : {}),
+    ...(c.rete ? { rete: c.rete } : {}),
   }))
 }
 
@@ -391,7 +392,8 @@ export async function discover({ profile, roleArn, externalId, region, activeDay
         svcAws.schedule = minutesToSchedule(e.minutes)
         svcAws.scheduleMinutes = e.minutes // cadenza in minuti per il dead-man switch del provider
       }
-      return { name: family, kind: 'ecs-scheduled', aws: svcAws }
+      // Fuori da `aws`, che è la configurazione che si può copiare in services.yaml: questa si legge e basta.
+      return { name: family, kind: 'ecs-scheduled', aws: svcAws, ...(e.rete ? { rete: e.rete } : {}) }
     }),
     ...asgs.map((n) => ({ name: n, kind: 'asg', aws: { type: 'asg', asg: n } })),
     ...bedrockModels.map((model) => servizioBedrock(model, bedrockProfiles)),

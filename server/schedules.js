@@ -112,10 +112,17 @@ export async function scheduleForLambdas(aws) {
 // Target di uno schedule → { kind, ... }. Pura/testabile. Distingue i due bersagli usati dai cron
 // due tipi: Lambda (ARN `:function:NAME`) ed ECS RunTask (target = ARN cluster + EcsParameters con la
 // task-def). Qualsiasi altro target → kind null (ignorato).
+// `rete` = security group e subnet del task: per un RunTask li decide lo schedule, la task-def non li ha.
 export function classifyScheduleTarget(target) {
   const arn = String(target?.Arn ?? '')
   if (target?.EcsParameters?.TaskDefinitionArn) {
-    return { kind: 'ecs', cluster: arn, taskDefArn: target.EcsParameters.TaskDefinitionArn }
+    const vpc = target.EcsParameters.NetworkConfiguration?.awsvpcConfiguration
+    return {
+      kind: 'ecs',
+      cluster: arn,
+      taskDefArn: target.EcsParameters.TaskDefinitionArn,
+      ...(vpc ? { rete: { sg: vpc.SecurityGroups ?? [], subnet: vpc.Subnets ?? [] } } : {}),
+    }
   }
   const m = /:function:([^:]+)/.exec(arn)
   if (m) return { kind: 'lambda', name: m[1] }
@@ -126,7 +133,7 @@ export function classifyScheduleTarget(target) {
 // vecchie Rules. È ciò che usano i nostri cron: Lambda (gruppo `acme-<env>-cron`) ed ECS RunTask. La
 // summary di ListSchedules non porta l'espressione → serve GetSchedule per cadenza/stato/target.
 // Best-effort. Permessi: scheduler:ListSchedules, scheduler:GetSchedule.
-// Ritorna { lambdas: Map(name→{expr,minutes,state}), ecs: [{name,cluster,taskDefArn,expr,minutes,state}] }.
+// Ritorna { lambdas: Map(name→{expr,minutes,state}), ecs: [{name,cluster,taskDefArn,expr,minutes,state,rete?}] }.
 export async function schedulesFromScheduler(aws) {
   const out = { lambdas: new Map(), ecs: [] }
   try {
@@ -152,7 +159,7 @@ export async function schedulesFromScheduler(aws) {
         if (tgt.kind === 'lambda') {
           if (!out.lambdas.has(tgt.name)) out.lambdas.set(tgt.name, { expr, minutes, state, tz }) // 1 schedule per cron
         } else if (tgt.kind === 'ecs') {
-          out.ecs.push({ name: s.Name, cluster: tgt.cluster, taskDefArn: tgt.taskDefArn, expr, minutes, state, tz })
+          out.ecs.push({ name: s.Name, cluster: tgt.cluster, taskDefArn: tgt.taskDefArn, expr, minutes, state, tz, ...(tgt.rete ? { rete: tgt.rete } : {}) })
         }
       } catch {
         /* GetSchedule di questo schedule non leggibile → salta */

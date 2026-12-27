@@ -4,7 +4,8 @@
 //   env   — variabili d'ambiente che CITANO l'identificativo di un altro servizio (endpoint RDS,
 //           nome funzione, URL coda). Chi cita dipende da chi è citato. Lette dalle Lambda
 //           (GetFunctionConfiguration) E dalle task definition ECS (DescribeTaskDefinition):
-//           così anche uno stack ECS/Fargate — non solo serverless — mostra le sue dipendenze.
+//           così anche uno stack ECS/Fargate — non solo serverless — mostra le sue dipendenze. Vale
+//           anche per i task schedulati, che non hanno un servizio ma hanno una task definition.
 //   event — event source mapping Lambda (SQS/Kinesis/DynamoDB/MSK): la Lambda è innescata
 //           dalla sorgente → ne dipende. Permesso: lambda:ListEventSourceMappings.
 //   flow  — Step Functions: le risorse (ARN) citate nella definizione della macchina a stati
@@ -156,6 +157,30 @@ async function lambdaReferences(service, aws) {
   return { env, sources, role, sgs, usa }
 }
 
+// Ciò che una task definition dice di chi la esegue: variabili e ruoli.
+async function leggiTaskDefinition(ecs, tdArn) {
+  if (!tdArn) return { env: [], roleArn: null, execArn: null }
+  const td = (await ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))).taskDefinition
+  const env = []
+  for (const c of td?.containerDefinitions ?? [])
+    for (const e of c.environment ?? []) if (e.value) env.push({ nome: e.name ?? '', valore: e.value })
+  return { env, roleArn: td?.taskRoleArn ?? null, execArn: td?.executionRoleArn ?? null } // taskRoleArn → sorgente 'iam'
+}
+
+// Un task SCHEDULATO non ha un servizio da leggere: variabili e ruoli stanno nella task definition, security
+// group e subnet nello schedule, da cui arrivano con la scoperta (`rete`).
+async function taskSchedulatoInfo(s, aws) {
+  const { cluster, taskDefinition } = s.aws
+  const usa = { subnet: s.rete?.subnet, cluster: [cluster], taskDefinition: [taskDefinition] }
+  const base = { env: [], tgArns: [], roleArn: null, sgs: s.rete?.sg ?? null, usa }
+  try {
+    const { env, roleArn, execArn } = await leggiTaskDefinition(new ECSClient(clientOpts(aws)), taskDefinition)
+    return { ...base, env, roleArn, usa: { ...usa, role: [roleArn, execArn] } }
+  } catch {
+    return base
+  }
+}
+
 // Info ECS lette UNA volta per servizio (una DescribeServices + una DescribeTaskDefinition): env
 // delle task definition (per gli archi 'env') e target group agganciati (per gli archi 'lb').
 // Accorpate qui apposta per non ripetere le chiamate — il throttling AWS è già un tema noto.
@@ -169,16 +194,7 @@ async function ecsInfo(service, aws) {
     const svc = so.services?.[0]
     const tgArns = (svc?.loadBalancers ?? []).map((lb) => lb.targetGroupArn).filter(Boolean)
     const tdArn = svc?.deployments?.find((d) => d.status === 'PRIMARY')?.taskDefinition ?? svc?.taskDefinition
-    let env = []
-    let roleArn = null
-    let execArn = null
-    if (tdArn) {
-      const td = await ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))
-      for (const c of td.taskDefinition?.containerDefinitions ?? [])
-        for (const e of c.environment ?? []) if (e.value) env.push({ nome: e.name ?? '', valore: e.value })
-      roleArn = td.taskDefinition?.taskRoleArn ?? null // ruolo del task → sorgente 'iam'
-      execArn = td.taskDefinition?.executionRoleArn ?? null
-    }
+    const { env, roleArn, execArn } = await leggiTaskDefinition(ecs, tdArn)
     const sgs = svc ? (svc.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? []) : null
     const usa = {
       subnet: svc?.networkConfiguration?.awsvpcConfiguration?.subnets,
@@ -417,7 +433,9 @@ async function serviceSecurityGroups(service, aws) {
 // Se l'SG del servizio T ammette come sorgente l'SG del servizio A → A dipende da T.
 // `noti` = i security group già arrivati con la configurazione di Lambda ed ECS: rileggerli voleva dire
 // ripetere una chiamata per servizio per un dato che c'era già.
-async function deduceBySecurityGroups(services, accounts, push, noti = new Map(), nota = () => {}) {
+// `nonRispondono` = i task schedulati. Aprono connessioni e nessuno le apre verso di loro: con il security group
+// in comune con un'app, chi chiama l'app risulterebbe dipendere anche dal cron.
+async function deduceBySecurityGroups(services, accounts, push, noti = new Map(), nota = () => {}, nonRispondono = new Set()) {
   const perAccount = new Map() // accountKey -> { sgToServices: Map<sgId, Set<name>>, aws }
   await mapLimit(services, LIMITE, async (s) => {
       const aws = awsFor(s, accounts)
@@ -456,7 +474,7 @@ async function deduceBySecurityGroups(services, accounts, push, noti = new Map()
         for (const pair of perm.UserIdGroupPairs ?? []) {
           const sources = sgToServices.get(pair.GroupId) // servizi che usano l'SG sorgente (es. l'app)
           if (!sources) continue
-          for (const a of sources) for (const t of targets) if (a !== t) push(a, t, 'net')
+          for (const a of sources) for (const t of targets) if (a !== t && !nonRispondono.has(t)) push(a, t, 'net')
         }
       }
     }
@@ -668,6 +686,18 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   const ecsData = new Map()
   await mapLimit(services .filter((s) => s.aws?.type === 'ecs' && s.aws.cluster && s.aws.service), LIMITE, async (s) => ecsData.set(keyOf(s), await ecsInfo(s, awsFor(s, accounts))))
 
+  // Due schedule possono lanciare lo stesso task: un nodo solo, una lettura, e le reti di entrambi. Se lancia la
+  // task definition di un servizio ne prende anche il nome, e il nodo è quello del servizio: vale ciò che dice lui.
+  const schedulati = new Map()
+  const altri = new Set(services.filter((s) => s.aws?.type !== 'ecs-scheduled').map(keyOf))
+  for (const s of services) {
+    if (s.aws?.type !== 'ecs-scheduled' || !s.aws.taskDefinition || altri.has(keyOf(s))) continue
+    const gia = schedulati.get(keyOf(s))
+    const unione = (k) => [...new Set([...(gia?.rete?.[k] ?? []), ...(s.rete?.[k] ?? [])])]
+    schedulati.set(keyOf(s), gia?.rete || s.rete ? { ...s, rete: { sg: unione('sg'), subnet: unione('subnet') } } : s)
+  }
+  await mapLimit([...schedulati], LIMITE, async ([chiave, s]) => ecsData.set(chiave, await taskSchedulatoInfo(s, awsFor(s, accounts))))
+
   // I load balancer PRIMA del giro sulle configurazioni: è lì che i servizi si citano per indirizzo.
   const { perDns, schemi } = await loadBalancerPass(services, accounts, ecsData, push, nota).catch(() => ({
     perDns: new Map(),
@@ -740,7 +770,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
           sorgenti.set(arn.toLowerCase(), id)
           push(keyOf(s), id, 'event')
         }
-      } else if (type === 'ecs') {
+      } else if (type === 'ecs' || type === 'ecs-scheduled') {
         daEnv(s, self, ecsData.get(keyOf(s))?.env ?? [])
       }
     })
@@ -771,7 +801,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   await mapLimit(services, LIMITE, async (s) => {
       const type = s.aws?.type
       const roleArn =
-        type === 'lambda' ? roleByService.get(keyOf(s)) : type === 'ecs' ? ecsData.get(keyOf(s))?.roleArn : null
+        type === 'lambda' ? roleByService.get(keyOf(s)) : type === 'ecs' || type === 'ecs-scheduled' ? ecsData.get(keyOf(s))?.roleArn : null
       if (!roleArn) return
       const self = { name: s.name, account: s.account ?? '__none__' }
       const arns = await iamResourceArns(roleArn, awsFor(s, accounts), roleCache)
@@ -784,7 +814,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   // rete (security group) — best effort, non blocca se manca il permesso.
   }
 
-  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti, nota).catch(() => {})
+  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti, nota, new Set(schedulati.keys())).catch(() => {})
 
   // `nodes` porta la corrispondenza chiave → servizio: la UI non deve ricostruirsi la convenzione
   // della chiave, che è l'errore da cui nasceva la fusione di due servizi omonimi in un nodo solo.
