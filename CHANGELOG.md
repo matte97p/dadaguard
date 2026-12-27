@@ -10,6 +10,10 @@ All notable changes to Dadaguard are documented here. Format based on
   cache, un dominio di ricerca o un load balancer fuori dai servizi monitorati, il report elenca chi ne ha
   l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.
 
+### Changed
+- **Le letture AWS riusano le connessioni** (27/12/2026). Ogni lettura ne apriva una nuova, con DNS e TLS da capo.
+  Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
+
 ### Fixed
 - **Una richiesta di credenziali per account, non una per lettura** (27/12/2026). Ogni client AWS chiedeva le sue:
   un `AssumeRole` a testa con un ruolo, una richiesta al portale SSO con un profilo. Con molti servizi il
