@@ -237,7 +237,7 @@ const place = (arn) => {
   const m = ARN.exec(text(arn) ?? '')
   return m ? { region: m[1] || null, account: m[2] } : { region: null, account: null }
 }
-const accountIdOf = (a) => text(String(a?.accountId ?? '')) ?? /^arn:[^:]+:iam::(\d{12}):/.exec(a?.roleArn ?? '')?.[1] ?? null
+export const accountIdOf = (a) => text(String(a?.accountId ?? '')) ?? /^arn:[^:]+:iam::(\d{12}):/.exec(a?.roleArn ?? '')?.[1] ?? null
 
 // Values marked sensitive are not read, not even to look for a match.
 function readable(values, sensitive) {
