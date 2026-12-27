@@ -22,6 +22,7 @@ import { wafOverview } from './waf.js'
 import { budgetsOverview } from './budgets.js'
 import { getFreeTierUsage } from './freetier.js'
 import { deduceTopology } from './topology/deduce.js'
+import { raggruppaLetture } from '../shared/letture.js'
 import { networkTopology } from './topology/network.js'
 import { renderMetrics } from './metrics.js'
 import { recentLogs } from './logs.js'
@@ -865,7 +866,11 @@ const topologyMemo = swrMemo({
 const topologyCached = (deboli) =>
   topologyMemo(deboli ? 'topology' : 'topology:veloce', async () => {
     const { accounts, services } = await resolveServices()
-    return deduceTopology(services, accounts, { deboli })
+    const topologia = await deduceTopology(services, accounts, { deboli })
+    for (const g of raggruppaLetture(topologia.unread)) {
+      log.warn('topologia: lettura non riuscita, possono mancare degli archi', { ...g, services: g.services.slice(0, 5), quanti: g.services.length })
+    }
+    return topologia
   })
 
 app.get('/api/topology', async (req, res) => {

@@ -11,9 +11,10 @@
 // `-` reads the plan from stdin. Exit code: 0 analyzed, 2 could not be analyzed. What to do with the
 // result is up to whoever reads it.
 import { readFile, writeFile } from 'node:fs/promises'
-import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
+import { analyzePlanImpact, formatPlanImpact, unreadLine } from '../server/terraform/planImpact.js'
 import { serviceRefs } from '../server/terraform/planMapping.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
+import { raggruppaLetture } from '../shared/letture.js'
 
 // The logger writes info lines to stdout: here stdout is the report, everything else goes to stderr.
 const print = console.log.bind(console)
@@ -73,13 +74,15 @@ async function readFleet() {
     (t) => t,
     (err) => {
       console.error(`dadaguard plan-impact: topology not read: ${err.message}`)
-      return { edges: null, refs: null }
+      return { edges: null, refs: null, unread: [] }
     },
   )
   // The reasons are already on stderr, from the logger. What could not be read goes in the report: a
   // resource nobody could list must not look like a resource nobody monitors.
   const unread = (discoveryProblems ?? []).flatMap((d) => (d.problems ?? []).map((p) => ({ account: d.account ?? null, what: p.what })))
-  return { services, accounts, edges: topology.edges, refs: topology.refs, unread }
+  // Said here too, and not only in the report: an exported inventory is read later, by someone else.
+  for (const g of raggruppaLetture(topology.unread)) console.error(`dadaguard plan-impact: not read: ${unreadLine(g)}`)
+  return { services, accounts, edges: topology.edges, refs: topology.refs, unread: [...unread, ...topology.unread] }
 }
 
 // The inventory stores the references already in the form the mapping compares.

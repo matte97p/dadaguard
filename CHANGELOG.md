@@ -11,6 +11,9 @@ All notable changes to Dadaguard are documented here. Format based on
   l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.
 
 ### Fixed
+- **Una lettura AWS non riuscita non si scambia più per «nessuna dipendenza»** (27/12/2026). Se AWS limitava le
+  richieste, un servizio perdeva i suoi archi nella topologia e in `plan:impact` senza nessun avviso. Ora la
+  lettura si riprova, e se non riesce lo dicono il report, l'inventario, il log e la pagina, con il motivo.
 - **Un indirizzo email in una variabile non è più una dipendenza** (27/12/2026). `posta@example.com` creava una
   freccia verso `example.com`, come se il servizio ci si collegasse. Lo stesso facevano le origini ammesse
   (`CORS_ALLOWED_ORIGINS`), che dicono chi può chiamare il servizio e non chi chiama lui. Gli URL con le

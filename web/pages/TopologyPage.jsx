@@ -12,6 +12,7 @@ import { buildMap, buildGroup, rollup, repliche, topologyNodeId, chiaveDi, acctK
 import { familyPrefixes, serviceKey } from '../serviceName.js'
 import { rischi as calcolaRischi, usiDiretti, impatto } from '../topoImpact.js'
 import Loading from '../components/Loading.jsx'
+import { raggruppaLetture, serviziNonLetti } from '../../shared/letture.js'
 
 
 // --- Vista «Rete»: dove VIVE ogni risorsa (VPC → subnet → zona), con le stesse card della mappa. ---
@@ -282,7 +283,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
   // più. Spente finché non le si chiede.
   const [deboli, setDeboli] = useState(false)
   const [scelto, setScelto] = useState(null)
-  const [topo, setTopo] = useState({ edges: [], extraNodes: [], nodes: [] })
+  const [topo, setTopo] = useState({ edges: [], extraNodes: [], nodes: [], unread: [] })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [net, setNet] = useState(null)
@@ -299,7 +300,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
     setError(null)
     fetch(`/api/topology?deboli=${deboli ? '1' : '0'}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => vivo && setTopo({ edges: d.edges ?? [], extraNodes: d.extraNodes ?? [], nodes: d.nodes ?? [] }))
+      .then((d) => vivo && setTopo({ edges: d.edges ?? [], extraNodes: d.extraNodes ?? [], nodes: d.nodes ?? [], unread: d.unread ?? [] }))
       .catch((e) => vivo && setError(e.message))
       .finally(() => vivo && setLoading(false))
     return () => {
@@ -501,6 +502,12 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
                 l'ambiente intero, perché un'architettura con metà dei nodi via non è un'architettura.
                 Dirlo evita la domanda «perché vedo anche quello che ho filtrato». */}
             {filtriAttivi && <span className="ui-faint">{t('topo.filtersIgnored')}</span>}
+            {/* Una freccia che manca perché AWS non ha risposto è uguale a una freccia che non esiste. */}
+            {topo.unread.length > 0 && (
+              <span className="ui-faint" role="status" title={raggruppaLetture(topo.unread).map((g) => `${g.what} · ${g.account ?? '—'} · ${g.reason} · ${g.services.length || '*'}`).join('\n')}>
+                {serviziNonLetti(topo.unread) ? t('topo.unread', { n: serviziNonLetti(topo.unread) }) : t('topo.unreadShared')}
+              </span>
+            )}
             <label>
               <input type="checkbox" checked={deboli} onChange={(e) => setDeboli(e.target.checked)} />
               {t(deboli ? 'topo.weak.on' : 'topo.weak.off')}

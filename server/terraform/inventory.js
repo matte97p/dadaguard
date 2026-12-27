@@ -28,7 +28,8 @@ export function buildInventory({ services = [], accounts = {}, edges = null, ref
       ...(refs ? { refs: serviceRefs(refs[topologyNodeId(s.name, s.account)]) } : {}),
     })),
     edges: edges ? edges.map((e) => ({ source: e.source, target: e.target, vias: e.vias ?? [], ...(e.unresolved ? { unresolved: true } : {}) })) : null,
-    unread: unread.map((u) => ({ account: u.account ?? null, what: u.what })),
+    // What could not be listed, or read in full: without it, a missing dependency looks like no dependency.
+    unread: unread.map((u) => ({ account: u.account ?? null, what: u.what, ...(u.reason ? { service: u.service ?? null, reason: u.reason, error: u.error ?? null } : {}) })),
   }
 }
 

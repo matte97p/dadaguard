@@ -100,4 +100,5 @@ A chain is as good as its weakest step. When a service calls a load balancer and
 - A security group that no service uses, such as the one of VPC endpoints, is linked to the services with an outbound rule to it. Rules by address range or prefix list are not followed, so a service that reaches it that way is missing.
 - A missing AWS permission can hide dependencies. If a part of the fleet could not be listed, the report says so.
 - If the topology cannot be read, dependents are `unknown`, not zero.
+- If a single read fails, for example because AWS limits the rate, it is tried again. If it still fails, the report names the service, what was not read and why, and `no known dependents` says that not everything could be read. In the JSON, `topology.complete` is `false` and `unread` has the details. The exit code does not change. An inventory keeps this information.
 - It is not a safety verdict.
