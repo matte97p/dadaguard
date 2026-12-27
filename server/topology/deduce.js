@@ -126,6 +126,7 @@ async function lambdaReferences(service, aws) {
   const lambda = new LambdaClient(clientOpts(aws))
   let env = ''
   let role = null
+  let sgs = null // null = non letti, che non è «nessuno»
   const sources = []
   try {
     const conf = await lambda.send(
@@ -135,6 +136,7 @@ async function lambdaReferences(service, aws) {
       .join(' \n ')
       .toLowerCase()
     role = conf.Role ?? null // ARN del ruolo di esecuzione → sorgente 'iam'
+    sgs = conf.VpcConfig?.SecurityGroupIds ?? []
   } catch {
     /* niente env leggibili */
   }
@@ -146,7 +148,7 @@ async function lambdaReferences(service, aws) {
   } catch {
     /* permesso lambda:ListEventSourceMappings assente → niente archi 'event' */
   }
-  return { env, sources, role }
+  return { env, sources, role, sgs }
 }
 
 // Info ECS lette UNA volta per servizio (una DescribeServices + una DescribeTaskDefinition): env
@@ -172,9 +174,10 @@ async function ecsInfo(service, aws) {
       env = vals.join(' \n ').toLowerCase()
       roleArn = td.taskDefinition?.taskRoleArn ?? null // ruolo del task → sorgente 'iam'
     }
-    return { env, tgArns, roleArn }
+    const sgs = svc ? (svc.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? []) : null
+    return { env, tgArns, roleArn, sgs }
   } catch {
-    return { env: '', tgArns: [], roleArn: null }
+    return { env: '', tgArns: [], roleArn: null, sgs: null }
   }
 }
 
@@ -299,8 +302,15 @@ export function collectResourceArns(policyDoc) {
 // (l'endpoint non è nelle env, ma il permesso IAM verso la risorsa resta esplicito). Cache per ruolo
 // (più servizi lo condividono). Le managed AWS-owned (arn:aws:iam::aws:policy/…) sono saltate: danno
 // permessi generici (log/metriche), non risorse del cliente. Best effort: senza iam:* niente archi.
-async function iamResourceArns(roleArn, aws, cache) {
-  if (cache.has(roleArn)) return cache.get(roleArn)
+//
+// In cache va la LETTURA, non il risultato: con otto servizi per volta, quelli che condividono un ruolo
+// arrivano insieme, e finché si scriveva alla fine ognuno rileggeva le stesse policy.
+function iamResourceArns(roleArn, aws, cache) {
+  if (!cache.has(roleArn)) cache.set(roleArn, leggiArnDelRuolo(roleArn, aws))
+  return cache.get(roleArn)
+}
+
+async function leggiArnDelRuolo(roleArn, aws) {
   const arns = new Set()
   const roleName = roleArn.split('/').pop()
   try {
@@ -330,9 +340,7 @@ async function iamResourceArns(roleArn, aws, cache) {
   } catch {
     /* permessi iam:* assenti → niente archi 'iam' */
   }
-  const list = [...arns]
-  cache.set(roleArn, list)
-  return list
+  return [...arns]
 }
 
 // Security group esposti da un servizio (per la sorgente di rete).
@@ -376,11 +384,13 @@ async function serviceSecurityGroups(service, aws) {
 
 // Pass di rete: per ogni account, mappa SG→servizi e leggi le regole di ingress.
 // Se l'SG del servizio T ammette come sorgente l'SG del servizio A → A dipende da T.
-async function deduceBySecurityGroups(services, accounts, push) {
+// `noti` = i security group già arrivati con la configurazione di Lambda ed ECS: rileggerli voleva dire
+// ripetere una chiamata per servizio per un dato che c'era già.
+async function deduceBySecurityGroups(services, accounts, push, noti = new Map()) {
   const perAccount = new Map() // accountKey -> { sgToServices: Map<sgId, Set<name>>, aws }
   await mapLimit(services, LIMITE, async (s) => {
       const aws = awsFor(s, accounts)
-      const sgs = await serviceSecurityGroups(s, aws)
+      const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, aws))
       if (!sgs.length) return
       const acct = s.account ?? '__none__'
       if (!perAccount.has(acct)) perAccount.set(acct, { sgToServices: new Map(), aws })
@@ -563,7 +573,11 @@ export function esterniDaHost(hosts = []) {
 // far aspettare un minuto per disegnarli è il motivo per cui la pagina sembrava rotta.
 //
 // La pagina li chiede dopo, con una seconda chiamata: prima il disegno con le frecce vere, poi le altre.
-export async function deduceTopology(services, accounts, { deboli = true } = {}) {
+//
+// `iam: false` salta solo la passata sui permessi, che è la più lenta. Serve a chi deve sapere chi soffre
+// se qualcosa si ferma: un permesso da solo non propaga (vedi web/topoImpact.js), quindi quegli archi
+// verrebbero letti per essere scartati.
+export async function deduceTopology(services, accounts, { deboli = true, iam = deboli } = {}) {
   const idList = await mapLimit(services, LIMITE, async (s) => ({
       name: s.name,
       account: s.account ?? '__none__', // serve a disambiguare i match tra account diversi
@@ -615,14 +629,18 @@ export async function deduceTopology(services, accounts, { deboli = true } = {})
     }
   }
 
+  const sgNoti = new Map()
+  for (const [chiave, info] of ecsData) if (info.sgs) sgNoti.set(chiave, info.sgs)
+
   // env (Lambda + ECS) + event source (Lambda).
   await mapLimit(services, LIMITE, async (s) => {
       const type = s.aws?.type
       const self = { name: s.name, account: s.account ?? '__none__' }
 
       if (type === 'lambda' && s.aws.function) {
-        const { env, sources, role } = await lambdaReferences(s, awsFor(s, accounts))
+        const { env, sources, role, sgs } = await lambdaReferences(s, awsFor(s, accounts))
         if (role) roleByService.set(keyOf(s), role)
+        if (sgs) sgNoti.set(keyOf(s), sgs)
         // Match a TOKEN ESATTO (non substring): le env sono già stringhe separate; tokenizzo su
         // spazi e separatori comuni di URL/connection-string. Evita i falsi positivi del substring
         // (es. "prod" dentro "production"). Endpoint RDS e nomi funzione restano token interi.
@@ -677,7 +695,7 @@ export async function deduceTopology(services, accounts, { deboli = true } = {})
 
   // IAM → risorse a cui il ruolo del servizio può accedere (dipendenza dedotta dai permessi).
   const roleCache = new Map()
-  if (deboli) {
+  if (iam) {
   await mapLimit(services, LIMITE, async (s) => {
       const type = s.aws?.type
       const roleArn =
@@ -694,7 +712,7 @@ export async function deduceTopology(services, accounts, { deboli = true } = {})
   // rete (security group) — best effort, non blocca se manca il permesso.
   }
 
-  if (deboli) await deduceBySecurityGroups(services, accounts, push).catch(() => {})
+  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti).catch(() => {})
 
   // `nodes` porta la corrispondenza chiave → servizio: la UI non deve ricostruirsi la convenzione
   // della chiave, che è l'errore da cui nasceva la fusione di due servizi omonimi in un nodo solo.
