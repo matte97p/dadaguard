@@ -5,6 +5,7 @@ import { dopplerSecrets } from '../secrets/doppler.js'
 import { ssmSecrets } from '../secrets/ssm.js'
 import { serviceSecretSlugs } from '../secrets/ssmIndex.js'
 import { cleanAwsReason } from '../runtime/awsClient.js'
+import { truncateList } from '../util/format.js'
 
 export const key = 'secrets'
 
