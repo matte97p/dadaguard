@@ -1,4 +1,5 @@
 import { chiaveDi } from './topoGraph.js'
+import { VIE_CHE_NON_PROPAGANO, adiacenze, raggiungibili, usabile } from '../shared/topologia.js'
 
 // A COSA SERVE LA PAGINA TOPOLOGIA. Un disegno dell'architettura è carino e non serve a niente se
 // risponde solo a «com'è fatto»: quello lo dice meglio un documento, che non va tenuto in sincrono con
@@ -11,47 +12,9 @@ import { chiaveDi } from './topoGraph.js'
 // La home dice CHE COSA è rotto. La topologia dice CHI ALTRO ne sta soffrendo e DOVE guardare: è
 // l'unica delle due cose che si legge da un grafo e non da un elenco.
 //
-// VERSO DEGLI ARCHI. In tutte le passate di deduzione l'arco va da chi USA a ciò che è USATO: il
-// servizio cita il Redis nella sua configurazione, la state machine invoca il task, il load balancer ha
-// bisogno che dietro qualcuno risponda. Quindi: seguire gli archi in avanti dà LE DIPENDENZE di un
-// nodo, seguirli all'indietro dà CHI DIPENDE da lui.
-//
-// I permessi IAM NON propagano. «Questo ruolo potrebbe scrivere su quel bucket» non è un uso: se lo si
-// contasse, qualunque servizio con una policy larga risulterebbe a rischio per qualcosa che non tocca
-// mai, e la riga «a rischio» diventerebbe rumore da ignorare, che è il modo in cui muoiono gli
-// indicatori.
-export const VIE_CHE_NON_PROPAGANO = new Set(['iam'])
-
-const usabile = (e) => (e.vias ?? []).some((v) => !VIE_CHE_NON_PROPAGANO.has(v)) || (e.vias ?? []).length === 0
-
-// Liste di adiacenza nei due versi. Pura.
-export function adiacenze(edges = []) {
-  const avanti = new Map()
-  const indietro = new Map()
-  for (const e of edges) {
-    if (!usabile(e)) continue
-    if (!avanti.has(e.source)) avanti.set(e.source, [])
-    if (!indietro.has(e.target)) indietro.set(e.target, [])
-    avanti.get(e.source).push(e.target)
-    indietro.get(e.target).push(e.source)
-  }
-  return { avanti, indietro }
-}
-
-// Chiusura transitiva da un nodo, con guardia sui cicli: due servizi che si citano a vicenda esistono
-// (il Backend e la chat lo fanno), e una visita ingenua ci girerebbe dentro per sempre. Pura.
-export function raggiungibili(chiave, mappa) {
-  const visti = new Set()
-  const coda = [chiave]
-  while (coda.length) {
-    for (const prossimo of mappa.get(coda.shift()) ?? []) {
-      if (prossimo === chiave || visti.has(prossimo)) continue
-      visti.add(prossimo)
-      coda.push(prossimo)
-    }
-  }
-  return visti
-}
+// Il verso degli archi, quali propagano e come si visita il grafo stanno in shared/topologia.js, che è
+// condiviso con l'analisi dei piani Terraform.
+export { VIE_CHE_NON_PROPAGANO, adiacenze, raggiungibili }
 
 // Nome leggibile di un nodo, servizi e sistemi fuori da AWS insieme. Pura.
 export const nomeNodo = (s) => s?.esterno?.label ?? s?.name ?? ''

@@ -359,6 +359,7 @@
           "priority": 10
         },
         "after": {
+          "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener-rule/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65/9683b2d02a6cabee",
           "listener_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener/app/acme-public/50dc6c495c0c9188/0467ef3c8400ae65",
           "priority": 20
         },
@@ -473,6 +474,7 @@
         },
         "after": {
           "name": "report",
+          "arn": "arn:aws:scheduler:eu-west-1:111122223333:schedule/default/report",
           "schedule_expression": "cron(0 4 * * ? *)",
           "target": [
             {
