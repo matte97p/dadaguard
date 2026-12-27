@@ -172,7 +172,8 @@ export async function albRuntime(cfg, aws, opts = {}) {
       bad.push(...c.bad)
     }
   } catch {
-    return { status: 'degraded', summary: t('alb.healthUnreachable'), url }
+    // Non poter leggere i target è un limite nostro, non un guasto del load balancer.
+    return { status: 'unknown', reason: t('alb.healthUnreachable'), url }
   }
 
   const registered = total + transitioning

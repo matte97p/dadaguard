@@ -50,9 +50,7 @@ export const REGISTRY = {
     sources: ['the Describe/Get API of the resource type', 'CloudWatch metrics', 'CloudWatch Logs for scheduled ECS tasks'],
     permissions: 'per resource type: see `deploy/dadaguard-readonly-role.example.tf`',
     limits: [
-      'ECS: if target health cannot be read, the status comes from the task count alone.',
       'Lambda: if the configuration cannot be read, the duration is not compared with the timeout.',
-      'ALB: if target health cannot be read, the status is `degraded`, not `unknown`.',
     ],
   },
   drift: {
