@@ -17,12 +17,16 @@ read-only — see [SECURITY.md](SECURITY.md).
 
 ## Project layout
 
-- `server/` — Express. `GET /api/status` re-reads `services.yaml` and runs the
-  checks in parallel.
+- `server/` — Express. When fleet status is recomputed, configuration is loaded
+  and checks run in parallel. `GET /api/status` may serve the bounded in-memory
+  status cache while a refresh runs in the background; see `server/statusCache.js`.
   - `server/checks/` — **one file per signal**. Each module exports
     `{ key, run(service, ctx) }`; `run()` returns a result
-    (`{ key, status, ... }`) or `null` when the signal doesn't apply to the
-    service. Signals are wired in `server/status.js` (the `CHECKS` array).
+    (`{ key, status, ... }`) or `null` when it emits no row. The meaning of
+    omission is check-specific: it can mean not applicable or a sparse signal
+    has no current finding. An attempted check that cannot verify its signal
+    must return `unknown`, not `null`. Signals are wired in `server/status.js`
+    (the `CHECKS` array); see the [check-result RFC](docs/rfcs/0001-check-result-contract.md).
   - `server/i18n.js` — dynamic summary strings (interpolated), translated
     server-side and returned already localized via `/api/status?lang=`.
 - `web/` — React + Ant Design. One card per service; the traffic light is the
@@ -36,7 +40,11 @@ These define the product. A PR that breaks one of them won't be merged.
 - **Read-only on the infra.** Dadaguard never creates, modifies, or destroys
   anything in AWS. Only `Describe*` / `Get*` / `List*`-style calls. Infra changes
   go through Terraform, not through this tool.
-- **No LLM.** 100% deterministic: no LLM calls, no inference, no model
+- **No LLM.** 100% deterministic and rule-based. The topology engine does infer
+  relationships from environment variables, IAM policies, event mappings, load
+  balancers and security groups: those edges are inferred evidence, not proof of
+  runtime traffic, and must never be described as verified dependencies. There are
+  no LLM calls and there is no external AI model, so there is no model
   dependency. Keeps it free, fast, and predictable.
 - **No persistent Dadaguard result store.** No database or durable result history is
   required. The server does use bounded, process-local in-memory caches (including
@@ -52,7 +60,9 @@ These define the product. A PR that breaks one of them won't be merged.
 
 1. Create `server/checks/<signal>.js` exporting `key` and
    `async run(service, ctx)`. Use `ctx.t` for any human-readable summary so it
-   stays translatable; return `null` if the signal doesn't apply.
+   stays translatable. Return `null` only when the check intentionally emits no
+   row; document whether that means not-applicable or no-current-finding. If an
+   applicable check cannot verify its signal, return `unknown` with a reason.
 2. Register it in `server/status.js` (import + add to the `CHECKS` array).
 3. If it introduces new summary strings, add the key to **both** `it` and `en`
    in `server/i18n.js`. If you add UI strings, add them to both languages in
