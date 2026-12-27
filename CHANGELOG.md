@@ -5,6 +5,11 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ## [Unreleased]
 
+### Added
+- **`plan:impact` dice chi usa un database che nessuno monitora** (27/12/2026). Se il piano tocca un database, una
+  cache, un dominio di ricerca o un load balancer fuori dai servizi monitorati, il report elenca chi ne ha
+  l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.
+
 ### Fixed
 - **Un indirizzo email in una variabile non è più una dipendenza** (27/12/2026). `posta@example.com` creava una
   freccia verso `example.com`, come se il servizio ci si collegasse. Lo stesso facevano le origini ammesse

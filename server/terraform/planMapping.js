@@ -59,6 +59,8 @@ const SERVICE_KEYS = {
 }
 
 const sg = (v) => list(v).map((id) => pre('sg', id))
+// `endpoint` can carry the port, and a search domain can write it as a URL.
+const host = (...v) => v.map((x) => pre('host', text(x)?.toLowerCase().replace(/^[a-z]+:\/\//, '').split(/[:/]/)[0]))
 const subnet = (v) => list(v).map((id) => pre('subnet', id))
 const kms = (v) => [pre('kms', v)]
 // A role is referred to by ARN (Lambda, ECS) or by name (the policies attached to it): both, so the two
@@ -70,6 +72,7 @@ const role = (v) => [pre('role', v), text(v)?.startsWith('arn:') ? pre('role-nam
 //   part    it configures a monitored resource (a policy, a listener) → list of [service type, identity]
 //   gives   identifiers other resources of the plan can refer to
 //   uses    identifiers this resource refers to
+//   hosts   the addresses it answers at: whoever has one in its environment uses it
 //   points  network rules it contains, as { to, from } security groups; `destination` is the group it is about
 // `gives`/`uses` connect what no service declares (a security group, a role, a task definition) to the
 // services that use it, through references written in the plan itself.
@@ -149,18 +152,19 @@ const TYPES = {
   aws_volume_attachment: { part: (a) => [['ec2', text(a.instance_id)]] },
   aws_eip_association: { part: (a) => (text(a.instance_id) ? [['ec2', a.instance_id]] : []) },
 
-  aws_db_instance: { self: (a) => ['rds', pre('instance', a.identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('db-params', a.parameter_group_name)] },
-  aws_rds_cluster: { self: (a) => ['rds', pre('cluster', a.cluster_identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('cluster-params', a.db_cluster_parameter_group_name)] },
+  aws_db_instance: { self: (a) => ['rds', pre('instance', a.identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('db-params', a.parameter_group_name)], hosts: (a) => host(a.address, a.endpoint) },
+  aws_rds_cluster: { self: (a) => ['rds', pre('cluster', a.cluster_identifier)], uses: (a) => [...sg(a.vpc_security_group_ids), ...kms(a.kms_key_id), pre('cluster-params', a.db_cluster_parameter_group_name)], hosts: (a) => host(a.endpoint, a.reader_endpoint) },
   aws_rds_cluster_instance: {
     self: (a) => ['rds', pre('instance', a.identifier)],
     part: (a) => [['rds', pre('cluster', a.cluster_identifier)]],
     uses: (a) => [pre('db-params', a.db_parameter_group_name)],
+    hosts: (a) => host(a.endpoint),
   },
-  aws_rds_cluster_endpoint: { part: (a) => [['rds', pre('cluster', a.cluster_identifier)]] },
+  aws_rds_cluster_endpoint: { part: (a) => [['rds', pre('cluster', a.cluster_identifier)]], hosts: (a) => host(a.endpoint) },
   aws_db_parameter_group: { gives: (a) => [pre('db-params', a.name)] },
   aws_rds_cluster_parameter_group: { gives: (a) => [pre('cluster-params', a.name)] },
 
-  aws_lb: { self: (a) => ['alb', lbName(a.arn) ?? text(a.name)], uses: (a) => [...sg(a.security_groups), ...subnet(a.subnets)] },
+  aws_lb: { self: (a) => ['alb', lbName(a.arn) ?? text(a.name)], uses: (a) => [...sg(a.security_groups), ...subnet(a.subnets)], hosts: (a) => host(a.dns_name) },
   aws_lb_listener: { part: (a) => [['alb', lbName(a.load_balancer_arn)]], uses: (a) => list(a.default_action).map((d) => pre('tg', d?.target_group_arn)) },
   aws_lb_listener_certificate: { part: (a) => [['alb', lbName(a.listener_arn)]] },
   aws_lb_listener_rule: { part: (a) => [['alb', lbName(a.listener_arn)]], uses: (a) => list(a.action).map((d) => pre('tg', d?.target_group_arn)) },
@@ -177,12 +181,13 @@ const TYPES = {
   aws_sqs_queue_redrive_policy: queuePart,
   aws_sqs_queue_redrive_allow_policy: queuePart,
   aws_dynamodb_table: { self: (a) => ['dynamodb', text(a.name)], uses: (a) => kms(block(a.server_side_encryption).kms_key_arn) },
-  aws_elasticache_replication_group: { self: (a) => ['elasticache', pre('group', a.replication_group_id)], uses: (a) => [...sg(a.security_group_ids), ...kms(a.kms_key_id), pre('cache-params', a.parameter_group_name)] },
+  aws_elasticache_replication_group: { self: (a) => ['elasticache', pre('group', a.replication_group_id)], uses: (a) => [...sg(a.security_group_ids), ...kms(a.kms_key_id), pre('cache-params', a.parameter_group_name)], hosts: (a) => host(a.primary_endpoint_address, a.reader_endpoint_address, a.configuration_endpoint_address) },
   aws_elasticache_parameter_group: { gives: (a) => [pre('cache-params', a.name)] },
   aws_elasticache_cluster: {
     self: (a) => ['elasticache', pre('cluster', a.cluster_id)],
     part: (a) => (text(a.replication_group_id) ? [['elasticache', pre('group', a.replication_group_id)]] : []),
     uses: (a) => sg(a.security_group_ids),
+    hosts: (a) => host(a.cluster_address, a.configuration_endpoint, ...list(a.cache_nodes).map((n) => n?.address)),
   },
   aws_acm_certificate: { self: (a) => ['acm', text(a.arn)] },
   aws_api_gateway_rest_api: { self: (a) => ['apigateway', text(a.name)] },
@@ -193,7 +198,7 @@ const TYPES = {
   aws_sns_topic_policy: { part: (a) => [['sns', text(a.arn)]] },
   aws_sns_topic_subscription: { part: (a) => [['sns', text(a.topic_arn)]] },
   aws_kinesis_stream: { self: (a) => ['kinesis', text(a.name)] },
-  aws_opensearch_domain: { self: (a) => ['opensearch', text(a.domain_name)], uses: (a) => [...sg(block(a.vpc_options).security_group_ids), ...kms(block(a.encrypt_at_rest).kms_key_id)] },
+  aws_opensearch_domain: { self: (a) => ['opensearch', text(a.domain_name)], uses: (a) => [...sg(block(a.vpc_options).security_group_ids), ...kms(block(a.encrypt_at_rest).kms_key_id)], hosts: (a) => host(a.endpoint) },
   aws_sagemaker_endpoint: { self: (a) => ['sagemaker', text(a.name)] },
 
   aws_s3_bucket: { self: (a) => ['s3', text(a.bucket)] },
@@ -277,6 +282,7 @@ export function serviceRefs(raw = {}) {
     ...list(raw.cluster).flatMap((c) => [pre('ecs-cluster', c), pre('ecs-cluster', tail(c))]),
     ...list(raw.taskDefinition).map((t) => pre('taskdef', family(t))),
     ...list(raw.targetGroup).map((t) => pre('tg', t)),
+    ...host(...list(raw.host)),
   ])
 }
 
@@ -308,7 +314,8 @@ const clean = (ids) => [...new Set((ids ?? []).filter(Boolean))]
 //            used-by    the service refers to it, directly or through `through` (plan addresses)
 // account    how we know it is the right account: `arn`, `option`, or `assumed` when nothing says so
 // link       `aws` when the last step is not written in the plan but read from AWS; `aws-rule` when the service
-//            does not use the security group, but has a network rule to it
+//            does not use the security group, but has a network rule to it; `aws-host` when nobody monitors the
+//            resource, and the service has its address in an environment variable
 //
 // `refs` (service id → identifiers it uses, from `serviceRefs`) is what links a plan to services that live
 // in ANOTHER state: with one state per layer, the network plan does not contain a single service.
@@ -371,8 +378,9 @@ export function mapPlanResources(plan, { services = [], accounts = {}, refs = nu
     const wanted = place(item.now.arn).account ?? planAccount
     const known = []
     for (const { s, owner } of outside.get(ref) ?? []) {
-      // IAM is global, and an ARN says whose role it is: the service can live in another account.
-      const anywhere = ref.startsWith('role/arn:') || (owner && chosen === owner)
+      // IAM is global, and an ARN says whose role it is: the service can live in another account. An address
+      // belongs to one resource only, whoever calls it.
+      const anywhere = ref.startsWith('role/arn:') || ref.startsWith('host/') || (owner && chosen === owner)
       if (account && !anywhere && (s.account !== account || (owner && chosen))) continue
       if (!isName(ref)) {
         known.push({ service: s, account: 'arn' })
@@ -468,6 +476,18 @@ export function mapPlanResources(plan, { services = [], accounts = {}, refs = nu
         elsewhere.set(id, { service: { id, name: service.name, account: service.account ?? null, type: service.aws?.type ?? null }, relation: 'used-by', through: [], account: how, link: 'aws-rule' })
       }
       walk((pointers.get(group) ?? []).map(({ from, address }) => ({ ids: sg(from), through: address === item.address ? [] : [address] })))
+      merge()
+    }
+
+    // A database nobody monitors: nobody can say how it is, but who has its address is known. Only then: when it
+    // is monitored, those are its dependents, and the topology already lists them.
+    if (item.spec.hosts && !targets.size && !ambiguous.size) {
+      for (const address of clean(item.spec.hosts(item.now))) {
+        for (const { service, account: how } of usersInAws(address, item).known) {
+          const id = topologyNodeId(service.name, service.account)
+          elsewhere.set(id, { service: { id, name: service.name, account: service.account ?? null, type: service.aws?.type ?? null }, relation: 'used-by', through: [], account: how, link: 'aws-host' })
+        }
+      }
       merge()
     }
 

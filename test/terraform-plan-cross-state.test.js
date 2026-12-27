@@ -4,7 +4,7 @@ import { mapPlanResources, serviceRefs } from '../server/terraform/planMapping.j
 import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
 import { deduceTopology } from '../server/topology/deduce.js'
-import { ruoliCitati } from '../server/topology/env.js'
+import { hostCitati, ruoliCitati } from '../server/topology/env.js'
 import { awsFinto } from './awsFinto.js'
 
 // ONE STATE PER LAYER. The plan of the network has security groups, subnets and routes, and not a single
@@ -221,4 +221,46 @@ test('topology: a cache has its security groups, alone or as a replication group
   const report = analyzePlanImpact({ resource_changes: [rule] }, readInventory(JSON.parse(file)))
   assert.match(formatPlanImpact(report), /· p::sessions \(elasticache\): changed\n {4}delete aws_vpc_security_group_ingress_rule\.x/)
   assert.match(formatPlanImpact(report), /1 service may depend on it: 1 directly; 1 inferred/)
+})
+
+test('topology: only the host names of AWS resources are kept from the environment', () => {
+  assert.deepEqual(hostCitati([
+    { nome: 'DATABASE_URL', valore: 'postgres://u:p@Orders.abc123.eu-west-1.rds.amazonaws.com:5432/orders' },
+    { nome: 'CONF', valore: '{"redis":"rediss://master.sessions.abc123.euw1.cache.amazonaws.com:6379"}' },
+    { nome: 'API', valore: 'http://internal-acme-int-1.eu-west-1.elb.amazonaws.com:8000/v1' },
+    { nome: 'OTHER', valore: 'https://sqs.eu-west-1.amazonaws.com/111122223333/acme-jobs https://api.partner.example' },
+  ]), [
+    'orders.abc123.eu-west-1.rds.amazonaws.com',
+    'master.sessions.abc123.euw1.cache.amazonaws.com',
+    'internal-acme-int-1.eu-west-1.elb.amazonaws.com',
+  ])
+})
+
+test('cross-state: a database nobody monitors is linked to who has its address', () => {
+  const address = 'orders.abc123.eu-west-1.rds.amazonaws.com'
+  const f = { ...fleet, refs: { ...refs, 'p::jobs': serviceRefs({ host: [address] }), 's::api': serviceRefs({ host: ['another.abc123.eu-west-1.rds.amazonaws.com'] }) } }
+  const database = { identifier: 'orders', arn: arn('rds', 'db:orders'), address, endpoint: `${address}:5432` }
+  const m = one(res('aws_db_instance', database, 'x', ['delete']), f)
+  assert.deepEqual([m.status, ids(m), m.targets[0].link], ['mapped', ['p::jobs'], 'aws-host'])
+  // An address is unique: the option about the account does not hide a service of another one.
+  assert.deepEqual(ids(one(res('aws_db_instance', database), { ...f, account: 's' })), ['p::jobs'])
+  // The port alone, a reader, a cache, a search domain, a load balancer: every way AWS writes an address.
+  for (const [type, values] of [
+    ['aws_db_instance', { identifier: 'orders', endpoint: `${address}:5432` }],
+    ['aws_rds_cluster', { cluster_identifier: 'orders', endpoint: 'writer', reader_endpoint: address }],
+    ['aws_elasticache_replication_group', { replication_group_id: 'orders', primary_endpoint_address: address.toUpperCase() }],
+    ['aws_elasticache_cluster', { cluster_id: 'orders', cache_nodes: [{ address }] }],
+    ['aws_opensearch_domain', { domain_name: 'orders', endpoint: `https://${address}` }],
+    ['aws_lb', { name: 'orders', dns_name: address }],
+  ]) assert.deepEqual(ids(one(res(type, values), f)), ['p::jobs'], type)
+  assert.equal(one(res('aws_db_instance', { identifier: 'nobody', address: 'nobody.abc123.eu-west-1.rds.amazonaws.com' }), f).reason, 'not-monitored')
+  assert.equal(one(res('aws_db_instance', database), { ...f, refs: null }).reason, 'not-monitored')
+
+  const report = analyzePlanImpact({ resource_changes: [res('aws_db_instance', database, 'x', ['delete'])] }, { ...f, edges: [] })
+  assert.match(formatPlanImpact(report), /· p::jobs \(lambda\): changed\n {4}delete aws_db_instance\.x {2}\(has its address in an environment variable\)/)
+  assert.doesNotMatch(formatPlanImpact(report), /Not linked to a service/)
+
+  // When it is monitored, who has its address is a dependent: the topology says so, with its evidence.
+  const monitored = { ...f, services: [...services, { name: 'orders', account: 'p', aws: { type: 'rds', instance: 'orders' } }] }
+  assert.deepEqual(ids(one(res('aws_db_instance', database, 'x', ['delete']), monitored)), ['p::orders'])
 })
