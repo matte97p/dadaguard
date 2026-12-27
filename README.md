@@ -80,7 +80,7 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 ## Principi
 - **No LLM** — deterministico: niente costi, latenza o non-determinismo.
 - **Read-only sull'infra** — non crea/modifica/distrugge nulla; l'infrastruttura si cambia **solo** via Terraform.
-- **Fetch-on-load, zero storage** — la config (`services.yaml`) è riletta a ogni richiesta.
+- **No persistent result storage** — niente database o storico durevole; cache temporanee in memoria (stato, discovery, Terraform) con TTL limitati. La config (`services.yaml`) viene riletta quando lo stato è ricalcolato, non per ogni risposta servita dalla cache.
 
 ## Interfaccia
 La home (**Adesso**) è un semaforo: una frase dice cosa è rotto e cosa è da guardare, poi lo stato dei
