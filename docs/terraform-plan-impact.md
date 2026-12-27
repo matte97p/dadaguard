@@ -40,7 +40,7 @@ npm run plan:impact -- --export-inventory fleet.json     # with read-only AWS ac
 npm run plan:impact -- plan.json --inventory fleet.json  # anywhere
 ```
 
-The inventory holds service names, resource identifiers, account ids and dependencies. It holds no credential, secret or environment value, but it describes your infrastructure: treat it as internal. It is as old as its `generatedAt`.
+The inventory holds service names, resource identifiers, account ids and dependencies. It holds no credential or secret. Of the environment variables it keeps only the ARNs of the IAM roles they name, never another value. It still describes your infrastructure: treat it as internal. It is as old as its `generatedAt`.
 
 Reading a large fleet takes minutes, almost all spent waiting for AWS. The command prints on stderr how long each step takes. Export the inventory on a schedule and reuse it, rather than reading the fleet for every plan.
 
@@ -92,7 +92,7 @@ A chain is as good as its weakest step. When a service calls a load balancer and
 
 - A dependency means that the service suffers if the other one stops. A service that only watches another, or reads its logs, is not listed as a dependent.
 - An update can cause downtime too, for example changing the class of a database. The report shows which attributes change, not how AWS applies them.
-- Services of other Terraform states are linked through what AWS says they use: security groups, subnets, roles, cluster, task definition, target groups. This is read for ECS, Lambda, load balancers, RDS and EC2, where the topology already reads it: not every type has every link. An inventory exported by an older version does not have it, and the report says so.
+- Services of other Terraform states are linked through what AWS says they use: security groups, subnets, roles, cluster, task definition, target groups. Roles include those a service names by ARN in its environment, because it assumes them. This is read for ECS, Lambda, load balancers, RDS, ElastiCache and EC2, where the topology already reads it: not every type has every link. RDS, ElastiCache and EC2 have only the security groups. An inventory exported by an older version does not have it, and the report says so.
 - A route reaches the services of its subnets, not what it leads to.
 - A security group that no service uses, such as the one of VPC endpoints, is linked to the services with an outbound rule to it. Rules by address range or prefix list are not followed, so a service that reaches it that way is missing.
 - A missing AWS permission can hide dependencies. If a part of the fleet could not be listed, the report says so.

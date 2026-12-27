@@ -4,6 +4,7 @@ import { mapPlanResources, serviceRefs } from '../server/terraform/planMapping.j
 import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
 import { deduceTopology } from '../server/topology/deduce.js'
+import { ruoliCitati } from '../server/topology/env.js'
 import { awsFinto } from './awsFinto.js'
 
 // ONE STATE PER LAYER. The plan of the network has security groups, subnets and routes, and not a single
@@ -148,4 +149,76 @@ test('topology: references cost no extra call, and /api/topology does not delive
     'p::jobs': { subnet: ['subnet-b'], role: ['r-jobs'], sg: ['sg-jobs'] },
     'p::db': { sg: ['sg-db'] },
   })
+})
+
+test('cross-state: a role that a service assumes, even in another account', () => {
+  // `jobs` runs in `p` and assumes the role `Export` of `s`. In `p` there is another role with that name.
+  const f = { ...fleet, refs: { ...refs, 'p::jobs': serviceRefs({ role: [arn('iam', 'role/jobs'), arn('iam', 'role/ops/Export', OTHER)] }) } }
+  const role = (acc) => res('aws_iam_role', { name: 'Export', arn: arn('iam', 'role/ops/Export', acc) })
+  const policy = res('aws_iam_role_policy', { role: 'Export' })
+  const inAccount = (acc) => res('aws_iam_role', { name: 'z', arn: arn('iam', 'role/z', acc) }, 'z')
+  assert.deepEqual(ids(one(role(OTHER), f)), ['p::jobs'])
+  assert.deepEqual(ids(one([policy, inAccount(OTHER)], f)), ['p::jobs'])
+  assert.deepEqual(ids(one(policy, { ...f, account: 's' })), ['p::jobs'], 'the account of the role, not of the service')
+  // The homonym of its own account is another role.
+  assert.deepEqual(ids(one(role(ACCOUNT), f)), [])
+  assert.deepEqual(ids(one([policy, inAccount(ACCOUNT)], f)), [])
+  assert.deepEqual(ids(one(policy, { ...f, account: 'p' })), [])
+  // An inventory exported before has the name alone: the account of the service, as it was.
+  const old = { ...fleet, refs: { 'p::jobs': ['role-name/jobs'], 's::api': ['role-name/jobs'] } }
+  assert.deepEqual(ids(one([res('aws_iam_role_policy', { role: 'jobs' }), inAccount(OTHER)], old)), ['s::api'])
+})
+
+test('topology: the roles named in the environment keep their case, and only roles are kept', () => {
+  assert.deepEqual(ruoliCitati([
+    { nome: 'EXPORT_ASSUME_ROLE_ARN', valore: 'arn:aws:iam::111122223333:role/ops/ExportWriter' },
+    { nome: 'TARGETS', valore: '{"a":{"roleArn":"arn:aws:iam::444455556666:role/Reader"},"b":{"roleArn":"arn:aws:iam::444455556666:role/Writer"}}' },
+    { nome: 'LIST', valore: 'arn:aws:iam::111122223333:role/one,arn:aws:iam::111122223333:role/two' },
+    { nome: 'CONF', valore: 'a: 1\n# arn:aws:iam::111122223333:role/commented\n' },
+    { nome: 'OTHER', valore: 'arn:aws:iam::111122223333:policy/acme arn:aws:sqs:eu-west-1:111122223333:acme-jobs' },
+  ]), [
+    'arn:aws:iam::111122223333:role/ops/ExportWriter',
+    'arn:aws:iam::444455556666:role/Reader',
+    'arn:aws:iam::444455556666:role/Writer',
+    'arn:aws:iam::111122223333:role/one',
+    'arn:aws:iam::111122223333:role/two',
+  ])
+})
+
+test('topology: a cache has its security groups, alone or as a replication group', async () => {
+  const flotta = [
+    { name: 'jobs', account: 'p', aws: { type: 'lambda', function: 'jobs' } },
+    { name: 'sessions', account: 'p', aws: { type: 'elasticache', replicationGroup: 'sessions' } },
+    { name: 'pages', account: 'p', aws: { type: 'elasticache', cluster: 'pages' } },
+  ]
+  const finto = awsFinto({
+    GetFunctionConfigurationCommand: {
+      Role: arn('iam', 'role/jobs'),
+      VpcConfig: { SecurityGroupIds: ['sg-jobs'] },
+      Environment: { Variables: { EXPORT_ASSUME_ROLE_ARN: arn('iam', 'role/ExportWriter', OTHER), API_TOKEN: 'not-to-be-kept' } },
+    },
+    DescribeReplicationGroupsCommand: ({ ReplicationGroupId: g }) => ({ ReplicationGroups: [{ MemberClusters: [`${g}-001`, `${g}-002`] }] }),
+    DescribeCacheClustersCommand: ({ CacheClusterId: c }) => ({ CacheClusters: [{ SecurityGroups: [{ SecurityGroupId: { 'sessions-001': 'sg-sessions', pages: 'sg-pages' }[c], Status: 'active' }] }] }),
+    DescribeSecurityGroupsCommand: { SecurityGroups: [{ GroupId: 'sg-sessions', IpPermissions: [{ UserIdGroupPairs: [{ GroupId: 'sg-jobs' }] }] }] },
+  })
+  let t
+  try {
+    t = await deduceTopology(flotta, { p: {} }, { iam: false, riferimenti: true })
+  } finally {
+    finto.ripristina()
+  }
+  assert.deepEqual(t.refs, {
+    'p::jobs': { role: [arn('iam', 'role/jobs'), arn('iam', 'role/ExportWriter', OTHER)], sg: ['sg-jobs'] },
+    'p::sessions': { sg: ['sg-sessions'] },
+    'p::pages': { sg: ['sg-pages'] },
+  })
+  assert.deepEqual(t.edges, [{ source: 'p::jobs', target: 'p::sessions', vias: ['net'] }])
+
+  // From the plan to the report, through the exported file: a rule removed from the group of the cache.
+  const file = JSON.stringify(buildInventory({ services: flotta, accounts: { p: { accountId: ACCOUNT } }, edges: t.edges, refs: t.refs }))
+  assert.doesNotMatch(file, /not-to-be-kept/)
+  const rule = res('aws_vpc_security_group_ingress_rule', { security_group_id: 'sg-sessions', referenced_security_group_id: 'sg-other' }, 'x', ['delete'])
+  const report = analyzePlanImpact({ resource_changes: [rule] }, readInventory(JSON.parse(file)))
+  assert.match(formatPlanImpact(report), /· p::sessions \(elasticache\): changed\n {4}delete aws_vpc_security_group_ingress_rule\.x/)
+  assert.match(formatPlanImpact(report), /1 service may depend on it: 1 directly; 1 inferred/)
 })

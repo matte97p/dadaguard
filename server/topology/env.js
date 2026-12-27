@@ -188,6 +188,11 @@ export function arnCitati(env) {
   return out
 }
 
+// I ruoli IAM che il servizio assume o passa ad altri: il loro ARN sta in una variabile. Con le maiuscole
+// originali, a differenza di tutto il resto qui dentro: il nome di un ruolo le distingue. Pura/testabile.
+const RUOLO = /arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=.@/-]+/g
+export const ruoliCitati = (env) => [...new Set((env ?? []).flatMap(({ valore }) => senzaCommenti(String(valore ?? '')).match(RUOLO) ?? []))]
+
 // Quali servizi sono citati. Ogni candidato ha `ids` (tutti gli identificativi) e, se si sanno, `type` e
 // `nomi`: gli identificativi veri della risorsa, senza il nome che il servizio ha qui da noi, che nessuna
 // configurazione è tenuta a conoscere. `ecs` = { cluster, nome } per i servizi e i task ECS.

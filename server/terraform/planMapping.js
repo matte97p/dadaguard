@@ -263,13 +263,16 @@ TYPES.aws_alb_listener_rule = TYPES.aws_lb_listener_rule
 TYPES.aws_alb_target_group = TYPES.aws_lb_target_group
 TYPES.aws_elasticsearch_domain = TYPES.aws_opensearch_domain
 
-// What a service uses according to AWS (`refs` of the topology), in the same identifiers as `uses`.
+// What a service uses according to AWS (`refs` of the topology), in the same identifiers as `uses`. The name of
+// a role also carries its account (`role-name/<name>:<account>`), because a service can assume a role of
+// another account: the account of the service would be the wrong one. `:` cannot be in the name of a role.
+const serviceRole = (v) => role(v).map((id) => (id?.startsWith('role-name/') && place(v).account ? `${id}:${place(v).account}` : id))
 export function serviceRefs(raw = {}) {
   return clean([
     ...sg(raw.sg),
     ...list(raw.sgVerso).map((id) => pre('sg-to', id)),
     ...subnet(raw.subnet),
-    ...list(raw.role).flatMap(role),
+    ...list(raw.role).flatMap(serviceRole),
     ...list(raw.kms).flatMap(kms),
     ...list(raw.cluster).flatMap((c) => [pre('ecs-cluster', c), pre('ecs-cluster', tail(c))]),
     ...list(raw.taskDefinition).map((t) => pre('taskdef', family(t))),
@@ -356,24 +359,30 @@ export function mapPlanResources(plan, { services = [], accounts = {}, refs = nu
 
   const outside = new Map()
   for (const s of refs ? services : []) {
-    for (const ref of refs[topologyNodeId(s.name, s.account)] ?? []) outside.set(ref, [...(outside.get(ref) ?? []), s])
+    for (const id of refs[topologyNodeId(s.name, s.account)] ?? []) {
+      const [, ref, owner = null] = /^(role-name\/[^:]+):(\d{12})$/.exec(id) ?? [null, id]
+      outside.set(ref, [...(outside.get(ref) ?? []), { s, owner }])
+    }
   }
+  const chosen = account ? accountIdOf(accounts[account]) : null
   // Services that use `ref` according to AWS. An id or an ARN is unique everywhere; a name is not, and
   // needs the account like everything else.
   const usersInAws = (ref, item) => {
     const wanted = place(item.now.arn).account ?? planAccount
     const known = []
-    for (const s of outside.get(ref) ?? []) {
-      if (account && s.account !== account) continue
+    for (const { s, owner } of outside.get(ref) ?? []) {
+      // IAM is global, and an ARN says whose role it is: the service can live in another account.
+      const anywhere = ref.startsWith('role/arn:') || (owner && chosen === owner)
+      if (account && !anywhere && (s.account !== account || (owner && chosen))) continue
       if (!isName(ref)) {
         known.push({ service: s, account: 'arn' })
         continue
       }
-      const real = accountIdOf(accounts[s.account]) ?? place(s.aws?.arn).account
+      const real = owner ?? accountIdOf(accounts[s.account]) ?? place(s.aws?.arn).account
       if (wanted && real && wanted !== real) continue
-      known.push({ service: s, account: wanted && real ? 'arn' : account ? 'option' : 'assumed' })
+      known.push({ service: s, owner, account: wanted && real ? 'arn' : account ? 'option' : 'assumed' })
     }
-    const doubtful = new Set(known.filter((k) => k.account === 'assumed').map((k) => k.service.account)).size > 1
+    const doubtful = new Set(known.filter((k) => k.account === 'assumed').map((k) => k.owner ?? k.service.account)).size > 1
     return { known, doubtful }
   }
 
