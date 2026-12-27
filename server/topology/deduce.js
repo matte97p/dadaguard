@@ -21,8 +21,8 @@
 //           sorgente l'SG del servizio A, allora A può raggiungere T → A dipende da T.
 //           Permesso: ec2:DescribeSecurityGroups (+ describe già concessi per i singoli tipi).
 //
-// Ogni sorgente è isolata in try/catch: un permesso mancante non rompe nulla, semplicemente
-// non produce quegli archi. I VALORI delle env var sono usati solo per il match a runtime e
+// Ogni lettura passa da `leggi` (vedi letture.js): un permesso mancante non rompe nulla, non produce quegli
+// archi, e finisce in `unread` insieme al motivo. I VALORI delle env var sono usati solo per il match a runtime e
 // non vengono MAI restituiti al client né salvati (coerente con "secret solo per nome"). Due eccezioni:
 // gli ARN dei ruoli IAM e gli host AWS citati (un database, una cache), che con `riferimenti: true` finiscono in
 // `refs` (e quindi nell'inventario di plan:impact, mai nel browser). Sono identificativi che AWS dice in chiaro.
@@ -54,6 +54,7 @@ import {
 } from '@aws-sdk/client-iam'
 import { clientOpts } from '../runtime/awsClient.js'
 import { mapLimit } from '../util/pool.js'
+import { registroLetture } from './letture.js'
 import { CAMPI_IDENTITA } from './identita.js'
 import { arnCitati, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
 
@@ -78,7 +79,7 @@ function awsFor(service, accounts) {
 // Token < 5 caratteri scartati: troppo corti → rischio di falso positivo nel substring match.
 // Esportata per i test: su un servizio ECS non tocca AWS (solo `rds` chiede l'endpoint), quindi la
 // regola sugli identificativi condivisi si prova senza rete.
-export async function identifiers(service, aws) {
+export async function identifiers(service, aws, leggi = registroLetture().leggi) {
   const cfg = service.aws ?? {}
   // Il nome del servizio + ogni nome/ARN/id di risorsa dichiarato nel cfg (vedi identita.js).
   // Così il match "per ARN" (event source, Step Functions, IAM) copre tutti i tipi senza casistiche
@@ -108,7 +109,8 @@ export async function identifiers(service, aws) {
   if (cfg.type === 'ecs' && cfg.cluster && cfg.service) ids.push(`${cfg.cluster}/${cfg.service}`)
   if (cfg.type === 'rds') {
     // l'endpoint host è l'identificativo più specifico (lo si trova nelle env DB_HOST/DATABASE_URL).
-    try {
+    // Se non è leggibile resta l'id del cluster o dell'istanza.
+    await leggi('address', chiE(service), async () => {
       const rds = new RDSClient(clientOpts(aws))
       if (cfg.cluster) {
         const o = await rds.send(new DescribeDBClustersCommand({ DBClusterIdentifier: cfg.cluster }))
@@ -120,47 +122,34 @@ export async function identifiers(service, aws) {
         const ep = o.DBInstances?.[0]?.Endpoint?.Address
         if (ep) ids.push(ep)
       }
-    } catch {
-      /* endpoint non leggibile: resta l'id del cluster/istanza */
-    }
+    })
   }
   return [...new Set(ids)].filter((t) => t && t.length >= 5).map((t) => t.toLowerCase())
 }
 
 // Riferimenti che una Lambda "emette": variabili env (solo per il confronto, mai esposte) + ARN delle sorgenti evento.
-async function lambdaReferences(service, aws) {
+async function lambdaReferences(service, aws, leggi) {
   const lambda = new LambdaClient(clientOpts(aws))
   let env = []
   let role = null
-  let sgs = null // null = non letti, che non è «nessuno»
+  let sgs = []
   let usa = {}
-  const sources = []
-  try {
-    const conf = await lambda.send(
-      new GetFunctionConfigurationCommand({ FunctionName: service.aws.function }),
-    )
+  const conf = await leggi('configuration', chiE(service), () => lambda.send(new GetFunctionConfigurationCommand({ FunctionName: service.aws.function })))
+  if (conf) {
     env = Object.entries(conf.Environment?.Variables ?? {}).map(([nome, valore]) => ({ nome, valore }))
     role = conf.Role ?? null // ARN del ruolo di esecuzione → sorgente 'iam'
     sgs = conf.VpcConfig?.SecurityGroupIds ?? []
     usa = { subnet: conf.VpcConfig?.SubnetIds, role: [conf.Role], kms: [conf.KMSKeyArn] }
-  } catch {
-    /* niente env leggibili */
   }
-  try {
-    const o = await lambda.send(
-      new ListEventSourceMappingsCommand({ FunctionName: service.aws.function }),
-    )
-    for (const m of o.EventSourceMappings ?? []) if (m.EventSourceArn) sources.push(m.EventSourceArn)
-  } catch {
-    /* permesso lambda:ListEventSourceMappings assente → niente archi 'event' */
-  }
+  const o = await leggi('event sources', chiE(service), () => lambda.send(new ListEventSourceMappingsCommand({ FunctionName: service.aws.function })))
+  const sources = (o?.EventSourceMappings ?? []).map((m) => m.EventSourceArn).filter(Boolean)
   return { env, sources, role, sgs, usa }
 }
 
 // Ciò che una task definition dice di chi la esegue: variabili e ruoli.
-async function leggiTaskDefinition(ecs, tdArn) {
+async function leggiTaskDefinition(ecs, tdArn, service, leggi) {
   if (!tdArn) return { env: [], roleArn: null, execArn: null }
-  const td = (await ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))).taskDefinition
+  const td = (await leggi('configuration', chiE(service), () => ecs.send(new DescribeTaskDefinitionCommand({ taskDefinition: tdArn }))))?.taskDefinition
   const env = []
   for (const c of td?.containerDefinitions ?? [])
     for (const e of c.environment ?? []) if (e.value) env.push({ nome: e.name ?? '', valore: e.value })
@@ -169,44 +158,34 @@ async function leggiTaskDefinition(ecs, tdArn) {
 
 // Un task SCHEDULATO non ha un servizio da leggere: variabili e ruoli stanno nella task definition, security
 // group e subnet nello schedule, da cui arrivano con la scoperta (`rete`).
-async function taskSchedulatoInfo(s, aws) {
+async function taskSchedulatoInfo(s, aws, leggi) {
   const { cluster, taskDefinition } = s.aws
   const usa = { subnet: s.rete?.subnet, cluster: [cluster], taskDefinition: [taskDefinition] }
-  const base = { env: [], tgArns: [], roleArn: null, sgs: s.rete?.sg ?? null, usa }
-  try {
-    const { env, roleArn, execArn } = await leggiTaskDefinition(new ECSClient(clientOpts(aws)), taskDefinition)
-    return { ...base, env, roleArn, usa: { ...usa, role: [roleArn, execArn] } }
-  } catch {
-    return base
-  }
+  const { env, roleArn, execArn } = await leggiTaskDefinition(new ECSClient(clientOpts(aws)), taskDefinition, s, leggi)
+  return { env, tgArns: [], roleArn, sgs: s.rete?.sg ?? [], usa: { ...usa, role: [roleArn, execArn] } }
 }
 
 // Info ECS lette UNA volta per servizio (una DescribeServices + una DescribeTaskDefinition): env
 // delle task definition (per gli archi 'env') e target group agganciati (per gli archi 'lb').
 // Accorpate qui apposta per non ripetere le chiamate — il throttling AWS è già un tema noto.
-async function ecsInfo(service, aws) {
+async function ecsInfo(service, aws, leggi) {
   const cfg = service.aws
-  try {
-    const ecs = new ECSClient(clientOpts(aws))
-    const so = await ecs.send(
-      new DescribeServicesCommand({ cluster: cfg.cluster, services: [cfg.service] }),
-    )
-    const svc = so.services?.[0]
-    const tgArns = (svc?.loadBalancers ?? []).map((lb) => lb.targetGroupArn).filter(Boolean)
-    const tdArn = svc?.deployments?.find((d) => d.status === 'PRIMARY')?.taskDefinition ?? svc?.taskDefinition
-    const { env, roleArn, execArn } = await leggiTaskDefinition(ecs, tdArn)
-    const sgs = svc ? (svc.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? []) : null
-    const usa = {
-      subnet: svc?.networkConfiguration?.awsvpcConfiguration?.subnets,
-      role: [roleArn, execArn],
-      cluster: [svc?.clusterArn],
-      taskDefinition: [tdArn],
-      targetGroup: tgArns,
-    }
-    return { env, tgArns, roleArn, sgs, usa }
-  } catch {
-    return { env: [], tgArns: [], roleArn: null, sgs: null }
+  const ecs = new ECSClient(clientOpts(aws))
+  const so = await leggi('configuration', chiE(service), () => ecs.send(new DescribeServicesCommand({ cluster: cfg.cluster, services: [cfg.service] })))
+  const svc = so?.services?.[0]
+  if (!svc) return { env: [], tgArns: [], roleArn: null, sgs: [] }
+  const tgArns = (svc.loadBalancers ?? []).map((lb) => lb.targetGroupArn).filter(Boolean)
+  const tdArn = svc.deployments?.find((d) => d.status === 'PRIMARY')?.taskDefinition ?? svc.taskDefinition
+  // Se manca solo la task definition, rete e target group del servizio restano: sono già stati letti.
+  const { env, roleArn, execArn } = await leggiTaskDefinition(ecs, tdArn, service, leggi)
+  const usa = {
+    subnet: svc.networkConfiguration?.awsvpcConfiguration?.subnets,
+    role: [roleArn, execArn],
+    cluster: [svc.clusterArn],
+    taskDefinition: [tdArn],
+    targetGroup: tgArns,
   }
+  return { env, tgArns, roleArn, sgs: svc.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? [], usa }
 }
 
 // ARN citati nel testo (definizione Step Functions, ecc.). Puro e testabile.
@@ -319,6 +298,8 @@ export { topologyNodeId } from '../../shared/nodeId.js'
 import { topologyNodeId as nodeId } from '../../shared/nodeId.js'
 
 const keyOf = (s) => nodeId(s.name, s.account)
+// A chi appartiene una lettura, per il registro di quelle non riuscite.
+const chiE = (s) => ({ account: s.account ?? null, service: keyOf(s) })
 
 // Estrae gli ARN dalle Resource degli statement Allow di un policy document IAM. Puro e testabile.
 export function collectResourceArns(policyDoc) {
@@ -340,15 +321,16 @@ export function collectResourceArns(policyDoc) {
 //
 // In cache va la LETTURA, non il risultato: con otto servizi per volta, quelli che condividono un ruolo
 // arrivano insieme, e finché si scriveva alla fine ognuno rileggeva le stesse policy.
-function iamResourceArns(roleArn, aws, cache) {
-  if (!cache.has(roleArn)) cache.set(roleArn, leggiArnDelRuolo(roleArn, aws))
+function iamResourceArns(roleArn, service, aws, cache, leggi) {
+  if (!cache.has(roleArn)) cache.set(roleArn, leggiArnDelRuolo(roleArn, service, aws, leggi))
   return cache.get(roleArn)
 }
 
-async function leggiArnDelRuolo(roleArn, aws) {
+async function leggiArnDelRuolo(roleArn, service, aws, leggi) {
   const arns = new Set()
   const roleName = roleArn.split('/').pop()
-  try {
+  // `arns` sta fuori: se si ferma a metà, ciò che ha già letto è vero.
+  await leggi('role permissions', chiE(service), async () => {
     const iam = new IAMClient(clientOpts(aws))
     const inline = await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }))
     for (const name of inline.PolicyNames ?? []) {
@@ -372,22 +354,15 @@ async function leggiArnDelRuolo(roleArn, aws) {
         /* documento non parsabile */
       }
     }
-  } catch {
-    /* permessi iam:* assenti → niente archi 'iam' */
-  }
+  })
   return [...arns]
 }
 
 // Security group esposti da un servizio (per la sorgente di rete).
-async function serviceSecurityGroups(service, aws) {
+// Lambda ed ECS non passano di qui: i loro arrivano con la configurazione.
+async function serviceSecurityGroups(service, aws, leggi) {
   const cfg = service.aws ?? {}
-  try {
-    if (cfg.type === 'lambda') {
-      const conf = await new LambdaClient(clientOpts(aws)).send(
-        new GetFunctionConfigurationCommand({ FunctionName: cfg.function }),
-      )
-      return conf.VpcConfig?.SecurityGroupIds ?? []
-    }
+  return leggi('security groups', chiE(service), async () => {
     if (cfg.type === 'rds') {
       const rds = new RDSClient(clientOpts(aws))
       if (cfg.cluster) {
@@ -398,12 +373,6 @@ async function serviceSecurityGroups(service, aws) {
         const o = await rds.send(new DescribeDBInstancesCommand({ DBInstanceIdentifier: cfg.instance }))
         return (o.DBInstances?.[0]?.VpcSecurityGroups ?? []).map((g) => g.VpcSecurityGroupId)
       }
-    }
-    if (cfg.type === 'ecs') {
-      const o = await new ECSClient(clientOpts(aws)).send(
-        new DescribeServicesCommand({ cluster: cfg.cluster, services: [cfg.service] }),
-      )
-      return o.services?.[0]?.networkConfiguration?.awsvpcConfiguration?.securityGroups ?? []
     }
     if (cfg.type === 'elasticache') {
       const cache = new ElastiCacheClient(clientOpts(aws))
@@ -423,10 +392,8 @@ async function serviceSecurityGroups(service, aws) {
       )
       return (o.Reservations?.[0]?.Instances?.[0]?.SecurityGroups ?? []).map((g) => g.GroupId)
     }
-  } catch {
-    /* best effort */
-  }
-  return []
+    return []
+  }, [])
 }
 
 // Pass di rete: per ogni account, mappa SG→servizi e leggi le regole di ingress.
@@ -435,11 +402,11 @@ async function serviceSecurityGroups(service, aws) {
 // ripetere una chiamata per servizio per un dato che c'era già.
 // `nonRispondono` = i task schedulati. Aprono connessioni e nessuno le apre verso di loro: con il security group
 // in comune con un'app, chi chiama l'app risulterebbe dipendere anche dal cron.
-async function deduceBySecurityGroups(services, accounts, push, noti = new Map(), nota = () => {}, nonRispondono = new Set()) {
+async function deduceBySecurityGroups(services, accounts, push, leggi, noti = new Map(), nota = () => {}, nonRispondono = new Set()) {
   const perAccount = new Map() // accountKey -> { sgToServices: Map<sgId, Set<name>>, aws }
   await mapLimit(services, LIMITE, async (s) => {
       const aws = awsFor(s, accounts)
-      const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, aws))
+      const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, aws, leggi))
       if (!sgs.length) return
       nota(keyOf(s), { sg: sgs })
       const acct = s.account ?? '__none__'
@@ -451,19 +418,11 @@ async function deduceBySecurityGroups(services, accounts, push, noti = new Map()
       }
     })
 
-  for (const { sgToServices, aws } of perAccount.values()) {
+  for (const [acct, { sgToServices, aws }] of perAccount) {
     const ids = [...sgToServices.keys()]
     if (!ids.length) continue
-    let groups
-    try {
-      const o = await new EC2Client(clientOpts(aws)).send(
-        new DescribeSecurityGroupsCommand({ GroupIds: ids }),
-      )
-      groups = o.SecurityGroups ?? []
-    } catch {
-      continue // permesso ec2:DescribeSecurityGroups assente → niente archi 'net'
-    }
-    for (const g of groups) {
+    const o = await leggi('security group rules', { account: acct === '__none__' ? null : acct }, () => new EC2Client(clientOpts(aws)).send(new DescribeSecurityGroupsCommand({ GroupIds: ids })))
+    for (const g of o?.SecurityGroups ?? []) {
       const targets = sgToServices.get(g.GroupId) // servizi che ESPONGONO questo SG (es. il DB)
       if (!targets) continue
       // Verso quali gruppi possono USCIRE. Serve per i gruppi che non sono di nessun servizio, come quello
@@ -492,7 +451,7 @@ async function deduceBySecurityGroups(services, accounts, push, noti = new Map()
 // Una `DescribeLoadBalancers` per account (elenca tutti i load balancer in un colpo) invece di una per
 // load balancer, e le altre letture una volta ciascuna. Best effort in ogni punto: un permesso che manca
 // toglie un pezzo di informazione, non fa cadere la deduzione.
-async function loadBalancerPass(services, accounts, ecsData, push, nota = () => {}) {
+async function loadBalancerPass(services, accounts, ecsData, push, leggi, nota = () => {}) {
   const albs = services.filter((s) => s.aws?.type === 'alb' && (s.aws.arn || s.aws.name))
   const perDns = new Map()
   const schemi = new Map()
@@ -518,17 +477,17 @@ async function loadBalancerPass(services, accounts, ecsData, push, nota = () => 
 
   await mapLimit([...perAccount.entries()], LIMITE, async ([acct, lista]) => {
     const client = new ElasticLoadBalancingV2Client(clientOpts(awsFor(lista[0], accounts)))
-    const trovati = []
-    try {
+    const trovati = await leggi('load balancers', { account: acct === '__none__' ? null : acct }, async () => {
+      const tutti = []
       let marker
       do {
         const o = await client.send(new DescribeLoadBalancersCommand({ Marker: marker }))
-        trovati.push(...(o.LoadBalancers ?? []))
+        tutti.push(...(o.LoadBalancers ?? []))
         marker = o.NextMarker
       } while (marker)
-    } catch {
-      return /* elasticloadbalancing:DescribeLoadBalancers assente → niente archi lb, niente indirizzi */
-    }
+      return tutti
+    })
+    if (!trovati) return // niente archi lb, niente indirizzi
 
     await mapLimit(lista, LIMITE, async (alb) => {
       const lb = trovati.find((x) =>
@@ -540,47 +499,33 @@ async function loadBalancerPass(services, accounts, ecsData, push, nota = () => 
       nota(albKey, { sg: lb.SecurityGroups, subnet: lb.AvailabilityZones?.map((z) => z.SubnetId) })
 
       // Ascoltatori: la porta dice CHI risponde a quell'indirizzo (`:8000` il Backend, `:8001` la chat).
+      // Senza gli ascoltatori resta l'indirizzo, e l'arco andrà al load balancer stesso; senza le regole restano le
+      // azioni di default.
       const porte = new Map()
-      try {
-        const lo = await client.send(new DescribeListenersCommand({ LoadBalancerArn: lb.LoadBalancerArn }))
-        for (const l of lo.Listeners ?? []) {
-          const tgs = new Set(arnDeiTarget(l.DefaultActions))
-          try {
-            const ro = await client.send(new DescribeRulesCommand({ ListenerArn: l.ListenerArn }))
-            for (const r of ro.Rules ?? []) for (const a of arnDeiTarget(r.Actions)) tgs.add(a)
-          } catch {
-            /* DescribeRules assente → restano le azioni di default dell'ascoltatore */
-          }
-          const dietro = [...tgs].map((tg) => ecsByTg.get(`${acct}|${tg}`)).filter(Boolean)
-          if (l.Port != null && dietro.length) porte.set(l.Port, [...new Set(dietro)])
-        }
-      } catch {
-        /* DescribeListeners assente → resta l'indirizzo, e l'arco andrà al load balancer stesso */
+      const lo = await leggi('listeners', chiE(alb), () => client.send(new DescribeListenersCommand({ LoadBalancerArn: lb.LoadBalancerArn })))
+      for (const l of lo?.Listeners ?? []) {
+        const tgs = new Set(arnDeiTarget(l.DefaultActions))
+        const ro = await leggi('listener rules', chiE(alb), () => client.send(new DescribeRulesCommand({ ListenerArn: l.ListenerArn })))
+        for (const r of ro?.Rules ?? []) for (const a of arnDeiTarget(r.Actions)) tgs.add(a)
+        const dietro = [...tgs].map((tg) => ecsByTg.get(`${acct}|${tg}`)).filter(Boolean)
+        if (l.Port != null && dietro.length) porte.set(l.Port, [...new Set(dietro)])
       }
       if (lb.DNSName) perDns.set(lb.DNSName.toLowerCase(), { key: albKey, scheme: lb.Scheme ?? null, porte })
 
       // Archi `lb`: chi sta dietro i target group agganciati a questo load balancer.
-      try {
-        const tgo = await client.send(new DescribeTargetGroupsCommand({ LoadBalancerArn: lb.LoadBalancerArn }))
-        for (const tg of tgo.TargetGroups ?? []) {
-          const ecsKey = ecsByTg.get(`${acct}|${tg.TargetGroupArn}`)
-          if (ecsKey && ecsKey !== albKey) {
-            push(albKey, ecsKey, 'lb')
-            continue
-          }
-          if (tg.TargetType !== 'instance') continue
-          try {
-            const th = await client.send(new DescribeTargetHealthCommand({ TargetGroupArn: tg.TargetGroupArn }))
-            for (const d of th.TargetHealthDescriptions ?? []) {
-              const ec2Key = ec2ByInstance.get(`${acct}|${d.Target?.Id}`)
-              if (ec2Key && ec2Key !== albKey) push(albKey, ec2Key, 'lb')
-            }
-          } catch {
-            /* DescribeTargetHealth non concesso → niente archi lb via istanza */
-          }
+      const tgo = await leggi('target groups', chiE(alb), () => client.send(new DescribeTargetGroupsCommand({ LoadBalancerArn: lb.LoadBalancerArn })))
+      for (const tg of tgo?.TargetGroups ?? []) {
+        const ecsKey = ecsByTg.get(`${acct}|${tg.TargetGroupArn}`)
+        if (ecsKey && ecsKey !== albKey) {
+          push(albKey, ecsKey, 'lb')
+          continue
         }
-      } catch {
-        /* target group non leggibili → niente archi lb per questo load balancer */
+        if (tg.TargetType !== 'instance') continue
+        const th = await leggi('target health', chiE(alb), () => client.send(new DescribeTargetHealthCommand({ TargetGroupArn: tg.TargetGroupArn })))
+        for (const d of th?.TargetHealthDescriptions ?? []) {
+          const ec2Key = ec2ByInstance.get(`${acct}|${d.Target?.Id}`)
+          if (ec2Key && ec2Key !== albKey) push(albKey, ec2Key, 'lb')
+        }
       }
     })
   })
@@ -617,11 +562,13 @@ export function esterniDaHost(hosts = []) {
   return [...out.values()]
 }
 
-// Deduzione completa. Ritorna { edges, extraNodes, nodes }:
+// Deduzione completa. Ritorna { edges, extraNodes, nodes, unread }:
 //   edges      [{ source, target, vias[], unresolved? }] — source/target sono CHIAVI (`account::nome`), non nomi.
 //              `unresolved` = cita un load balancer senza che si sappia chi risponde dietro
 //   extraNodes [{ id, type, label }]        — sorgenti evento non tracciate (code/stream), id già unico
 //   nodes      [{ id, name, account, type }] — chiave → servizio, per etichettare senza indovinare
+//   unread     [{ account, service, what, reason, error }] — ciò che non si è riusciti a leggere: con qualcosa qui
+//              dentro, un arco che manca può essere un arco non letto
 // `deboli: false` salta le due passate LENTE (IAM e security group). Misurato sulla flotta vera:
 // identificativi 1ms · env+eventi 12,9s · load balancer 10,1s · IAM 43,2s · security group 17,5s, cioe'
 // 60 secondi su 84 stanno in due passate che producono SOLO archi tratteggiati: «questo ruolo ha il
@@ -638,7 +585,8 @@ export function esterniDaHost(hosts = []) {
 // group, subnet, ruoli, cluster, task definition…). Sono già dentro le risposte che servono agli archi,
 // quindi non costano una chiamata in più. Non sono un default perché `/api/topology` consegna questo
 // oggetto al browser, e lì non servono a nessuno.
-export async function deduceTopology(services, accounts, { deboli = true, iam = deboli, riferimenti = false } = {}) {
+export async function deduceTopology(services, accounts, { deboli = true, iam = deboli, riferimenti = false, letture } = {}) {
+  const { leggi, segna, elenco } = registroLetture(letture)
   const refs = new Map()
   const nota = (chiave, usa) => {
     if (!riferimenti) return
@@ -656,7 +604,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
       name: s.name,
       account: s.account ?? '__none__', // serve a disambiguare i match tra account diversi
       key: keyOf(s),
-      ids: await identifiers(s, awsFor(s, accounts)),
+      ids: await identifiers(s, awsFor(s, accounts), leggi),
     }))
   // Un `dependsOn` dichiarato cita un NOME, non una chiave: si risolve preferendo lo stesso account,
   // e resta ambiguo solo se quel nome esiste in più account e nessuno è il proprio.
@@ -684,7 +632,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
 
   // ECS: leggo env + target group una volta sola per servizio (riusati dai pass env e lb).
   const ecsData = new Map()
-  await mapLimit(services .filter((s) => s.aws?.type === 'ecs' && s.aws.cluster && s.aws.service), LIMITE, async (s) => ecsData.set(keyOf(s), await ecsInfo(s, awsFor(s, accounts))))
+  await mapLimit(services .filter((s) => s.aws?.type === 'ecs' && s.aws.cluster && s.aws.service), LIMITE, async (s) => ecsData.set(keyOf(s), await ecsInfo(s, awsFor(s, accounts), leggi)))
 
   // Due schedule possono lanciare lo stesso task: un nodo solo, una lettura, e le reti di entrambi. Se lancia la
   // task definition di un servizio ne prende anche il nome, e il nodo è quello del servizio: vale ciò che dice lui.
@@ -696,13 +644,13 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     const unione = (k) => [...new Set([...(gia?.rete?.[k] ?? []), ...(s.rete?.[k] ?? [])])]
     schedulati.set(keyOf(s), gia?.rete || s.rete ? { ...s, rete: { sg: unione('sg'), subnet: unione('subnet') } } : s)
   }
-  await mapLimit([...schedulati], LIMITE, async ([chiave, s]) => ecsData.set(chiave, await taskSchedulatoInfo(s, awsFor(s, accounts))))
+  await mapLimit([...schedulati], LIMITE, async ([chiave, s]) => ecsData.set(chiave, await taskSchedulatoInfo(s, awsFor(s, accounts), leggi)))
 
   // I load balancer PRIMA del giro sulle configurazioni: è lì che i servizi si citano per indirizzo.
-  const { perDns, schemi } = await loadBalancerPass(services, accounts, ecsData, push, nota).catch(() => ({
-    perDns: new Map(),
-    schemi: new Map(),
-  }))
+  const { perDns, schemi } = await loadBalancerPass(services, accounts, ecsData, push, leggi, nota).catch((err) => {
+    segna('load balancers', {}, err)
+    return { perDns: new Map(), schemi: new Map() }
+  })
   // Chi chiama quell'indirizzo → chi risponde su quella porta. `route` è un puntatore vero come `lb`:
   // l'indirizzo sta nella configurazione e la mappa degli ascoltatori la dà AWS.
   const perEndpoint = (chiave, env) => {
@@ -749,7 +697,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
       const self = { name: s.name, account: s.account ?? '__none__' }
 
       if (type === 'lambda' && s.aws.function) {
-        const { env, sources, role, sgs, usa } = await lambdaReferences(s, awsFor(s, accounts))
+        const { env, sources, role, sgs, usa } = await lambdaReferences(s, awsFor(s, accounts), leggi)
         if (role) roleByService.set(keyOf(s), role)
         if (sgs) sgNoti.set(keyOf(s), sgs)
         nota(keyOf(s), usa)
@@ -783,15 +731,10 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   // Step Functions → risorse citate nella definizione (i task orchestrati).
   await mapLimit(services .filter((s) => s.aws?.type === 'sfn' && s.aws.arn), LIMITE, async (s) => {
         const self = { name: s.name, account: s.account ?? '__none__' }
-        try {
-          const sfn = new SFNClient(clientOpts(awsFor(s, accounts)))
-          const o = await sfn.send(new DescribeStateMachineCommand({ stateMachineArn: s.aws.arn }))
-          for (const arn of extractArns(o.definition)) {
-            const matched = matchByArn(arn, idList, self)
-            if (matched) push(keyOf(s), matched.key, 'flow')
-          }
-        } catch {
-          /* states:DescribeStateMachine assente → niente archi 'flow' */
+        const o = await leggi('state machine', chiE(s), () => new SFNClient(clientOpts(awsFor(s, accounts))).send(new DescribeStateMachineCommand({ stateMachineArn: s.aws.arn })))
+        for (const arn of extractArns(o?.definition)) {
+          const matched = matchByArn(arn, idList, self)
+          if (matched) push(keyOf(s), matched.key, 'flow')
         }
       })
 
@@ -804,17 +747,17 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
         type === 'lambda' ? roleByService.get(keyOf(s)) : type === 'ecs' || type === 'ecs-scheduled' ? ecsData.get(keyOf(s))?.roleArn : null
       if (!roleArn) return
       const self = { name: s.name, account: s.account ?? '__none__' }
-      const arns = await iamResourceArns(roleArn, awsFor(s, accounts), roleCache)
+      const arns = await iamResourceArns(roleArn, s, awsFor(s, accounts), roleCache, leggi)
       for (const arn of arns) {
         const matched = matchByArn(arn, idList, self)
         if (matched) push(keyOf(s), matched.key, 'iam')
       }
-    }).catch(() => {})
+    }).catch((err) => segna('role permissions', {}, err))
 
   // rete (security group) — best effort, non blocca se manca il permesso.
   }
 
-  if (deboli) await deduceBySecurityGroups(services, accounts, push, sgNoti, nota, new Set(schedulati.keys())).catch(() => {})
+  if (deboli) await deduceBySecurityGroups(services, accounts, push, leggi, sgNoti, nota, new Set(schedulati.keys())).catch((err) => segna('security group rules', {}, err))
 
   // `nodes` porta la corrispondenza chiave → servizio: la UI non deve ricostruirsi la convenzione
   // della chiave, che è l'errore da cui nasceva la fusione di due servizi omonimi in un nodo solo.
@@ -826,5 +769,5 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
     // Esposto o interno: lo dice AWS, e serve a disegnare il perimetro invece di supporlo.
     ...(schemi.get(keyOf(s)) ? { scheme: schemi.get(keyOf(s)) } : {}),
   }))
-  return { edges, extraNodes: [...extra.values()], nodes, ...(riferimenti ? { refs: Object.fromEntries(refs) } : {}) }
+  return { edges, extraNodes: [...extra.values()], nodes, unread: elenco(), ...(riferimenti ? { refs: Object.fromEntries(refs) } : {}) }
 }

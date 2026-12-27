@@ -9,6 +9,7 @@
 import { parseTerraformPlan } from './planJson.js'
 import { mapPlanResources } from './planMapping.js'
 import { dipendentiConPercorso } from '../../shared/topologia.js'
+import { raggruppaLetture } from '../../shared/letture.js'
 import { topologyNodeId } from '../../shared/nodeId.js'
 
 export const IMPACT_VERSION = 1
@@ -92,10 +93,12 @@ export function analyzePlanImpact(plan, { services = [], accounts = {}, edges = 
     version: IMPACT_VERSION,
     formatVersion: parsed.formatVersion,
     terraformVersion: parsed.terraformVersion,
-    topology: edges ? { status: 'available', edges: edges.length } : { status: 'unavailable' },
+    // `complete: false` = something could not be read, so a dependency that is not here may still exist.
+    topology: edges ? { status: 'available', edges: edges.length, complete: !unread.length } : { status: 'unavailable' },
     // `plan` = shared resources are linked only to services of this plan; `aws` = also to those of other states.
     references: refs ? 'aws' : 'plan',
-    // Parts of the fleet that could not be listed: a resource of these may be monitored and look like it is not.
+    // Parts of the fleet that could not be listed (a resource of these may be monitored and look like it is not),
+    // and, with a `reason`, services that were listed but not read in full.
     unread,
     summary: {
       changes: changes.length,
@@ -151,6 +154,15 @@ function dependentsLine(dependents) {
   return `${plural(n, 'service')} may depend on it: ${dependents.filter((d) => d.hops === 1).length} directly; ${proof}`
 }
 
+// The reason decides what to do about it: wait and read again, or grant a permission.
+const WHY = { throttled: 'AWS rate limit, read again later', denied: 'permission missing', expired: 'credentials expired', timeout: 'no answer from AWS, read again later', notfound: 'not found' }
+const MAX_SERVICES = 5
+export function unreadLine({ account, what, reason, error, services }) {
+  const names = services.slice(0, MAX_SERVICES).join(', ')
+  const of = services.length ? ` of ${plural(services.length, 'service')} (${names}${services.length > MAX_SERVICES ? ', …' : ''})` : ''
+  return `${what}${of}${account ? ` in ${account}` : ''}: ${WHY[reason] ?? error ?? 'error'}`
+}
+
 // `allDependents` spells them out for every service, not only for those that are taken away.
 export function formatPlanImpact(r, { allDependents = false } = {}) {
   const out = [`Terraform plan: ${plural(r.summary.changes, 'change')}, ${plural(r.services.length, 'monitored service')} touched`]
@@ -171,7 +183,7 @@ export function formatPlanImpact(r, { allDependents = false } = {}) {
       }
     }
     if (s.dependents === null) out.push('    who depends on it: unknown, the topology was not available')
-    else if (!s.dependents.length) out.push('    no known dependents')
+    else if (!s.dependents.length) out.push(`    no known dependents${r.unread.length ? ', but not everything could be read: see below' : ''}`)
     else {
       const spell = s.interrupts || allDependents
       out.push(`    ${dependentsLine(s.dependents)}${spell ? ':' : ''}`)
@@ -195,10 +207,16 @@ export function formatPlanImpact(r, { allDependents = false } = {}) {
   }
   const partly = r.changes.filter((c) => c.mapping.status === 'mapped' && c.mapping.candidates)
   for (const c of partly) out.push(`    ${c.address}: also matches more than one service (${c.mapping.candidates.join(', ')})`)
-  if (r.unread.length) {
+  const unlisted = r.unread.filter((u) => !u.reason)
+  if (unlisted.length) {
     const byAccount = new Map()
-    for (const u of r.unread) byAccount.set(u.account ?? '?', [...(byAccount.get(u.account ?? '?') ?? []), u.what])
+    for (const u of unlisted) byAccount.set(u.account ?? '?', [...(byAccount.get(u.account ?? '?') ?? []), u.what])
     out.push('', `Incomplete: could not list ${[...byAccount].map(([a, w]) => `${[...new Set(w)].join(', ')} in ${a}`).join('; ')}. A resource shown as not monitored may be one of these.`)
+  }
+  const failed = raggruppaLetture(r.unread.filter((u) => u.reason))
+  if (failed.length) {
+    out.push('', 'Incomplete: some reads failed, so dependencies may be missing:')
+    for (const g of failed) out.push(`    ${unreadLine(g)}`)
   }
   if (r.references === 'plan' && r.changes.some((c) => c.mapping.reason === 'no-user-in-plan')) {
     out.push('', 'Services of other Terraform states were not checked: export the inventory again to link them.')

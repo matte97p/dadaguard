@@ -43,7 +43,8 @@ export function isThrottle(err) {
     name === 'TooManyRequestsException' ||
     name === 'ThrottlingException' ||
     name === 'Throttling' ||
-    /throttl|too\s*many\s*requests|rate exceeded/i.test(err.message || '')
+    // `RequestLimitExceeded` è il nome che usa EC2, `SlowDown` quello di S3.
+    /throttl|too\s*many\s*requests|rate exceeded|request\s*limit\s*exceeded|slow\s*down/i.test(`${name} ${err.message || ''}`)
   )
 }
 
@@ -66,6 +67,15 @@ function awsReasonKey(err) {
   if (/Expired(Token|Credentials)|CredentialsError|InvalidClientTokenId/i.test(name)) return 'expired'
   if (name === 'AbortError' || /Timeout/i.test(name)) return 'timeout'
   return null
+}
+
+// Il motivo in una parola, per chi lo deve contare o tradurre: throttled, denied, notfound, expired, timeout, error.
+export const awsReason = (err) => awsReasonKey(err) ?? 'error'
+
+// Può riuscire se si riprova: AWS ha rallentato, non ha risposto o si è rotta lei. Un permesso negato no.
+export function isRetryable(err) {
+  if (['throttled', 'timeout'].includes(awsReasonKey(err))) return true
+  return (err?.$metadata?.httpStatusCode ?? 0) >= 500 || /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|EAI_AGAIN|ENOTFOUND/.test(err?.code ?? '')
 }
 
 // "Non ti è permesso" (per scegliere una strada alternativa invece di arrendersi al check).
