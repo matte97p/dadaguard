@@ -18,7 +18,8 @@
 //
 // UN ARCO VUOL DIRE: se quello si ferma, questo ne soffre. Per questo restano fuori, anche se il nome c'è:
 //   - chi SORVEGLIA. `FAMILY=<nome>` senza prefisso è la configurazione di un guardiano: agisce sul task, ma
-//     senza quel task funziona lo stesso
+//     senza quel task funziona lo stesso. E un JSON con cluster e nome di tanti servizi è un elenco di cose da
+//     tenere d'occhio o da aggiornare, non di cose da cui si dipende: la coppia vale solo fra variabili vere
 //   - chi legge i LOG di un altro (`LOG_GROUP=…`): il registro resta, anche a servizio fermo
 // In un DOCUMENTO su più righe (la configurazione di un agente in una variabile sola) contano gli indirizzi,
 // tolti i commenti: tutto il resto è prosa.
@@ -57,14 +58,14 @@ export function leggiEnv(env) {
   const [, nomeSolo = '', valoreSolo = env] = typeof env === 'string' ? (/^(\w+)=(.*)$/s.exec(env) ?? []) : []
   const voci = typeof env === 'string' ? [{ nome: nomeSolo, valore: valoreSolo }] : (env ?? [])
   const out = []
-  const aggiungi = (nome, valore) => {
+  const aggiungi = (nome, valore, json = false) => {
     const v = senzaCommenti(String(valore ?? '')).toLowerCase()
     // `queueUrl` in un JSON e `QUEUE_URL` in una variabile sono lo stesso nome.
-    if (v.trim()) out.push({ nome: nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase(), valore: v })
+    if (v.trim()) out.push({ nome: nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase(), valore: v, ...(json ? { json } : {}) })
   }
   const foglie = (nome, x) => {
-    if (typeof x === 'string') aggiungi(nome, x)
-    else if (Array.isArray(x)) aggiungi(nome, x.filter((y) => typeof y === 'string').join(','))
+    if (typeof x === 'string') aggiungi(nome, x, true)
+    else if (Array.isArray(x)) aggiungi(nome, x.filter((y) => typeof y === 'string').join(','), true)
     if (Array.isArray(x)) for (const y of x) typeof y === 'object' && foglie(nome, y)
     else if (x && typeof x === 'object') for (const [k, y] of Object.entries(x)) foglie(`${nome}_${k}`, y)
   }
@@ -155,14 +156,15 @@ export function indirizzi(valore, dominiPropri = new Set()) {
 }
 
 // Chi viene comandato via API ECS: coppie di variabili con lo stesso prefisso, una per il cluster e una per il
-// servizio o il task. Senza prefisso non è una coppia: vedi in testa al file. Pura/testabile.
+// servizio o il task. Senza prefisso, o dentro un JSON, non è una coppia: vedi in testa. Pura/testabile.
 const ultimo = (v) => v.trim().split('/').pop()
 export const famigliaTask = (v) => ultimo(v).split(':')[0]
 const RUMORE = new Set(['ecs', 'aws', 'name', 'arn', 'id'])
 export function bersagliEcs(voci) {
   const cluster = new Map()
   const bersagli = []
-  for (const { nome, valore } of voci) {
+  for (const { nome, valore, json } of voci) {
+    if (json) continue
     const parole = nome.split(/[^a-z0-9]+/).filter((p) => p && !RUMORE.has(p))
     const senza = (...tolte) => parole.filter((p) => !tolte.includes(p)).join('_')
     if (parole.includes('cluster')) cluster.set(senza('cluster', 'service', 'task'), ultimo(valore))
