@@ -248,3 +248,32 @@ test('runOutcome: la riga vera oltre la prima non deve sfuggire → pagina vera 
   await runOutcome(logs, '/gruppo', start)
   assert.equal(logs.inputs.at(-1).limit, 25, 'con limit 1 si leggeva la riga innocua e si rispondeva su quella')
 })
+
+import { corsaViva } from '../server/runtime/ecsScheduled.js'
+
+test('classifyEcsRun: una corsa ancora viva non e fallita, anche con un errore nel log', () => {
+  assert.equal(classifyEcsRun({ ran: true, failed: true, inCorso: true }), 'running')
+  assert.equal(classifyEcsRun({ ran: true, failed: false, inCorso: true }), 'ok')
+  assert.equal(classifyEcsRun({ ran: true, failed: true, inCorso: false }), 'failed')
+  assert.equal(classifyEcsRun({ ran: true, failed: true, registrato: 'ko', inCorso: true }), 'failed', 'un esito certo vince')
+  assert.equal(classifyEcsRun({ ran: false, failed: false, inCorso: true }), 'missed')
+})
+
+test('corsaViva: cerca il task di quello stream, in tutte le pagine', async () => {
+  const cfg = { cluster: 'c', taskDefinition: 'arn:aws:ecs:eu-west-1:111122223333:task-definition/notturno:7' }
+  const chieste = []
+  const client = {
+    send: async ({ input }) => {
+      chieste.push(input)
+      return input.nextToken ? { taskArns: ['arn:aws:ecs:eu-west-1:111122223333:task/c/bbb'] } : { taskArns: ['arn:aws:ecs:eu-west-1:111122223333:task/c/aaa'], nextToken: 'p2' }
+    },
+  }
+  assert.equal(await corsaViva(client, cfg, 'cron/notturno/bbb'), true)
+  assert.deepEqual([chieste[0].family, chieste[0].desiredStatus, chieste.length], ['notturno', 'RUNNING', 2])
+  assert.equal(await corsaViva(client, cfg, 'cron/notturno/zzz'), false, 'un altra corsa viva non conta')
+})
+
+test('corsaViva: senza permesso resta il giudizio del log', async () => {
+  const client = { send: async () => { throw Object.assign(new Error('no'), { name: 'AccessDeniedException' }) } }
+  assert.equal(await corsaViva(client, { cluster: 'c', taskDefinition: 'x:task-definition/notturno:7' }, 'a/b/c'), false)
+})

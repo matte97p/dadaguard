@@ -43,6 +43,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un cron che sta ancora girando non è più segnato come fallito** (28/12/2026). Bastava una riga di errore nel log a
+  metà corsa per accendere il rosso, anche su un lavoro che poi finiva bene. Ora si guarda se il task ECS è ancora vivo:
+  se lo è, la pagina dice che sta girando e che l'esito si saprà alla fine. Un esito certo di ECS vince sempre.
 - **Un cron che si è ripreso da solo non è più rosso** (28/12/2026). Bastava una corsa fallita nelle ultime 24 ore, anche
   con migliaia di corse riuscite dopo. Ora la home lo segnala solo se dopo il fallimento non ha più girato bene.
 - **Il numero accanto ad «Adesso» è lo stesso in ogni pagina** (28/12/2026). La home leggeva più fonti delle altre pagine,
