@@ -46,6 +46,10 @@
   scroll-margin-top: 12px;
   min-width: 0;
 }
+/* Su una colonna sola la scheda scorre con la pagina: ferma in alto copriva i log. */
+.sv2 > .sv2-caso {
+  position: static;
+}
 @media (min-width: 1200px) {
   .sv2-due {
     grid-template-columns: minmax(0, 1fr) 372px;
@@ -199,6 +203,19 @@
 }
 .sv-kv .sv2-kv {
   display: contents;
+}
+@media (max-width: 860px) {
+  .sv2,
+  .sv2-corpo {
+    gap: 12px;
+  }
+  .sv2-aiuto {
+    margin-top: -8px;
+  }
+  /* Qui si torna indietro col suo bottone: le viste della sezione porterebbero altrove. */
+  .ui-shell:has(.sv2-barra) .ui-viste-voci {
+    display: none;
+  }
 }
 @media (max-width: 760px) {
   .sv2-storia li {

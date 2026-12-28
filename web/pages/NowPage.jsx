@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRightOutlined, DownOutlined } from '@ant-design/icons'
-import { Verdetto, NonLetto, Pill, seTuttoLetto, IconaTipo, useSchermoLargo } from '../ui/index.js'
+import { Verdetto, NonLetto, Pill, seTuttoLetto, IconaTipo, Piega, useSchermoLargo } from '../ui/index.js'
 import { fmtAgo } from '../format.js'
 import { detailTabs } from '../format.js'
 import { buildRecenti, teamServizio } from '../adattatori.js'
@@ -18,7 +18,7 @@ import '../components/coda.css'
 import './now.css'
 
 // Pagina «Adesso»: cosa c'e' da sistemare, in fila, dal piu' grave. Ogni riga dice da sola le tre cose che
-// servono: dove, cosa succede, cosa fare. Sullo schermo largo accanto c'e' sempre la scheda di quella scelta
+// servono: dove, cosa succede, cosa fare (sul telefono le prime due: il resto e' a un tocco). Sullo schermo largo accanto c'e' sempre la scheda di quella scelta
 // (all'inizio la prima), cosi' non si apre e chiude niente; sul telefono un tocco la apre a tutto schermo.
 // Il resto (spesa, quello che funziona) sta sotto in una riga sola, che si apre se serve.
 //
@@ -63,7 +63,7 @@ export default function NowPage({
 
   const { gruppi, tutti } = casi
 
-  const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter }), [ambienti, services, accountFilter])
+  const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter, casi: tutti }), [ambienti, services, accountFilter, tutti])
   const cambiamenti = useMemo(() => righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: ORE, accountKeys: accountFilter }), storico, accountFilter }), [deploys, storico, accountFilter])
 
   const { rotti, guardare } = gruppi
@@ -103,7 +103,8 @@ export default function NowPage({
         <div className="no-elenco">
         {!statusReady && !cieca && <div className="no-attesa" aria-hidden="true" />}
         <Gruppo livello="crit" titolo={t('home.g.rotti')} casi={rotti} riga={riga} t={t} />
-        <Gruppo livello="warn" titolo={t('home.g.guardare')} casi={guardare} riga={riga} t={t} />
+        {/* Sul telefono, se c'e' qualcosa di rotto, il resto aspetta chiuso: prima si vede quello. */}
+        <Gruppo livello="warn" titolo={t('home.g.guardare')} casi={guardare} riga={riga} piegato={!medio && rotti.length > 0} t={t} />
 
         {statusReady && !statusLoading && !rotti.length && !guardare.length && cambiamenti.length > 0 && <Cambiato eventi={cambiamenti.slice(0, 6)} onTempo={() => navigate('/tempo')} t={t} />}
 
@@ -166,8 +167,8 @@ export default function NowPage({
         )}
       </div>
 
-      {/* Sul telefono i grafici stanno dopo: uno sotto l'altro spingerebbero l'elenco fuori dal primo schermo. */}
-      {!medio && polso}
+      {/* Sul telefono i grafici stanno dopo e chiusi: si scaricano solo se qualcuno li apre. */}
+      {!medio && polso && <Piega titolo={t('home.grafici')}>{polso}</Piega>}
 
       <PannelloSegnale caso={largo ? null : casoAperto} onChiudi={() => setScelta(null)} onVai={navigate} t={t} lang={lang} />
     </>
@@ -206,10 +207,16 @@ function Cosa({ caso, scelta, onApri, t }) {
   )
 }
 
-function Gruppo({ livello, titolo, casi, riga, t }) {
+function Gruppo({ livello, titolo, casi, riga, piegato = false, t }) {
   const [tutte, setTutte] = useState(false)
   if (!casi.length) return null
   const visti = tutte ? casi : casi.slice(0, QUANTE)
+  if (piegato)
+    return (
+      <section className={`no-gruppo no-g-${livello}`} data-gruppo={livello}>
+        <Chiuso titolo={`${casi.length} ${titolo.toLowerCase()}`} casi={casi} riga={riga} ancora={livello} />
+      </section>
+    )
   return (
     <section className={`no-gruppo no-g-${livello}`} data-gruppo={livello}>
       <h2>{titolo}</h2>

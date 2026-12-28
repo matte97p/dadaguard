@@ -63,9 +63,12 @@ test('demo: ogni servizio ha la sua pagina, e il guasto comincia dopo il rilasci
     assert.ok(Array.isArray(m.pannelli), s.name)
     for (const p of m.pannelli) assert.ok(p.serie.every((x) => x.valori.length === m.punti), `${s.name} ${p.k}`)
   }
-  const m = demoMetricheServizio('payments-worker', 'prod', 24)
+  // A un'ora fissa: di notte il traffico finto cala, e questa prova falliva per otto ore al giorno.
+  const adesso = Date.now()
+  const ora = new Date(adesso).setHours(15, 0, 0, 0)
+  const m = demoMetricheServizio('payments-worker', 'prod', 24, ora)
   const errori = m.pannelli.find((p) => p.k === 'errori').serie[0].valori
-  const rilascio = Math.max(...demoEvents({ service: 'payments-worker' }).changes.filter((c) => c.eventName === 'UpdateFunctionCode').map((c) => c.ts))
+  const rilascio = Math.max(...demoEvents({ service: 'payments-worker' }).changes.filter((c) => c.eventName === 'UpdateFunctionCode').map((c) => c.ts)) - (adesso - ora)
   const fascia = Math.floor((rilascio - m.inizio) / m.passoMs)
   assert.ok(Math.max(...errori.slice(fascia + 2)) > 5 * Math.max(...errori.slice(0, fascia - 1)))
 })

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { NonLetto, Verdetto, seTuttoLetto } from '../ui/index.js'
+import { NonLetto, Verdetto, seTuttoLetto, useSchermoLargo } from '../ui/index.js'
 import ElencoServizi from '../components/ElencoServizi.jsx'
 import FilterBar from '../components/FilterBar.jsx'
 import { matchesAny } from '../filters.js'
-import { contaLivelli, livelloServizio } from '../adattatori.js'
+import { livelloConCaso } from '../casi.js'
 import { quanteTendine } from '../servizi.js'
 import { COLONNE_ORDINE, FINESTRE, righeServizi } from '../elencoServizi.js'
 import { usePoll } from '../usePoll.js'
@@ -20,12 +20,13 @@ import { fmtAgo } from '../format.js'
 const RITMO = { 24: 5 * 60_000, 168: 30 * 60_000, 720: 30 * 60_000 }
 
 // L'avviso di una lettura fallita non si chiude: un account che non si e' potuto leggere non e' un account vuoto.
+// Sul telefono resta la frase, e l'elenco si apre con un tocco.
 function NonLetti({ problemi = [], t }) {
+  const largo = useSchermoLargo()
   if (!problemi.length) return null
   const errori = problemi.flatMap((p) => (p.problems ?? []).filter((x) => x.err).map((x) => ({ k: `${p.account}/${p.region}/${x.what}`, testo: `${p.account} · ${x.what}: ${x.err}` })))
-  return (
-    <div className="ui-readwarn" role="status">
-      <b>{t('svc.nonLeggibili', { n: problemi.length })}</b>{' '}
+  const dettaglio = (
+    <>
       {problemi.map((p) => `${p.account}${p.region ? ` (${p.region})` : ''}: ${(p.problems ?? []).map((x) => x.what).join(', ')}`).join(' · ')}. {t('svc.nonLeggibiliSotto')}
       {errori.length > 0 && (
         <details>
@@ -37,11 +38,28 @@ function NonLetti({ problemi = [], t }) {
           ))}
         </details>
       )}
+    </>
+  )
+  const titolo = <b>{t('svc.nonLeggibili', { n: problemi.length })}</b>
+  return (
+    <div className="ui-readwarn" role="status">
+      {largo ? (
+        <>
+          {titolo} {dettaglio}
+        </>
+      ) : (
+        <details>
+          <summary>
+            {titolo} {[...new Set(problemi.map((p) => p.account))].join(', ')}
+          </summary>
+          {dettaglio}
+        </details>
+      )}
     </div>
   )
 }
 
-export default function ServiziPage({ data, servizi = [], flotta = [], deploys, accountFilter = [], ambienteLabel, filtri = {}, error, onOpen, t, lang }) {
+export default function ServiziPage({ data, servizi = [], flotta = [], deploys, casi = [], accountFilter = [], ambienteLabel, filtri = {}, error, onOpen, t, lang }) {
   const [params, setParams] = useSearchParams()
   const [tendine, setTendine] = useState(false)
   const ore = FINESTRE.includes(Number(params.get('ore'))) ? Number(params.get('ore')) : 24
@@ -58,7 +76,7 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
   const conti = accountFilter?.length ? `&account=${encodeURIComponent([...accountFilter].join(','))}` : ''
   const { data: andamento, error: errMetriche } = usePoll(`/api/servizi/andamento?ore=${ore}&lang=${lang}${conti}`, { intervalMs: RITMO[ore] })
 
-  const righe = useMemo(() => righeServizi({ services: servizi, andamento, deploys }), [servizi, andamento, deploys])
+  const righe = useMemo(() => righeServizi({ services: servizi, andamento, deploys, casi }), [servizi, andamento, deploys, casi])
   const ambiente = useMemo(() => flotta.filter((s) => matchesAny(s.account?.key ?? '__none__', accountFilter)), [flotta, accountFilter])
 
   if (!data && error) return <NonLetto cosa="servizi" errore={error} t={t} />
@@ -66,9 +84,10 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
 
   // I conteggi sono sulla flotta dell'ambiente e non sul filtrato: la frase deve dire la verita' anche con una ricerca
   // dimenticata nel campo.
-  const c = contaLivelli(ambiente)
+  const livelli = ambiente.map((s) => livelloConCaso(s, casi))
+  const c = { crit: livelli.filter((l) => l === 'crit').length, warn: livelli.filter((l) => l === 'warn').length }
   // Un job schedulato con l'ultima corsa fallita e' giallo: «niente di rotto» sopra il suo nome suonerebbe falso.
-  const falliti = ambiente.filter((s) => s.overall === 'down' && livelloServizio(s) === 'warn').length
+  const falliti = ambiente.filter((s, i) => s.overall === 'down' && livelli[i] === 'warn').length
   const dove = ambienteLabel ?? t('svc.tuttiAmbienti')
   const manca = Boolean(error || data.discoveryProblems?.length)
   const verdetto = !ambiente.length
@@ -102,7 +121,7 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
             {t('sl.togli')}
           </button>
         )}
-        <div className="ui-seg" role="group" aria-label={t('sl.finestra')}>
+        <div className={`ui-seg ${tendine ? '' : 'sl-periodo'}`} role="group" aria-label={t('sl.finestra')}>
           {FINESTRE.map((o) => (
             <button key={o} type="button" aria-pressed={ore === o} onClick={() => scrivi((p) => (o === 24 ? p.delete('ore') : p.set('ore', String(o))))}>
               {t(`sl.finestra.${o}`)}

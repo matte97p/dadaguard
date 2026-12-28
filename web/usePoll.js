@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PAUSA_MS, statoDato, VOLTE } from './rilettura.js'
 
 // Fetch con auto-refresh "educato": ricarica `url` a intervallo, MA si mette in PAUSA quando il tab è
 // nascosto (niente chiamate AWS sprecate quando non stai guardando) e rifà SUBITO il fetch al rientro
@@ -14,7 +15,9 @@ export function usePoll(url, { intervalMs = 20000, enabled = true } = {}) {
   const [refreshing, setRefreshing] = useState(false) // giri successivi (indicatore discreto)
   const [error, setError] = useState(null)
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [vecchio, setVecchio] = useState(false) // il dato mostrato ha piu' di dieci minuti e quello nuovo sta arrivando
   const hasData = useRef(false)
+  const riprova = useRef({ timer: null, volte: 0 })
 
   const fetchOnce = useCallback(
     async (signal) => {
@@ -29,8 +32,14 @@ export function usePoll(url, { intervalMs = 20000, enabled = true } = {}) {
         // L'età del DATO, non del fetch: il server consegna subito il giro precedente e rinfresca
         // dietro (server/util/swr.js), quindi «aggiornato 2s fa» su un dato calcolato un minuto fa
         // sarebbe una bugia. Senza header (endpoint senza quella cache) resta l'ora del fetch.
-        const generato = Number(r.headers.get('x-dadaguard-generated-at'))
-        setLastUpdated(Number.isFinite(generato) && generato > 0 ? generato : Date.now())
+        const stato = statoDato(r.headers)
+        setLastUpdated(stato.letto)
+        setVecchio(stato.vecchio)
+        // Il giro nuovo e' in arrivo: lo si richiede fra poco, invece di aspettare l'intervallo intero.
+        clearTimeout(riprova.current.timer)
+        riprova.current.volte = stato.inArrivo ? riprova.current.volte + 1 : 0
+        if (stato.inArrivo && riprova.current.volte <= VOLTE && intervalMs > PAUSA_MS && !signal?.aborted)
+          riprova.current.timer = setTimeout(() => !document.hidden && fetchOnce(signal), PAUSA_MS)
       } catch (e) {
         if (e.name === 'AbortError') return // fetch annullato (url cambiato / unmount): scartalo
         setError(e.message) // NON azzero `data`: meglio dati vecchi + errore che una pagina vuota
@@ -41,7 +50,7 @@ export function usePoll(url, { intervalMs = 20000, enabled = true } = {}) {
         }
       }
     },
-    [url],
+    [url, intervalMs],
   )
 
   useEffect(() => {
@@ -75,11 +84,12 @@ export function usePoll(url, { intervalMs = 20000, enabled = true } = {}) {
     window.addEventListener('focus', tick)
     return () => {
       controller.abort()
+      clearTimeout(riprova.current.timer)
       stop()
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('focus', tick)
     }
   }, [fetchOnce, intervalMs, enabled])
 
-  return { data, loading, refreshing, error, lastUpdated, refresh: () => fetchOnce() }
+  return { data, loading, refreshing, error, lastUpdated, vecchio, refresh: () => fetchOnce() }
 }

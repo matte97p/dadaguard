@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeftOutlined } from '@ant-design/icons'
-import { Attesa, BloccoComando, ListaLink, Meter, NonLetto, Pill, Strisce, Verdetto } from '../ui/index.js'
-import { buildRecenti, comandoServizio, livelloServizio, ownerServizio, rangoLivello, teamServizio } from '../adattatori.js'
-import { cambiatoPrima, casoDelServizio, righeCambiamenti, vociDi } from '../casi.js'
+import { Attesa, BloccoComando, ListaLink, Meter, NonLetto, Piega, Pill, Strisce, Verdetto, useSchermoLargo } from '../ui/index.js'
+import { buildRecenti, comandoServizio, ownerServizio, teamServizio } from '../adattatori.js'
+import { cambiatoPrima, casoDelServizio, livelloConCaso, righeCambiamenti, vociDi } from '../casi.js'
 import { controlliDi, diChi, linkAltrove, pct, risorsaLeggibile, sloDi } from '../servizi.js'
 import { FINESTRE, confronto, cronologia, finestraDa, indirizzoServizio, intervallo, quotaCorta, segniDi, serieDisegnate, trovaServizio, valoreCorto } from '../servizioVista.js'
 import { detailTabs, fmtAgo } from '../format.js'
@@ -61,8 +61,7 @@ const TONO_CORSA = { ok: 'ok', failed: 'crit', running: 'info' }
 function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, onRemove, query, setQuery, navigate, t, lang }) {
   const ore = finestraDa(query.get('ore'))
   const caso = casoDelServizio(casi, s)
-  const suo = livelloServizio(s)
-  const livello = caso && rangoLivello(caso.livello) < rangoLivello(suo) ? caso.livello : suo
+  const livello = livelloConCaso(s, casi)
   const problema = livello === 'crit' || livello === 'warn'
   const has = detailTabs(s)
   const cron = s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule)
@@ -72,8 +71,15 @@ function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, on
   const [soloErrori, setSoloErrori] = useState(query.get('log') === 'errori')
   const [istanza, setIstanza] = useState(null)
   const logRef = useRef(null)
+  // Sul telefono grafici, log e scheda stanno chiusi sotto quello che c'e' da fare. Se non c'e' niente da fare
+  // i grafici sono aperti: e' per quello che si e' aperta la pagina.
+  const largo = useSchermoLargo()
+  const [aperte, setAperte] = useState({ grafici: null, log: Boolean(query.get('log')) })
+  const grafici = aperte.grafici ?? !problema
+  const apre = (k) => (su) => setAperte((x) => ({ ...x, [k]: su }))
   const vaiAiLog = useCallback((errori) => {
     if (errori) setSoloErrori(true)
+    setAperte((x) => ({ ...x, log: true }))
     requestAnimationFrame(() => logRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }, [])
   // Chi arriva da «leggi i log» trova i log, non deve cercarli in fondo alla pagina.
@@ -152,6 +158,30 @@ function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, on
   const voce = problema ? vociDi(caso, s)[0] : null
   const frase = voce ? fraseVoce(voce, t) : livello === 'off' ? t(s.overall === 'idle' ? 'sv.fermo' : 'sv.spento') : t('sv.aPosto')
   const link = linkAltrove(s, t)
+  const periodo = (
+    <div className="ui-seg" role="group" aria-label={t('sv.periodo')}>
+      {FINESTRE.map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={ore === o}
+          onClick={() => {
+            togli()
+            setQuery(
+              (q) => {
+                if (o === 24) q.delete('ore')
+                else q.set('ore', String(o))
+                return q
+              },
+              { replace: true },
+            )
+          }}
+        >
+          {t(`sv.breve.${o}`)}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <>
@@ -163,28 +193,7 @@ function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, on
       />
       <div className="sv2-barra">
         <Indietro navigate={navigate} t={t} />
-        <div className="ui-seg" role="group" aria-label={t('sv.periodo')}>
-          {FINESTRE.map((o) => (
-            <button
-              key={o}
-              type="button"
-              aria-pressed={ore === o}
-              onClick={() => {
-                togli()
-                setQuery(
-                  (q) => {
-                    if (o === 24) q.delete('ore')
-                    else q.set('ore', String(o))
-                    return q
-                  },
-                  { replace: true },
-                )
-              }}
-            >
-              {t(`sv.breve.${o}`)}
-            </button>
-          ))}
-        </div>
+        {largo && periodo}
       </div>
 
       <div className={`sv2 ${problema ? 'sv2-due' : ''}`} data-view="servizio">
@@ -198,61 +207,71 @@ function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, on
         <div className="sv2-corpo">
           {m.error && !d && <div className="ui-readwarn">{t('sv.nonLetteMetriche', { errore: m.error })}</div>}
           {d?.avviso && <div className="ui-readwarn">{t('sv.nonLetteTutte', { errore: d.avviso })}</div>}
-          {!d && !m.error && <div className="sv2-attesa" role="status" aria-label={t('ui.arriva')} />}
-          {g && (righe.length > 0 || corsie.length > 0) && (
-            <>
-              {righe.length > 0 ? null : <p className="ui-note">{t('sv.senzaMetriche', { tipo: tipoLabel(s.type, t) })}</p>}
-              <Strisce
-                griglia={g}
-                righe={righe}
-                corsie={corsie}
-                scelta={corsa ? { da: corsa.da, a: corsa.a ?? fine } : scelta}
-                onScelta={(x) => {
-                  setCorsa(null)
-                  setScelta(x)
-                }}
-                allinea={intervallo}
-                lang={lang}
-                etichetta={t('sv.strisce')}
-                vuoto={t('sv.nonLette')}
-              />
-              {has.logs && <p className="sv2-aiuto">{t('sv.aiuto')}</p>}
-            </>
-          )}
+          {!largo && (grafici || aperte.log) && periodo}
+          <Piega titolo={t('sv.grafici')} aperta={grafici} onAperta={apre('grafici')}>
+            {!d && !m.error && <div className="sv2-attesa" role="status" aria-label={t('ui.arriva')} />}
+            {g && (righe.length > 0 || corsie.length > 0) && (
+              <>
+                {righe.length > 0 ? null : <p className="ui-note">{t('sv.senzaMetriche', { tipo: tipoLabel(s.type, t) })}</p>}
+                <Strisce
+                  griglia={g}
+                  righe={righe}
+                  corsie={corsie}
+                  scelta={corsa ? { da: corsa.da, a: corsa.a ?? fine } : scelta}
+                  onScelta={(x) => {
+                    setCorsa(null)
+                    setScelta(x)
+                    if (x) apre('log')(true)
+                  }}
+                  allinea={intervallo}
+                  lang={lang}
+                  etichetta={t('sv.strisce')}
+                  vuoto={t('sv.nonLette')}
+                />
+                {has.logs && <p className="sv2-aiuto">{t('sv.aiuto')}</p>}
+              </>
+            )}
+          </Piega>
           {has.logs && (
             <div ref={logRef} className="sv2-log">
-              <EsploraLog
-                servizio={s}
-                ore={ore}
-                scelta={scelta}
-                corsa={corsa}
-                onTogli={togli}
-                ultima={d?.log?.ultima ?? null}
-                maiDaTempo={Boolean(d?.log && !d.log.nonLetta && d.log.totale === 0 && !d.log.ultima)}
-                aggiorna={refreshKey}
-                soloErrori={soloErrori}
-                onSoloErrori={setSoloErrori}
-                istanza={istanza}
-                onIstanza={setIstanza}
-                t={t}
-                lang={lang}
-              />
+              <Piega titolo={t('sv.log')} aperta={aperte.log} onAperta={apre('log')}>
+                <EsploraLog
+                  servizio={s}
+                  ore={ore}
+                  scelta={scelta}
+                  corsa={corsa}
+                  onTogli={togli}
+                  ultima={d?.log?.ultima ?? null}
+                  maiDaTempo={Boolean(d?.log && !d.log.nonLetta && d.log.totale === 0 && !d.log.ultima)}
+                  aggiorna={refreshKey}
+                  soloErrori={soloErrori}
+                  onSoloErrori={setSoloErrori}
+                  istanza={istanza}
+                  onIstanza={setIstanza}
+                  t={t}
+                  lang={lang}
+                />
+              </Piega>
             </div>
           )}
           {has.instances && (
-            <Istanze
-              servizio={s}
-              aggiorna={refreshKey}
-              onLog={(id) => {
-                setIstanza(id)
-                vaiAiLog(false)
-              }}
-              t={t}
-              lang={lang}
-            />
+            <Piega titolo={t('sv.istanze')}>
+              <Istanze
+                servizio={s}
+                aggiorna={refreshKey}
+                onLog={(id) => {
+                  setIstanza(id)
+                  vaiAiLog(false)
+                }}
+                t={t}
+                lang={lang}
+              />
+            </Piega>
           )}
           {has.events && ev.data && <Successo dati={ev.data} t={t} lang={lang} ora={ora} />}
-          <Dettagli {...{ s, link, has, livello, navigate, onDrift, onRemove, services, problema, t, lang }} />
+          <Piega titolo={t('sv.scheda')}>
+            <Dettagli {...{ s, link, has, livello, navigate, onDrift, onRemove, services, problema, t, lang }} />
+          </Piega>
         </div>
       </div>
     </>
@@ -330,31 +349,33 @@ function Successo({ dati, t, ora }) {
   const errori = [dati.error, dati.changesError].filter(Boolean)
   if (!voci.length && !errori.length) return null
   return (
-    <section className="sv2-parte" data-view="successo">
-      <h2>{t('sv.successo')}</h2>
-      {errori.map((e) => (
-        <div key={e} className="ui-readwarn">
-          {e}
-        </div>
-      ))}
-      <ol className="sv2-storia">
-        {voci.slice(0, tutte ? undefined : 8).map((v, i) => (
-          <li key={`${v.ts}${i}`}>
-            <time>{ora(v.ts)}</time>
-            <i className={`gx-e-${v.tipo === 'evento' ? 'off' : v.tipo}`} aria-hidden="true" />
-            <span>
-              {v.tipo !== 'evento' && <b>{t(`sv.segno.${v.tipo}`)}</b>} <span className={v.tipo === 'evento' ? undefined : 'ui-mono'}>{v.testo}</span>
-              {(v.chi || v.errore) && <small> {[v.chi, v.errore].filter(Boolean).join(' · ')}</small>}
-            </span>
-          </li>
+    <Piega titolo={t('sv.successo')} conto={voci.length || null}>
+      <section className="sv2-parte" data-view="successo">
+        <h2>{t('sv.successo')}</h2>
+        {errori.map((e) => (
+          <div key={e} className="ui-readwarn">
+            {e}
+          </div>
         ))}
-      </ol>
-      {voci.length > 8 && !tutte && (
-        <button type="button" className="el-testo" onClick={() => setTutte(true)}>
-          {t('sv.successo.tutte', { n: voci.length })}
-        </button>
-      )}
-    </section>
+        <ol className="sv2-storia">
+          {voci.slice(0, tutte ? undefined : 8).map((v, i) => (
+            <li key={`${v.ts}${i}`}>
+              <time>{ora(v.ts)}</time>
+              <i className={`gx-e-${v.tipo === 'evento' ? 'off' : v.tipo}`} aria-hidden="true" />
+              <span>
+                {v.tipo !== 'evento' && <b>{t(`sv.segno.${v.tipo}`)}</b>} <span className={v.tipo === 'evento' ? undefined : 'ui-mono'}>{v.testo}</span>
+                {(v.chi || v.errore) && <small> {[v.chi, v.errore].filter(Boolean).join(' · ')}</small>}
+              </span>
+            </li>
+          ))}
+        </ol>
+        {voci.length > 8 && !tutte && (
+          <button type="button" className="el-testo" onClick={() => setTutte(true)}>
+            {t('sv.successo.tutte', { n: voci.length })}
+          </button>
+        )}
+      </section>
+    </Piega>
   )
 }
 

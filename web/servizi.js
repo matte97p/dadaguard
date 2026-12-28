@@ -35,19 +35,11 @@ export function cosaSuccede(s) {
   return c?.summary ?? c?.reason ?? null
 }
 
-// Il suggerimento sotto la frase: gli altri controlli che non vanno, se ce ne sono piu' d'uno.
-export function altriProblemi(s) {
-  const n = (s?.causes?.length ?? 0) - 1
-  return n > 0 ? n : 0
-}
-
 // «Con problemi» = rosso o arancio, la stessa regola del verdetto in cima e dei badge del menu. Prima
 // il filtro guardava `overall` (giu' e degradato) e il chip il livello: un servizio su con un drift
 // arancio era «con problemi» per uno e non per l'altro.
-export const conProblemi = (s) => {
-  const l = livelloServizio(s)
-  return l === 'crit' || l === 'warn'
-}
+const eProblema = (l) => l === 'crit' || l === 'warn'
+export const conProblemi = (s) => eProblema(livelloServizio(s))
 
 // Il filtro della flotta, tutto insieme: ambiente, tendine, ricerca, problemi. `conStato: false`
 // lascia fuori stato e «con problemi», ed e' la lista su cui si contano i chip: i numeri dicono
@@ -56,7 +48,9 @@ export const conProblemi = (s) => {
 //
 // La ricerca guarda anche il TIPO: «bedrock» nel campo deve trovare i modelli, che si chiamano
 // «Claude Sonnet 4.5» e non contengono la parola. E' la domanda che ha fatto nascere questo codice.
-export function passaFiltri(s, f = {}, { conStato = true } = {}) {
+//
+// `livelloDi`: come si giudica un servizio, se non bastano i suoi controlli (livelloConCaso).
+export function passaFiltri(s, f = {}, { conStato = true, livelloDi = livelloServizio } = {}) {
   const cron = Boolean(s?.checks?.runtime?.schedule)
   const schedule = f.scheduleFilter ?? 'all'
   const managed = f.managedFilter ?? 'all'
@@ -68,7 +62,7 @@ export function passaFiltri(s, f = {}, { conStato = true } = {}) {
     (schedule === 'all' || (schedule === 'cron') === cron) &&
     (managed === 'all' || (managed === 'managed' ? s?.managed === true : s?.managed === false)) &&
     corrispondeNome(f.nameQuery, s?.name, displayName(s), s?.type) &&
-    (!conStato || !f.problemsOnly || conProblemi(s))
+    (!conStato || !f.problemsOnly || eProblema(livelloDi(s)))
   )
 }
 

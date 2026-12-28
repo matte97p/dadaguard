@@ -58,7 +58,7 @@ import { statusFor, warmStatus } from './statusCache.js'
 import { statoPubblico } from './statoPubblico.js'
 import { creaPronto } from './util/pronto.js'
 import { swrMemo } from './util/swr.js'
-import { statoAccessi } from './accessi.js'
+import { leggiAccessi, statoAccessi } from './accessi.js'
 import { statoFlotta } from './flotta.js'
 import { proteggi } from './permessi.js'
 import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
@@ -223,24 +223,8 @@ app.get('/api/discover', requireLocal('Scopri servizi'), async (req, res) => {
 app.get('/api/waste', async (req, res) => {
   try {
     if (isDemo) return res.json(demoWaste())
-    const t = makeT(req.query.lang)
-    const { accounts } = loadConfig()
-    const out = {}
-    await Promise.all(
-      Object.entries(accounts).map(async ([key, a]) => {
-        if (!isQueryable(a)) return
-        try {
-          out[key] = {
-            label: a.label ?? key,
-            color: a.color ?? null,
-            ...(await findWaste({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: a.region, ignore: a.wasteIgnore })),
-          }
-        } catch (err) {
-          out[key] = { label: a.label ?? key, error: cleanAwsReason(err, t) }
-        }
-      }),
-    )
-    res.json(out)
+    const { value, at, stale } = await wasteCached(linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -249,14 +233,12 @@ app.get('/api/waste', async (req, res) => {
 // Efficienza: capacità pagata contro capacità usata, costo per unità di lavoro e leve di risparmio,
 // per calcolo (ECS Fargate) e database (RDS). Le serie orarie di CloudWatch si pagano a metrica e
 // cambiano lentamente: un quarto d'ora di cache per finestra.
-const EFFICIENZA_TTL = 15 * 60 * 1000
 app.get('/api/efficienza', async (req, res) => {
   try {
     const giorni = [7, 30, 90].includes(Number(req.query.giorni)) ? Number(req.query.giorni) : 30
     if (isDemo) return res.json(demoEfficienza(giorni))
-    const t = makeT(req.query.lang)
-    const { accounts } = loadConfig()
-    res.json(await cached(`efficienza:${giorni}`, EFFICIENZA_TTL, () => efficienza({ accounts, giorni, t })))
+    const { value, at, stale } = await efficienzaCached(giorni, linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -490,7 +472,12 @@ const deploysMemo = swrMemo({
 // account, e una chiave in più lì dentro diventerebbe un account. La legge `usePoll` per «aggiornato
 // Ns fa», che altrimenti direbbe l'ora del fetch su un dato calcolato prima.
 const GENERATED_AT = 'X-Dadaguard-Generated-At'
-const conEta = (res, at) => (at ? res.set(GENERATED_AT, String(at)) : res)
+// `stale`: dietro ne sta partendo uno nuovo, quindi la pagina lo richiede fra poco (web/rilettura.js).
+const conEta = (res, at, stale = false) => {
+  if (at) res.set(GENERATED_AT, String(at))
+  if (stale) res.set('X-Dadaguard-Stale', '1')
+  return res
+}
 
 // `fresh`: «Aggiorna» aspetta il giro nuovo invece di ricevere la copia vecchia, come fa `/api/status`.
 function deploysCached(lang, ore = null, { fresh = false } = {}) {
@@ -855,17 +842,8 @@ app.get('/api/freetier', async (req, res) => {
   if (isDemo) return res.json(demoFreeTier())
   const t = makeT(req.query.lang)
   try {
-    const { accounts, org, freeTierAccount } = loadConfig()
-    // Il Free Tier è org-wide, leggibile dal payer. Priorità creds: account indicato da `freeTierAccount`
-    // (es. il payer, con il suo profilo/roleArn) → identità `org` → catena di default (in cloud = task role).
-    const acct = freeTierAccount ? accounts[freeTierAccount] : null
-    const creds = acct
-      ? { profile: acct.profile, roleArn: acct.roleArn, externalId: acct.externalId }
-      : org
-        ? { profile: org.profile, roleArn: org.callerRoleArn, externalId: org.externalId }
-        : {}
-    // `conto`: la pagina compone comando e link sulla strada d'accesso di quell'account.
-    res.json({ ...(await getFreeTierUsage(creds)), conto: freeTierAccount ?? null })
+    const { value, at, stale } = await freeTierCached()
+    conEta(res, at, stale).json(value)
   } catch (err) {
     // errore leggibile in-body (200), come le card per-account: la pagina mostra il motivo, non "HTTP 500"
     res.json({ items: [], error: cleanAwsReason(err, t) })
@@ -878,7 +856,67 @@ app.get('/api/freetier', async (req, res) => {
 // I riassunti che la home chiede a ogni apertura e che a cache scaduta costavano da due a cinque secondi. Come
 // lo stato: a scadenza si consegna il giro vecchio con la sua eta' e si rinfresca dietro (util/swr.js). I TTL
 // sono quelli di prima, dichiarati nei due moduli.
-const riassuntiMemo = (ttlMs, nome) => swrMemo({ ttlMs, onError: (err, key) => log.error(`${nome}: rinfresco in background fallito`, { key, err: err.message }) })
+const riassuntiMemo = (ttlMs, nome, incompleto) => swrMemo({ ttlMs, incompleto, aspettaDopoErrore: true, onError: (err, key) => log.error(`${nome}: rinfresco in background fallito`, { key, err: err.message }) })
+// Le letture che le pagine Soldi, «Quanto si usa», Limiti e «Da chiudere» facevano mentre uno aspettava: da uno a dieci
+// secondi a ogni apertura. Stessa regola delle altre: a scadenza il giro vecchio, con la sua eta', e uno nuovo dietro.
+// Un giro con dentro un account non letto vale poco (`incompleto`): l'errore non deve restare a guasto risolto.
+// La chiave ha la lingua, perche' i motivi degli errori sono gia' tradotti; solo le lingue che ci sono.
+const linguaDi = (req) => (req.query.lang === 'en' ? 'en' : 'it')
+const conErrore = (righe) => Object.values(righe ?? {}).some((a) => a?.error)
+const QUARTO_DORA = 15 * 60_000
+const wasteMemo = riassuntiMemo(QUARTO_DORA, 'sprechi', conErrore)
+const efficienzaMemo = riassuntiMemo(QUARTO_DORA, 'efficienza', (v) => conErrore(v?.accounts))
+const quoteMemo = riassuntiMemo(QUARTO_DORA, 'quote', (v) => conErrore(v?.accounts))
+const freeTierMemo = riassuntiMemo(QUARTO_DORA, 'free tier')
+const sicurezzaMemo = riassuntiMemo(5 * 60_000, 'sicurezza', (v) => v?.unread?.length > 0)
+const policyMemo = riassuntiMemo(10 * 60_000, 'policy IAM', (v) => conErrore(v?.accounts))
+
+const wasteCached = (lang) =>
+  wasteMemo(`waste:${lang}`, async () => {
+    const t = makeT(lang)
+    const out = {}
+    await Promise.all(
+      Object.entries(loadConfig().accounts).map(async ([key, a]) => {
+        if (!isQueryable(a)) return
+        try {
+          out[key] = {
+            label: a.label ?? key,
+            color: a.color ?? null,
+            ...(await findWaste({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: a.region, ignore: a.wasteIgnore })),
+          }
+        } catch (err) {
+          out[key] = { label: a.label ?? key, error: cleanAwsReason(err, t) }
+        }
+      }),
+    )
+    return out
+  })
+const efficienzaCached = (giorni, lang) => efficienzaMemo(`efficienza:${giorni}:${lang}`, () => efficienza({ accounts: loadConfig().accounts, giorni, t: makeT(lang) }))
+const quoteCached = (lang) => quoteMemo(`quote:${lang}`, () => nearLimitQuotas(loadConfig().accounts, makeT(lang)))
+const freeTierCached = () =>
+  freeTierMemo('freetier', async () => {
+    const { accounts, org, freeTierAccount } = loadConfig()
+    // Il Free Tier è org-wide, leggibile dal payer. Priorità creds: account indicato da `freeTierAccount`
+    // (es. il payer, con il suo profilo/roleArn) → identità `org` → catena di default (in cloud = task role).
+    const acct = freeTierAccount ? accounts[freeTierAccount] : null
+    const creds = acct
+      ? { profile: acct.profile, roleArn: acct.roleArn, externalId: acct.externalId }
+      : org
+        ? { profile: org.profile, roleArn: org.callerRoleArn, externalId: org.externalId }
+        : {}
+    // `conto`: la pagina compone comando e link sulla strada d'accesso di quell'account.
+    return { ...(await getFreeTierUsage(creds)), conto: freeTierAccount ?? null }
+  })
+const sicurezzaCached = (lang) =>
+  sicurezzaMemo(`sicurezza:${lang}`, async () => {
+    const { accounts, services } = await resolveServices()
+    return collectFindings(accounts, services, lang)
+  })
+const policyCached = (lang) =>
+  policyMemo(`policy:${lang}`, async () => {
+    const { accounts } = await resolveServices()
+    return listPolicies(accounts, makeT(lang))
+  })
 const budgetsMemo = riassuntiMemo(BUDGETS_TTL_MS, 'budget')
 const wafMemo = riassuntiMemo(WAF_TTL_MS, 'waf')
 
@@ -899,8 +937,8 @@ app.get('/api/budgets', async (req, res) => {
   const t = makeT(req.query.lang)
   try {
     // Solo le lingue che ci sono: la chiave della cache non la decide chi scrive l'indirizzo.
-    const { value, at } = await budgetsCached(req.query.lang === 'en' ? 'en' : 'it')
-    conEta(res, at).json(value)
+    const { value, at, stale } = await budgetsCached(linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.json({ accounts: {}, anomalies: [], error: cleanAwsReason(err, t) })
   }
@@ -987,7 +1025,8 @@ app.get('/api/teleport', async (req, res) => {
     if (isDemo) return res.json(demoTeleport(Math.min(168, Math.max(1, Number(req.query.ore) || 24))))
     // La composizione sta in `server/accessi.js`, condivisa col watchdog: una regola che deve parlare
     // su Slack ha bisogno esattamente di questi numeri, e riscriverli la' sarebbe la seconda verita'.
-    res.json(await statoAccessi({ ore: req.query.ore }))
+    const { value, at, stale } = await leggiAccessi({ ore: req.query.ore })
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1000,7 +1039,8 @@ app.get('/api/teleport', async (req, res) => {
 app.get('/api/flotta', async (_req, res) => {
   try {
     if (isDemo) return res.json(demoFlotta())
-    res.json(await statoFlotta())
+    const { value, at, stale } = await statoFlotta()
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1023,8 +1063,8 @@ app.get('/api/accessi/mappa', async (req, res) => {
 app.get('/api/iam/policies', async (req, res) => {
   try {
     if (isDemo) return res.json(demoIamPolicies())
-    const { accounts } = await resolveServices()
-    res.json(await listPolicies(accounts, makeT(req.query.lang)))
+    const { value, at, stale } = await policyCached(linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1076,8 +1116,8 @@ const ssoCached = () =>
 app.get('/api/iam/sso', async (_req, res) => {
   try {
     if (isDemo) return res.json(demoSsoAccess())
-    const { value, at } = await ssoCached()
-    conEta(res, at).json(value)
+    const { value, at, stale } = await ssoCached()
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1087,8 +1127,8 @@ app.get('/api/iam/sso', async (_req, res) => {
 app.get('/api/security', async (req, res) => {
   try {
     if (isDemo) return res.json(demoSecurity(req.query.lang))
-    const { accounts, services } = await resolveServices()
-    res.json(await collectFindings(accounts, services, req.query.lang))
+    const { value, at, stale } = await sicurezzaCached(linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1101,9 +1141,9 @@ app.get('/api/waf', async (req, res) => {
   try {
     if (isDemo) return res.json(demoWaf())
     const hours = Math.min(Number(req.query.hours) || 24, 24 * 7)
-    const { value: out, at } = await wafCached(hours)
+    const { value: out, at, stale } = await wafCached(hours)
     // Nessun token Cloudflare → integrazione spenta, non un errore: la UI non mostra la sezione.
-    conEta(res, at).json(out ?? { disabled: true, zones: [] })
+    conEta(res, at, stale).json(out ?? { disabled: true, zones: [] })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1252,7 +1292,8 @@ app.get('/api/task-metrics', async (req, res) => {
 app.get('/api/quotas', async (req, res) => {
   try {
     if (isDemo) return res.json(demoQuotas())
-    res.json(await nearLimitQuotas(loadConfig().accounts, makeT(req.query.lang)))
+    const { value, at, stale } = await quoteCached(linguaDi(req))
+    conEta(res, at, stale).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1408,7 +1449,7 @@ app.get('/api/meta/login-falliti', async (req, res) => {
   try {
     const ore = Math.min(168, Math.max(1, Number(req.query.ore) || 24))
     if (isDemo) return res.json(riepilogoLogin(demoTeleport(ore)))
-    res.json(riepilogoLogin(await statoAccessi({ ore })))
+    res.json(riepilogoLogin(await statoAccessi({ ore, fresh: true })))
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1502,6 +1543,16 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         ['waf', () => wafCached(24)],
         ['budget', () => budgetsCached('it')],
         ['spesa 30 giorni', scaldaSpesa],
+        // Le pagine Soldi e Accessi: senza, il primo che le apre dopo un rilascio aspetta fino a dieci secondi.
+        ['accessi ultima ora', () => leggiAccessi({ ore: 1 })],
+        ['accessi 24 ore', () => leggiAccessi({ ore: 24 })],
+        ['flotta', () => statoFlotta()],
+        ['sicurezza', () => sicurezzaCached('it')],
+        ['sprechi', () => wasteCached('it')],
+        ['efficienza', () => efficienzaCached(30, 'it')],
+        ['quote', () => quoteCached('it')],
+        ['free tier', () => freeTierCached()],
+        ['policy IAM', () => policyCached('it')],
         ['storico deploy 7 giorni', () => storicoMemo('storico:7', () => leggiStorico(7, 'it'))],
         ['andamento cron 30 giorni', () => scaldaCronStorico(30)],
         ['topologia veloce', () => topologyCached(false)],

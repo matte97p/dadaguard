@@ -1,3 +1,5 @@
+import { leggiERileggi } from '../rilettura.js'
+
 // Pezzi comuni a Spesa e Limiti: formato dei soldi, livello dei budget, lettura tollerante di un'API.
 // Stanno qui e non in ogni pagina perche' sono le stesse regole: un importo scritto in due modi
 // diversi in due schede si legge come due misure diverse.
@@ -26,12 +28,8 @@ export const livelloFree = (pct) => livelloTetto(pct, Infinity)
 
 // GET che risolve sempre: `{ dati }` oppure `{ errore }`. Ogni scheda legge piu' fonti, e una che non
 // risponde (o che il server non ha ancora, come la spesa giornaliera) non deve spegnere le altre.
-export function leggi(url) {
-  return fetch(url)
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then((dati) => ({ dati }))
-    .catch((e) => ({ errore: e.message }))
-}
+// `mostra` riceve ogni lettura: la prima puo' essere il giro precedente, e quella nuova arriva poco dopo (rilettura.js).
+export const leggi = (url, mostra) => leggiERileggi(url, mostra)
 
 // La Cost Category scelta nel menu, come parametro delle chiamate ai costi. Vuota = la predefinita, e
 // allora il parametro non si manda: il server usa la sua e non legge l'elenco delle category.

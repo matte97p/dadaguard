@@ -339,7 +339,7 @@ export async function giroAccessi(cfg, deps = {}, prev = null) {
   // Il prezzo, e va saputo: se il watchdog resta giu' piu' di tre ore, le scritture di quel buco non
   // le annuncia nessuno. Con ventiquattro le avrebbe recuperate, ma pagando ogni giro con un numero
   // che nessuno poteva usare.
-  const dati = await stato({ ore: 3 })
+  const dati = await stato({ ore: 3, fresh: true })
   const sendBot = deps.postBot ?? postBot(cfg)
   // Prima del canale, e indipendenti da lui: un giro senza niente da dire in canale puo' avere un
   // messaggio per una persona, e un invio fallito in canale non deve togliere quello.

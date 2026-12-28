@@ -4,11 +4,11 @@ import { IconaTipo, Pill, NomeLungo } from '../ui/index.js'
 import { fmtSchedule } from '../format.js'
 import { prettyBedrock, splitFamily, familyPrefixes, serviceKey, isNonEuInference, omonimiVisibili, chiaveVisibile, distintivo } from '../serviceName.js'
 import { teamServizio } from '../adattatori.js'
-import { cosaSuccede, altriProblemi } from '../servizi.js'
+import { cosaSuccede } from '../servizi.js'
 import { fraseControllo } from '../casi.js'
 import { quotaCorta, valoreCorto } from '../servizioVista.js'
 import { gruppiServizi, ordinaServizi, prossimoOrdine, serieCorta, COLONNE_ORDINE } from '../elencoServizi.js'
-import { maiuscola } from './CosaSuccede.jsx'
+import { fraseVoce, maiuscola } from './CosaSuccede.jsx'
 import { tipoLabel } from './tipoLabel.js'
 import './elencoservizi.css'
 
@@ -58,8 +58,9 @@ function Colonnine({ valori, className = '' }) {
 function Riga({ r, famiglie, ambigue, onApri, quando, t, lang }) {
   const { s, livello, traffico: m, rilascio } = r
   const guaio = livello === 'crit' || livello === 'warn'
-  const testo = cosaSuccede(s)
-  const altri = altriProblemi(s)
+  // Il guaio puo' venire da fuori dai controlli (un deploy, le richieste in errore): vince quello che dice la home.
+  const [voce, ...altre] = r.voci
+  const testo = voce ? voce.testo : cosaSuccede(s)
   const cadenza = s.checks?.runtime?.schedule ? fmtSchedule(s.checks.runtime.schedule, t) : null
   const sotto = [s.account?.label, tipoLabel(s.type, t), ambigue.has(chiaveVisibile(s)) ? distintivo(s) : null, cadenza, teamServizio(s)].filter(Boolean).join(' · ')
   return (
@@ -74,10 +75,10 @@ function Riga({ r, famiglie, ambigue, onApri, quando, t, lang }) {
         </span>
       </span>
       <span className="sl-cosa">
-        {guaio && <b>{t(`frase.${fraseControllo(s.cause, livello, { schedulato: s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule), tipo: s.type })}`)}</b>}
+        {guaio && <b>{voce ? fraseVoce(voce, t) : t(`frase.${fraseControllo(s.cause, livello, { schedulato: s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule), tipo: s.type })}`)}</b>}
         <span>
           {testo ? maiuscola(testo) : guaio ? null : t('svc.nienteDaDire')}
-          {altri > 0 && ` · ${t('svc.altriControlli', { n: altri })}`}
+          {altre.length > 0 && ` · ${t('svc.altriControlli', { n: altre.length })}`}
         </span>
       </span>
       {m && (
@@ -86,7 +87,7 @@ function Riga({ r, famiglie, ambigue, onApri, quando, t, lang }) {
             <Colonnine valori={m.serie} />
             <b>{valoreCorto(m.richieste, 'n', lang)}</b>
           </span>
-          <span className="sl-num" data-et={t('sl.errori')}>
+          <span className={`sl-num ${m.livello ? 'sl-alti' : ''}`} data-et={t('sl.errori')}>
             <b className={m.livello ? `ui-t-${m.livello}` : undefined}>{m.tasso == null ? '-' : quotaCorta(m.tasso, lang)}</b>
             {m.errori > 0 && <small>{valoreCorto(m.errori, 'n', lang)}</small>}
           </span>

@@ -417,12 +417,30 @@
     display: none;
   }
   .tl-campo {
-    width: 100%;
+    flex: 1 1 200px;
+    width: auto;
+    min-height: 44px;
+  }
+  .tl-comandi > .tl-dietro {
+    display: none;
+  }
+  /* La linea del tempo si legge larga: sul telefono bastano com'e' finita e quando. */
+  .tl-riga > .tl-pista,
+  .tl-legenda {
+    display: none;
+  }
+  .tl-riga > .tl-cosa {
+    padding-left: 46px;
   }
   .tl-periodo {
     margin-left: 0;
   }
   .tl-altre {
     min-height: 44px;
+  }
+}
+@media (min-width: 861px) {
+  .tl-filtri {
+    display: none;
   }
 }

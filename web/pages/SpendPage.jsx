@@ -28,7 +28,7 @@ function useLettura(url) {
   useEffect(() => {
     if (!url) return undefined
     let vivo = true
-    leggi(url).then((x) => vivo && setR({ url, x }))
+    leggi(url, (x) => vivo && (setR({ url, x }), true))
     return () => {
       vivo = false
     }

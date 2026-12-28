@@ -43,7 +43,7 @@ export default function AccessiPage({ t, lang }) {
       .catch(() => {})
   }, [])
 
-  const { data: dati, refreshing, error: errore, lastUpdated } = usePoll(`/api/teleport?ore=${ore}`, { intervalMs: 20000, enabled: !altrove })
+  const { data: dati, refreshing, error: errore, lastUpdated, vecchio } = usePoll(`/api/teleport?ore=${ore}`, { intervalMs: 20000, enabled: !altrove })
   const audit = dati?.audit ?? {}
   const battito = dati?.heartbeat
   const voci = useMemo(() => daSistemare(audit, { proprietari: proprietariMacchine(battito) }), [audit, battito])
@@ -80,7 +80,10 @@ export default function AccessiPage({ t, lang }) {
   const ultime = (n) => (n === 1 ? t('accessi.ultimaOra') : t('accessi.ultimeOre', { n }))
   const finestraDetta = audit.ore && audit.ore !== ore ? `${ultime(audit.ore)} · ${t('accessi.inAggiornamento')}` : ultime(audit.ore ?? ore)
   const urgenti = voci.filter((v) => v.livello === 'crit').length
-  const verdetto = voci.length
+  // Un dato di ore fa si mostra, ma non regge un verdetto.
+  const verdetto = vecchio
+    ? { resto: t('dato.vecchio', { quando: fmtAgo(lastUpdated, t) }) }
+    : voci.length
     ? { livello: urgenti ? 'crit' : 'warn', forte: t('accessi.v.daSistemare', { n: voci.length }), resto: urgenti && urgenti < voci.length ? `, ${t('accessi.v.diCuiUrgenti', { n: urgenti })}` : null }
     : seTuttoLetto({ livello: 'ok', forte: t('accessi.v.tuttoInOrdine') }, audit.errore || errore, t)
   const viste = cercaNeiGruppi(gruppi, query)

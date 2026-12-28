@@ -49,6 +49,11 @@ test('conProblemi: rossi e arancio, come il verdetto, anche se `overall` dice su
   assert.deepEqual(FLOTTA.filter(conProblemi).map((s) => s.name), ['api', 'worker'])
 })
 
+test('passaFiltri: «solo problemi» usa il giudizio di chi chiama, se ne ha uno piu\' completo', () => {
+  assert.deepEqual(nomi({ problemsOnly: true }), ['api', 'worker'])
+  assert.deepEqual(nomi({ problemsOnly: true }, { livelloDi: (s) => (s.name === 'nightly' ? 'warn' : 'ok') }), ['nightly'])
+})
+
 test('passaFiltri: senza filtri passa tutto, e ogni tendina restringe', () => {
   assert.equal(nomi({}).length, 4)
   assert.deepEqual(nomi({ typeFilter: ['bedrock'] }), ['anthropic.claude-sonnet-4-5'])

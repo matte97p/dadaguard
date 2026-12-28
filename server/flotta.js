@@ -19,12 +19,11 @@
 // Read-only come tutto il resto: le azioni sono FRASI e comandi da copiare, mai qualcosa che si esegue.
 import { loadConfig } from './config.js'
 import { resolveServices } from './status.js'
-import { cached } from './util/ttlcache.js'
 import { cleanAwsReason } from './runtime/awsClient.js'
 import * as teleport from './teleport.js'
 import { AVVII_IN_STORIA } from './teleport.js'
 import { macchineDelDevEnv, personaDi, NON_VISTA_MS } from './identitaMacchine.js'
-import { conto, configSalute, leggiHeartbeat, segnali, soglieDevEnv, SOGLIE_DEV_ENV } from './accessi.js'
+import { conto, configSalute, leggiHeartbeat, segnali, soglieDevEnv, SOGLIE_DEV_ENV, etaInsieme, leggiParte } from './accessi.js'
 import {
   appPiuPesanti,
   avvioStorto,
@@ -585,23 +584,26 @@ export function componiFlotta({ heartbeat = {}, salute = null } = {}, { adesso =
 export async function statoFlotta({ adesso = Date.now() } = {}) {
   const { accounts } = await resolveServices()
   const cfg = loadConfig().teleport
-  if (!cfg) return { configurato: false }
+  if (!cfg) return { value: { configurato: false }, at: null, stale: false }
   const cs = configSalute(cfg)
   const [heartbeat, salute] = await Promise.all([
     leggiHeartbeat(accounts, cfg),
     !cs
       ? null
       : conto(accounts, cs.account)
-        ? cached('flotta:salute', 120_000, () =>
+        ? leggiParte('flotta:salute', () =>
             teleport.saluteSettimana(conto(accounts, cs.account), { logGroup: cs.logGroup, giorni: 7, ore: 24 }),
-          ).catch((err) => ({ errore: cleanAwsReason(err) }))
-        : { errore: `account "${cs.account ?? '?'}" non configurato in accounts` },
+          )
+        : { value: { errore: `account "${cs.account ?? '?'}" non configurato in accounts` }, at: Date.now(), stale: false },
   ])
   return {
-    ...componiFlotta({ heartbeat, salute }, { adesso, soglie: soglieDevEnv(cfg), comandi: comandiDevEnv(cfg), persone: loadConfig().people ?? null }),
-    sshCommand: cfg.sshCommand ?? null,
-    auditNodeUrl: cfg.auditNodeUrl ?? null,
-    auditUserUrl: cfg.auditUserUrl ?? null,
-    webUrl: cfg.webUrl ?? null,
+    ...etaInsieme([heartbeat, salute]),
+    value: {
+      ...componiFlotta({ heartbeat: heartbeat.value, salute: salute?.value ?? null }, { adesso, soglie: soglieDevEnv(cfg), comandi: comandiDevEnv(cfg), persone: loadConfig().people ?? null }),
+      sshCommand: cfg.sshCommand ?? null,
+      auditNodeUrl: cfg.auditNodeUrl ?? null,
+      auditUserUrl: cfg.auditUserUrl ?? null,
+      webUrl: cfg.webUrl ?? null,
+    },
   }
 }

@@ -16,7 +16,7 @@ import './accessi.css'
 //
 // ⚠️ Read-only come tutto il resto: niente si esegue da qui.
 export default function FlottaPage({ t, lang }) {
-  const { data, refreshing, error, lastUpdated } = usePoll('/api/flotta', { intervalMs: 60000 })
+  const { data, refreshing, error, lastUpdated, vecchio } = usePoll('/api/flotta', { intervalMs: 60000 })
   const [params, setParams] = useSearchParams()
 
   const macchine = data?.macchine ?? []
@@ -60,7 +60,10 @@ export default function FlottaPage({ t, lang }) {
     )
 
   const male = gruppi[0].voci
-  const verdetto = !macchine.length
+  // Un dato di ore fa si mostra, ma non regge un verdetto.
+  const verdetto = vecchio
+    ? { resto: t('dato.vecchio', { quando: fmtAgo(lastUpdated, t) }) }
+    : !macchine.length
     ? { resto: t('flotta.nessuno') }
     : male.length
       ? { livello: male[0].livello, forte: t('flotta.v.daSistemare', { n: male.length }), resto: ` ${t('flotta.v.mac', { n: data.totale ?? macchine.length })}` }

@@ -11,7 +11,8 @@
 // separato dal suo testo (che non teniamo da nessuna parte), e l'incrocio fra due sorgenti diverse.
 import { loadConfig } from './config.js'
 import { resolveServices } from './status.js'
-import { cached } from './util/ttlcache.js'
+import { swrMemo } from './util/swr.js'
+import { log } from './log.js'
 import { entroLimiti, tetto } from './finestre.js'
 import { cleanAwsReason } from './runtime/awsClient.js'
 import * as teleport from './teleport.js'
@@ -32,10 +33,35 @@ const mancante = (nome) => ({
 
 // La risposta di `/api/teleport`, condivisa fra la pagina e il watchdog. Cache breve: è una vista che
 // si guarda durante un guasto, dove due minuti di ritardo sono tanti.
-export async function statoAccessi({ ore = 24 } = {}) {
+//
+// A scadenza consegna il giro vecchio e ne fa partire uno nuovo (util/swr.js): la lettura dell'audit costa fino a dieci
+// secondi, e li pagava chiunque aprisse la pagina dopo due minuti di silenzio. La pagina sa quanto e' vecchio (`at`) e
+// non da' un verdetto su un dato di ore fa. ⚠️ Chi AVVISA (il watchdog, il riepilogo del mattino) chiede `fresh`: con il
+// giro vecchio annuncerebbe tutto un giro dopo.
+const memo = swrMemo({
+  ttlMs: 120_000,
+  aspettaDopoErrore: true,
+  onError: (err, key) => log.error('accessi: rinfresco in background fallito', { key, err: err.message }),
+})
+export function leggiParte(chiave, fn, { fresh = false } = {}) {
+  return memo(chiave, fn, { fresh }).catch((err) => ({ value: { errore: cleanAwsReason(err) }, at: Date.now(), stale: false }))
+}
+const fissa = (value) => Promise.resolve({ value, at: Date.now(), stale: false })
+
+// L'eta' di piu' letture insieme: la piu' vecchia, e basta che una stia arrivando. Pura.
+export function etaInsieme(parti = []) {
+  const vere = parti.filter(Boolean)
+  return { at: vere.length ? Math.min(...vere.map((p) => p.at)) : null, stale: vere.some((p) => p.stale) }
+}
+
+export async function statoAccessi(opzioni) {
+  return (await leggiAccessi(opzioni)).value
+}
+
+export async function leggiAccessi({ ore = 24, fresh = false } = {}) {
   const { accounts } = await resolveServices()
   const cfg = loadConfig().teleport
-  if (!cfg) return { configurato: false }
+  if (!cfg) return { value: { configurato: false }, at: null, stale: false }
   // La finestra e il tetto NON stanno piu' qui: li dichiara `finestre.conf`, che e' l'unico posto
   // dove si decide quanto indietro guarda una chiamata e quante righe puo' scaricare. Prima erano
   // due numeri scritti a mano in questo file e in `teleport.js`, e nessuno dei due lo sapeva
@@ -44,7 +70,7 @@ export async function statoAccessi({ ore = 24 } = {}) {
   const cfgSalute = configSalute(cfg)
   const [audit, heartbeat, salute] = await Promise.all([
     conto(accounts, cfg.audit?.account)
-      ? cached(`teleport:audit:${finestra}`, 120_000, () =>
+      ? leggiParte(`teleport:audit:${finestra}`, () =>
           teleport.audit(conto(accounts, cfg.audit?.account), {
             logGroup: cfg.audit?.logGroup,
             ore: finestra,
@@ -53,42 +79,48 @@ export async function statoAccessi({ ore = 24 } = {}) {
             // scrittura sono tentativi, non scritture (vedi `rifiutata` in teleport.js).
             utentiSolaLettura: cfg.utentiSolaLettura ?? [],
           }),
-        ).catch((err) => ({ errore: cleanAwsReason(err) }))
-      : mancante(cfg.audit?.account ?? '?'),
-    leggiHeartbeat(accounts, cfg),
+          { fresh },
+        )
+      : fissa(mancante(cfg.audit?.account ?? '?')),
+    leggiHeartbeat(accounts, cfg, { fresh }),
     // La salute delle macchine (memoria e OOM della VM, container non sani): 24 ore e non la finestra
     // della pagina, perche' la domanda e' «oggi questa macchina ha finito la memoria?».
     !cfgSalute
       ? null
       : conto(accounts, cfgSalute.account)
-        ? cached('teleport:salute', 120_000, () =>
+        ? leggiParte('teleport:salute', () =>
             teleport.salute(conto(accounts, cfgSalute.account), { logGroup: cfgSalute.logGroup, ore: 24 }),
-          ).catch((err) => ({ errore: cleanAwsReason(err) }))
-        : mancante(cfgSalute.account ?? '?'),
+            { fresh },
+          )
+        : fissa(mancante(cfgSalute.account ?? '?')),
   ])
   return {
-    configurato: true,
-    webUrl: cfg.webUrl ?? null,
-    sshCommand: cfg.sshCommand ?? null,
-    auditUserUrl: cfg.auditUserUrl ?? null,
-    auditNodeUrl: cfg.auditNodeUrl ?? null,
-    audit,
-    heartbeat,
-    salute,
+    ...etaInsieme([audit, heartbeat, salute]),
+    value: {
+      configurato: true,
+      webUrl: cfg.webUrl ?? null,
+      sshCommand: cfg.sshCommand ?? null,
+      auditUserUrl: cfg.auditUserUrl ?? null,
+      auditNodeUrl: cfg.auditNodeUrl ?? null,
+      audit: audit.value,
+      heartbeat: heartbeat.value,
+      salute: salute?.value ?? null,
+    },
   }
 }
 
 // L'heartbeat dei dev-env, con la sua cache. Lo leggono la pagina Accessi (e il watchdog) e la pagina
 // Flotta: una funzione sola, cosi' le due pagine condividono la stessa lettura invece di pagarla due
 // volte con due chiavi di cache che un giorno divergono.
-export function leggiHeartbeat(accounts, cfg = {}) {
-  if (!conto(accounts, cfg.heartbeat?.account)) return Promise.resolve(mancante(cfg.heartbeat?.account ?? '?'))
-  return cached('teleport:heartbeat', 120_000, () =>
+export function leggiHeartbeat(accounts, cfg = {}, { fresh = false } = {}) {
+  if (!conto(accounts, cfg.heartbeat?.account)) return fissa(mancante(cfg.heartbeat?.account ?? '?'))
+  return leggiParte('teleport:heartbeat', () =>
     teleport.heartbeat(conto(accounts, cfg.heartbeat?.account), {
       logGroup: cfg.heartbeat?.logGroup,
       immagineAttesa: cfg.heartbeat?.immagineAttesa ?? null,
     }),
-  ).catch((err) => ({ errore: cleanAwsReason(err) }))
+    { fresh },
+  )
 }
 
 // Dove sta la salute delle macchine. `teleport.salute: { account, logGroup }` se la config la dice;

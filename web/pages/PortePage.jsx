@@ -20,7 +20,7 @@ export default function PortePage({ accountFilter = [], concessa = () => true, t
   useEffect(() => {
     let vivo = true
     setR({})
-    const prendi = (k, url) => leggi(url).then((x) => vivo && setR((p) => ({ ...p, [k]: x })))
+    const prendi = (k, url) => leggi(url, (x) => vivo && (setR((p) => ({ ...p, [k]: x })), true))
     if (sicurezza) prendi('security', `/api/security?lang=${lang ?? ''}`)
     prendi('teleport', `/api/teleport?ore=${ORE}`)
     prendi('waf', `/api/waf?hours=${ORE}`)
@@ -66,7 +66,9 @@ export default function PortePage({ accountFilter = [], concessa = () => true, t
   ].filter(([, e]) => e)
   // Le zone senza blocchi e quelle di cui Cloudflare non dice niente: una riga, solo guardando il firewall.
   const noteWaf = [zone.pulite > 0 && t('waf.zonesClean', { n: zone.pulite }), zone.ignote.length > 0 && `${t('waf.zonesNoDataset', { n: zone.ignote.length })} ${zone.ignote.join(' · ')}`].filter(Boolean)
-  const pronta = (!sicurezza || r.security) && r.teleport && r.waf
+  // Un dato di ore fa si mostra, ma non regge un «tutto chiuso»: il verdetto aspetta quello nuovo.
+  const vecchia = [r.security, r.teleport, r.waf].some((x) => x?.vecchio)
+  const pronta = (!sicurezza || r.security) && r.teleport && r.waf && !vecchia
   const mac = (r.flotta?.dati?.macchine ?? []).filter((m) => m.livello === 'crit' || m.livello === 'warn').length
 
   const verdetto = !pronta
