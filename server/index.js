@@ -60,6 +60,7 @@ import { creaPronto } from './util/pronto.js'
 import { swrMemo } from './util/swr.js'
 import { statoAccessi } from './accessi.js'
 import { statoFlotta } from './flotta.js'
+import { proteggi } from './permessi.js'
 import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
 import { mappaAccessi } from './mappaAccessi.js'
 import { storicoFlotta } from './storicoAws.js'
@@ -87,6 +88,9 @@ const requireLocal = (feature) => (_req, res, next) => {
   if (isCloud) return res.status(409).json({ error: `"${feature}" è disponibile solo in modalità local-first` })
   next()
 }
+
+// Prima di ogni rotta: Soldi e Accessi solo a chi puo' vederli (vedi permessi.js). In demo non c'e' niente di vero.
+proteggi(app, () => (isDemo ? null : loadConfig().permessi))
 
 // Liveness dell'app (container/orchestratori): NON chiama AWS, conferma solo che il server è su.
 app.get('/healthz', (_req, res) => res.json({ ok: true, mode: MODE }))

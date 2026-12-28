@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } 
 import { makeT, resolveLang } from './i18n.jsx'
 import Testata from './components/Testata.jsx'
 import SessioneScaduta from './components/SessioneScaduta.jsx'
+import SenzaPermesso from './components/SenzaPermesso.jsx'
 import { vistaAttiva, postiVisibili } from './posti.js'
 import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
@@ -92,6 +93,16 @@ function scrivi(chiave, valore) {
   }
 }
 
+function ioSalvato() {
+  try {
+    const io = JSON.parse(leggi('dadaguard-io'))
+    if (io?.aree) return io
+  } catch {
+    /* scritto male: come la prima volta */
+  }
+  return { email: null, aree: {}, motivo: null }
+}
+
 // Tema iniziale: la scelta salvata, altrimenti quella del sistema. Prima si partiva sempre in chiaro,
 // che alle dieci di sera e' un flash bianco in faccia a chi ha il Mac in scuro.
 function temaIniziale() {
@@ -122,9 +133,9 @@ export default function App() {
   // chiede i log arriva sui log, gia' filtrati sugli errori.
   const openDetail = (service, scheda) => service && navigate(indirizzoServizio(service, { log: scheda === 'logs' ? 'errori' : undefined, tra: services }))
   const [dark, setDark] = useState(temaIniziale)
-  // Chi sta guardando: «dev» vede quello che si sistema col codice, «ops» anche infrastruttura e
-  // accessi. Ricordato, perche' chi fa un mestiere lo fa anche domani.
-  const [ruolo, setRuolo] = useState(() => (leggi('dadaguard-ruolo') === 'ops' ? 'ops' : 'dev'))
+  // Chi sta guardando e quali aree il server gli apre (/api/me). Finche' non risponde vale l'ultima risposta,
+  // cosi' il menu non cambia sotto gli occhi; la prima volta si mostra tutto, e i dati li ferma comunque il server.
+  const [io, setIo] = useState(ioSalvato)
   // preferenza lingua salvata (it|en|null); se null → default per modalità (vedi resolveLang)
   const [langPref, setLangPref] = useState(() => leggi('dadaguard-lang'))
   // Quando sono arrivati gli ultimi dati: lo mostra la barra in alto.
@@ -181,8 +192,19 @@ export default function App() {
   }, [dark])
 
   useEffect(() => {
-    scrivi('dadaguard-ruolo', ruolo)
-  }, [ruolo])
+    let vivo = true
+    fetch('/api/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!vivo || !j?.aree) return
+        setIo(j)
+        scrivi('dadaguard-io', JSON.stringify(j))
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [refreshKey])
 
   // ⌘K / Ctrl+K → apre la palette di ricerca globale dei servizi.
   useEffect(() => {
@@ -565,10 +587,10 @@ export default function App() {
   )
 
   // Le cose da sistemare (web/home.js), le stesse per la home, per il menu e per il pannello di un servizio.
-  const { fonti, errori: erroriFonti } = useFontiHome({ lang, refreshKey })
+  const { fonti, errori: erroriFonti } = useFontiHome({ lang, refreshKey, aree: io.aree })
   const cose = useMemo(
-    () => casiDellaHome({ services, deploys, alarmi: data?.alarmiOrfani, fonti, accountFilter, ruolo, t }),
-    [services, deploys, data, fonti, accountFilter, ruolo, t],
+    () => casiDellaHome({ services, deploys, alarmi: data?.alarmiOrfani, fonti, accountFilter, t }),
+    [services, deploys, data, fonti, accountFilter, t],
   )
   const casi = cose.tutti
   const nRotti = cose.gruppi.rotti.length
@@ -579,16 +601,11 @@ export default function App() {
   const badge = useMemo(() => ({ now: { n: nRotti || nGuardare, livello: nRotti ? 'crit' : 'warn' } }), [nRotti, nGuardare])
 
   const posti = useMemo(
-    () => postiVisibili({ ruolo, concessa: allowed, aperto: activeNav.posto }).map((p) => ({ ...p, ...(badge[p.key] ?? {}) })),
-    [ruolo, allowed, badge, activeNav.posto],
+    () => postiVisibili({ concessa: allowed, aree: io.aree }).map((p) => ({ ...p, ...(badge[p.key] ?? {}) })),
+    [allowed, badge, io],
   )
 
-  // Passando a «Sviluppo» da una pagina solo DevOps si torna alla home: restare su una pagina che il
-  // menu non mostra piu' lascia senza sapere dove si e'. Solo al cambio: un link diretto funziona.
-  const cambiaRuolo = (r) => {
-    setRuolo(r)
-    if (r === 'dev' && activeNav.ops) navigate('/')
-  }
+  const areaChiusa = io.aree[activeNav.posto] === false
 
   const filterProps = {
     nameQuery,
@@ -652,8 +669,7 @@ export default function App() {
             loadDeploys({ fresh: true })
             setRefreshKey((k) => k + 1)
           }}
-          ruolo={ruolo}
-          onRuolo={cambiaRuolo}
+          email={io.email}
           dark={dark}
           onDark={() => setDark((d) => !d)}
           lang={lang}
@@ -666,7 +682,7 @@ export default function App() {
         <div className="ui-body">
           <main className={`ui-main ${home ? 'ui-main-home' : ''}`}>
             <Arriva t={t} chiave={location.pathname} attesa={<Attesa />}>
-              <Routes>
+              {areaChiusa ? <SenzaPermesso area={activeNav.posto} io={io} t={t} /> : <Routes>
                 <Route
                   path="/"
                   element={
@@ -688,6 +704,7 @@ export default function App() {
                       onApriServizio={(svc, scheda = 'overview') => openDetail(svc, scheda)}
                       casi={cose}
                       fonteErrori={erroriFonti}
+                      areeChiuse={Object.keys(io.aree).filter((a) => io.aree[a] === false)}
                       t={t}
                       lang={lang}
                     />
@@ -770,7 +787,7 @@ export default function App() {
                   <Route key={from} path={from} element={<Rimanda to={to} />} />
                 ))}
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              </Routes>}
             </Arriva>
           </main>
         </div>

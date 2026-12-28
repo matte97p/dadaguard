@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **Chi vede Soldi e Accessi lo decide un permesso** (28/12/2026). La sezione `permessi:` del config elenca, per email o
+  per dominio, chi può aprire le due aree. Il server controlla la firma del login di Cloudflare Access e rifiuta i dati
+  con un 403; chi non può vede scritto perché, e la home dice quali aree mancano. Senza la sezione tutti vedono tutto.
+  Sparisce l'interruttore «Sviluppo/DevOps»: nascondeva due voci di menu e partiva su «Sviluppo», quindi chi non lo
+  toccava non sapeva che gli mancava qualcosa. Ora «Adesso» mostra a tutti le stesse cose, e ogni riga dice di chi è.
 - **Dadaguard come app sul telefono** (28/12/2026). Da Safari, «Aggiungi alla schermata Home»: icona del cane, apertura a
   schermo intero, spazio giusto per notch e bordi, anche in orizzontale. Lo stesso vale per Android e per il computer.
   Sul telefono «Aggiorna» ora sta nel menu dell'ingranaggio, dove prima mancava. Se la dashboard è dietro un login e la

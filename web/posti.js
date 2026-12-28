@@ -34,7 +34,6 @@ export const POSTI = [
   },
   {
     key: 'soldi',
-    ops: true,
     viste: [
       { to: '/soldi', key: 'soldi', surfaces: ['costs', 'waste', 'efficiency', 'quotas', 'freetier'] },
       { to: '/spesa', key: 'spend', surfaces: ['costs'] },
@@ -44,7 +43,6 @@ export const POSTI = [
   },
   {
     key: 'accessi',
-    ops: true,
     viste: [
       { to: '/porte', key: 'porte', surfaces: [] },
       { to: '/sicurezza', key: 'security', surfaces: ['security'] },
@@ -57,19 +55,18 @@ export const POSTI = [
   },
 ]
 
-export const VISTE = POSTI.flatMap((p) => p.viste.map((v) => ({ ...v, posto: p.key, ops: Boolean(p.ops) })))
+export const VISTE = POSTI.flatMap((p) => p.viste.map((v) => ({ ...v, posto: p.key })))
 
 // La vista aperta, dall'indirizzo e non da uno stato da tenere in sincrono: e' cosi' che un menu
 // finisce a evidenziare la pagina sbagliata.
 // La pagina di un servizio (`/servizio/<ambiente>/<nome>`) sta dentro l'elenco dei servizi.
 export const vistaAttiva = (pathname) => VISTE.find((v) => v.to === (pathname.startsWith('/servizio/') ? '/servizi' : pathname)) ?? VISTE[0]
 
-// I posti che chi guarda vede: senza le viste negate dal server, e senza i posti di DevOps per chi ha
-// scelto Sviluppo. Non e' un permesso (gli indirizzi restano raggiungibili): e' togliere dal campo
-// visivo quello che a chi sviluppa non serve. Il posto APERTO resta sempre, anche se e' di DevOps: chi
-// ci arriva da un link deve sapere dov'e'.
-export function postiVisibili({ ruolo = 'dev', concessa = () => true, aperto = null } = {}) {
-  return POSTI.filter((p) => !p.ops || ruolo === 'ops' || p.key === aperto)
+// I posti che chi guarda vede: senza le viste che il ruolo AWS di Dadaguard non puo' leggere (`concessa`) e
+// senza le aree che il server non apre a questo login (`aree`, da /api/me). Qui si toglie la voce; i dati li
+// rifiuta il server (server/permessi.js).
+export function postiVisibili({ concessa = () => true, aree = {} } = {}) {
+  return POSTI.filter((p) => aree[p.key] !== false)
     .map((p) => ({ ...p, viste: p.viste.filter((v) => concessa(v.surfaces)) }))
     .filter((p) => p.viste.length > 0)
 }

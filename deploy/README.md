@@ -54,7 +54,7 @@ niente profili SSO, ma un **task role** che assume un ruolo read-only in ogni ac
    In cloud il config si versiona in SSM/TF, non si edita dalla dashboard.
 4. **Cloudflare**: sidecar `cloudflared` (Tunnel) + un'Access application che
    limita l'ingresso al team. Guida passo-passo (tunnel, route, Access, gotcha):
-   [`CLOUDFLARE_ZERO_TRUST.md`](CLOUDFLARE_ZERO_TRUST.md).
+   [`CLOUDFLARE_ZERO_TRUST.md`](CLOUDFLARE_ZERO_TRUST.md). Lì c'è anche come riservare costi e accessi ad alcune persone.
 5. **Notifiche Slack** (facoltative): due webhook in SSM SecureString, iniettati come
    `DADAGUARD_SLACK_WEBHOOK` (tutto) e `DADAGUARD_SLACK_WEBHOOK_CRON` (solo i cron **mai
    partiti**: un cron che *crasha* lo racconta già da sé, con più dettaglio). Senza webhook il

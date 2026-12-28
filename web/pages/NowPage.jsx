@@ -20,7 +20,7 @@ import './now.css'
 // Pagina «Adesso»: cosa c'e' da sistemare, in fila, dal piu' grave. Ogni riga dice da sola le tre cose che
 // servono: dove, cosa succede, cosa fare. Sullo schermo largo accanto c'e' sempre la scheda di quella scelta
 // (all'inizio la prima), cosi' non si apre e chiude niente; sul telefono un tocco la apre a tutto schermo.
-// Il resto (cose di DevOps, spesa, quello che funziona) sta sotto in una riga sola, che si apre se serve.
+// Il resto (spesa, quello che funziona) sta sotto in una riga sola, che si apre se serve.
 //
 // Le cose da sistemare le calcola App (web/home.js), che le usa anche per il menu. Una fonte che manca toglie
 // il suo pezzo e lo dice, senza spegnere le altre.
@@ -50,6 +50,8 @@ export default function NowPage({
   casi,
   // Le fonti non lette: senza dirlo, la home sarebbe verde su qualcosa che non ha guardato.
   fonteErrori = [],
+  // Le aree che il server non apre a questo login: quello che ci sta dentro qui non compare, e va detto.
+  areeChiuse = [],
   t = (k) => k,
   lang,
 }) {
@@ -59,7 +61,7 @@ export default function NowPage({
   const largo = useSchermoLargo('(min-width: 1101px)')
   const medio = useSchermoLargo('(min-width: 861px)')
 
-  const { gruppi, altrui, tutti } = casi
+  const { gruppi, tutti } = casi
 
   const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter }), [ambienti, services, accountFilter])
   const cambiamenti = useMemo(() => righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: ORE, accountKeys: accountFilter }), storico, accountFilter }), [deploys, storico, accountFilter])
@@ -105,9 +107,8 @@ export default function NowPage({
 
         {statusReady && !statusLoading && !rotti.length && !guardare.length && cambiamenti.length > 0 && <Cambiato eventi={cambiamenti.slice(0, 6)} onTempo={() => navigate('/tempo')} t={t} />}
 
-        {(altrui.length > 0 || gruppi.spesa.length > 0 || gruppi.rilasciati.length > 0 || resto.length > 0) && (
+        {(gruppi.spesa.length > 0 || gruppi.rilasciati.length > 0 || resto.length > 0 || areeChiuse.length > 0) && (
           <section className="no-resto">
-            <Chiuso titolo={t('home.g.altrui', { n: altrui.length })} casi={altrui} riga={riga} ancora="altrui" />
             <Chiuso titolo={t('home.g.spesa', { n: gruppi.spesa.length })} casi={gruppi.spesa} riga={riga} ancora="spesa" />
             <Chiuso titolo={t('home.g.rilasciati', { n: gruppi.rilasciati.length })} casi={gruppi.rilasciati} riga={riga} ancora="rilasciati" />
             {resto.length > 0 && (
@@ -130,6 +131,7 @@ export default function NowPage({
                 ))}
               </div>
             )}
+            {areeChiuse.length > 0 && <p className="no-chiuse">{t('home.g.chiuse', { aree: areeChiuse.map((a) => t(`posto.${a}`)).join(', ') })}</p>}
           </section>
         )}
         </div>

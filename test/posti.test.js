@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { POSTI, VISTE, postiVisibili, vistaAttiva } from '../web/posti.js'
+import { AREE } from '../server/permessi.js'
 import { seTuttoLetto } from '../web/letto.js'
 
 const app = readFileSync(new URL('../web/App.jsx', import.meta.url), 'utf8')
@@ -26,15 +27,18 @@ test('la vista aperta viene dall\'indirizzo, e un indirizzo sconosciuto porta al
   assert.equal(vistaAttiva('/non-esiste').key, 'now')
 })
 
-test('chi sviluppa non vede i posti di DevOps, tranne quello in cui si trova', () => {
-  assert.deepEqual(postiVisibili().map((p) => p.key), ['now', 'mappa', 'tempo'])
-  assert.deepEqual(postiVisibili({ aperto: 'soldi' }).map((p) => p.key), ['now', 'mappa', 'tempo', 'soldi'])
-  assert.equal(postiVisibili({ ruolo: 'ops' }).length, POSTI.length)
+test('un\'area chiusa a questo login non sta nel menu; senza risposta del server ci sono tutte', () => {
+  assert.equal(postiVisibili().length, POSTI.length)
+  assert.deepEqual(postiVisibili({ aree: { soldi: false, accessi: true } }).map((p) => p.key), ['now', 'mappa', 'tempo', 'accessi'])
+})
+
+test('le aree del server sono posti dell\'interfaccia, con lo stesso nome', () => {
+  for (const a of AREE) assert.ok(POSTI.some((p) => p.key === a), a)
 })
 
 test('una superficie negata dal server toglie la vista, e un posto senza viste sparisce', () => {
   const concessa = (s) => !s.length || s.includes('dashboard')
-  const p = postiVisibili({ ruolo: 'ops', concessa })
+  const p = postiVisibili({ concessa })
   assert.deepEqual(p.find((x) => x.key === 'mappa').viste.map((v) => v.key), ['services'])
   assert.equal(p.some((x) => x.key === 'soldi'), false)
 })

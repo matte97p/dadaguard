@@ -333,6 +333,15 @@ services:
 #   staging/acme-staging-postgres-writer: 1
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Chi vede le aree Soldi e Accessi della dashboard. Senza questa sezione, tutti vedono tutto. Serve
+# Cloudflare Access davanti: e' lui che dice chi sei (deploy/CLOUDFLARE_ZERO_TRUST.md, punto 6).
+# permessi:
+#   cloudflareAccess: { team: acme, aud: <Application Audience Tag> }
+#   aree:
+#     soldi: [anna@example.com]
+#     accessi: ["@ops.example.com"]             # un dominio intero
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
 # Accessi: chi entra dove (audit del cluster Teleport) e chi ha il dev-env indietro (heartbeat).
 # Senza questa sezione la pagina Accessi non mostra un vuoto: dice che manca la config.
 # teleport:

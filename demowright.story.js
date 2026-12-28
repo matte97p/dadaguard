@@ -26,7 +26,7 @@
 //
 // ⚠️ I selettori di `zoom`/`highlight`/`click` si risolvono con `document.querySelector` DENTRO la
 // pagina: solo CSS. Niente testo (è tradotto) e niente `nth-child` (cambia al primo riordino): ci si
-// aggancia alle ancore `data-posto` (i cinque posti), `data-nav` (le viste del posto aperto), `data-ruolo` e
+// aggancia alle ancore `data-posto` (i cinque posti), `data-nav` (le viste del posto aperto) e
 // `data-view` (`cerca`, `cose`), `data-gruppo` (rotto, da guardare), `data-signal`/`data-service` (righe),
 // `data-tab` (schede), `data-build` e `data-cron`, più le classi dei componenti di `web/ui/`
 // (`.ui-verdetto`, `.sv2-caso`, `.ui-fix`, `.ui-cmd`, `.ui-pal`), che sono il design system e non
@@ -45,14 +45,13 @@ const camera = (s) =>
   s.type === 'zoom' ? { duration: 520, ...s } : s.type === 'zoomReset' ? { duration: 420, ...s } : s
 
 // Gira prima degli script della pagina, a ogni caricamento. Due cose:
-//  · ruolo e tema fissi: il video parte da «Sviluppo» in chiaro qualunque cosa ricordi il browser;
+//  · tema fisso: il video parte in chiaro qualunque cosa ricordi il browser;
 //  · gli appunti: nel Chromium headless `navigator.clipboard.writeText` viene rifiutato (manca il
 //    permesso), e il bottone direbbe «Selezionalo a mano» proprio nell'inquadratura che mostra che il
 //    comando si copia. Qui si finge riuscito: il video non ha appunti da riempire.
 const init = `
   try {
     if (!sessionStorage.getItem('dw-init')) {
-      localStorage.setItem('dadaguard-ruolo', 'dev')
       localStorage.setItem('opsdash-dark', '0')
       sessionStorage.setItem('dw-init', '1')
     }
@@ -72,7 +71,7 @@ export function story(lang = 'en') {
     // La UI di Dadaguard si traduce dal locale del context: qui si decide la lingua del prodotto,
     // non solo quella delle caption.
     locale: en ? 'en-US' : 'it-IT',
-    // 1366×768 e non 1280×720: a 1280 la barra in alto (cinque ambienti, Sviluppo/DevOps, ⌘K, la
+    // 1366×768 e non 1280×720: a 1280 la barra in alto (cinque ambienti, ⌘K, la
     // freschezza dei dati) va a capo su due righe, e il video mostrerebbe un layout che a chi la usa
     // su un portatile non capita. demowright riscala a 1280×720 (stesso 16:9, fattore 0,94): il testo
     // resta leggibile anche nella GIF del README.
@@ -119,13 +118,7 @@ export function story(lang = 'en') {
       },
       { type: 'highlightHide' },
 
-      // ── Sviluppo / DevOps: la stessa flotta, due mestieri ────────────────────────────────────
-      { type: 'click', selector: '[data-ruolo="ops"]' },
-      {
-        type: 'caption',
-        text: say('Switch to DevOps: infrastructure, spend and access join in.', 'Passa a DevOps: entrano infrastruttura, spesa e accessi.'),
-        duration: 2800,
-      },
+      // ── Verde fuori, sbagliato dentro ────────────────────────────────────────────────────────
       { type: 'scroll', selector: '[data-view="cose"] [data-service="web"]', duration: 600 },
       { type: 'highlight', selector: '[data-view="cose"] [data-service="web"]', pad: 4 },
       {

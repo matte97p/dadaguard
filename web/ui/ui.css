@@ -176,21 +176,6 @@
   background: #f3b950;
   color: #2b1a00;
 }
-.ui-seg.ui-ruolo {
-  border-color: transparent;
-  background: var(--notte-2);
-}
-.ui-ruolo.ui-seg button {
-  flex: 1;
-  color: var(--notte-mute);
-}
-.ui-ruolo.ui-seg button:hover {
-  color: #fff;
-}
-.ui-ruolo.ui-seg button[aria-pressed='true'] {
-  background: var(--notte-ink);
-  color: var(--notte);
-}
 .ui-pref {
   position: relative;
 }
@@ -255,8 +240,15 @@
 .ui-pref-sigla {
   font: 700 12px var(--mono);
 }
-.ui-pref-menu .ui-seg.ui-ruolo {
-  display: none;
+[data-view='senza-permesso'] > .ui-pieno {
+  margin: 18px 0;
+}
+.ui-pref-io {
+  margin: 0;
+  padding: 6px 10px 9px;
+  font-size: 13px;
+  color: var(--notte-mute);
+  overflow-wrap: anywhere;
 }
 
 /* La seconda riga: le viste del posto aperto a sinistra, gli ambienti a destra. */
@@ -1354,8 +1346,7 @@
     flex: 1;
     margin-left: 4px;
   }
-  .ui-cerca kbd,
-  .ui-barra > .ui-seg.ui-ruolo {
+  .ui-cerca kbd {
     display: none;
   }
   .ui-pref-menu > .ui-pref-aggiorna {
@@ -1364,11 +1355,6 @@
   /* Sotto i 16px l'iPhone ingrandisce la pagina quando si tocca un campo, e non torna indietro da solo. */
   :where(.ui-shell, .ui-drawer, .ui-pal, .ant-drawer) :is(input, select, textarea) {
     font-size: 16px !important;
-  }
-  .ui-pref-menu .ui-seg.ui-ruolo {
-    display: flex;
-    background: var(--notte);
-    margin-bottom: 6px;
   }
   .ui-viste {
     flex-wrap: wrap;

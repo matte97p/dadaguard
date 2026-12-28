@@ -100,8 +100,8 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 | **Soldi** | Quanto costa, e cosa si recupera? | **Da fare**: una coda sola, dalla voce più grande. **Spesa**: un mese alla volta, giorno per giorno, e dove sono andati i soldi (per servizio, livello, componente o ambiente). **Quanto si usa**: servizi e database, prima chi è al limite. **Limiti**: budget, quote AWS e piano gratuito in un elenco solo, dal più vicino |
 | **Accessi** | Quali porte sono aperte? | Una coda sola fra sicurezza, login e permessi, divisa per urgenza, poi le pagine di dettaglio |
 
-In alto si sceglie l'ambiente e il punto di vista: **Sviluppo** vede i primi tre posti, **DevOps** tutti e cinque. `⌘K`
-salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
+In alto si sceglie l'ambiente. Tutti vedono tutto, a meno che la configurazione non riservi **Soldi** e **Accessi** a
+qualcuno: [come si fa](deploy/CLOUDFLARE_ZERO_TRUST.md#6-chi-vede-soldi-e-accessi-facoltativo). `⌘K` salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
 anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
 
 **Come app sul telefono.** Su iPhone apri la dashboard in Safari, tocca Condividi e poi «Aggiungi alla schermata Home»:
