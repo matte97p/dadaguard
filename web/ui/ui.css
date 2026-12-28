@@ -1156,6 +1156,34 @@
     animation: ui-respiro 1.8s ease-in-out infinite alternate;
   }
 }
+/* Una rotella con la sua frase (components/Loading.jsx). */
+.ui-carico {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.ui-carico i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid var(--brand-soft);
+  border-top-color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-carico i {
+    animation: ui-gira 0.9s linear infinite;
+  }
+}
+@keyframes ui-gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
 @keyframes ui-respiro {
   to {
     opacity: 0.45;
@@ -1971,4 +1999,21 @@
   .ca-x {
     min-width: 40px;
   }
+}
+
+/* Un campo e il suo bottone, in una finestra. */
+.ui-modulo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ui-modulo input {
+  flex: 1 1 220px;
+  min-height: 40px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  padding: 7px 12px;
 }

@@ -274,7 +274,7 @@ forme, quei test cadono: è il loro scopo. Per aggiornarli si ri-registra e si g
 
 ## Architettura
 - `server/` — Express. `GET /api/status` rilegge `services.yaml` ed esegue i check in parallelo (`server/checks/`). Aggiungere un segnale = un file in `checks/` + una riga in `server/status.js`.
-- `web/` (React + Vite): la shell e i componenti condivisi stanno in `web/ui/` (token di colore e font in `web/app.css`, Instrument Sans e JetBrains Mono incluse nel bundle); Ant Design resta per alcuni pannelli interni.
+- `web/` (React + Vite): la shell e i componenti condivisi stanno in `web/ui/` (token di colore in `web/app.css`, il carattere Atkinson Hyperlegible incluso nel bundle). La home si scarica da sola, il resto si carica quando si apre (`web/pigra.jsx`): Ant Design resta per filtri, log e pochi pannelli, avvolti da `components/conAntd.jsx`. `test/apertura.test.js` fallisce se torna nella prima schermata.
 - In cloud Express serve anche il frontend buildato (`dist/`) sulla stessa porta.
 
 ## Licenza

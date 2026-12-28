@@ -400,13 +400,15 @@ body {
 }
 
 /* Archi: sottili e muti; l'etichetta col numero delle relazioni fuse sta su una pillola leggibile. */
-.react-flow__edge-path {
+/* `.ui-shell` davanti: lo stile di React Flow arriva con la mappa, quindi DOPO questo file, e a parita' di
+   peso vincerebbe lui. */
+.ui-shell .react-flow__edge-path {
   stroke-width: 1.6;
 }
-.react-flow__edge-text {
+.ui-shell .react-flow__edge-text {
   font-size: 10px;
 }
-.react-flow__edge-textbg {
+.ui-shell .react-flow__edge-textbg {
   fill: var(--panel);
 }
 
@@ -545,7 +547,7 @@ body {
 }
 
 /* La tela della mappa e' quella della pagina: lo sfondo della libreria e' un grigio che nello scuro stona. */
-.react-flow {
+.ui-shell .react-flow {
   --xy-background-color: transparent;
 }
 .dg-topo-rete {
@@ -557,6 +559,6 @@ body {
   white-space: nowrap;
 }
 /* I riquadri di rete non hanno frecce: i loro punti d'aggancio sarebbero puntini senza senso. */
-.react-flow__node-default .react-flow__handle {
+.ui-shell .react-flow__node-default .react-flow__handle {
   opacity: 0;
 }

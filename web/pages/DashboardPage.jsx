@@ -4,7 +4,8 @@ import ServiceCard from '../components/ServiceCard.jsx'
 import ServicesTable, { famigliePerAccount, perGravita } from '../components/ServicesTable.jsx'
 import StatusSummary from '../components/StatusSummary.jsx'
 import ServiziAndamento from './ServiziAndamento.jsx'
-import FilterBar, { FiltroServizi, FILTER_FIELDS_SERVIZI } from '../components/FilterBar.jsx'
+import FiltroServizi, { FILTER_FIELDS_SERVIZI } from '../components/FiltroServizi.jsx'
+import { Arriva, pigra } from '../pigra.jsx'
 import { matchesAny } from '../filters.js'
 import { serviceKey } from '../serviceName.js'
 import { vociChip, chipAttivo, premiChip, quanteTendine } from '../servizi.js'
@@ -17,6 +18,9 @@ import { vociChip, chipAttivo, premiChip, quanteTendine } from '../servizi.js'
 // I servizi arrivano gia' filtrati da App, che tiene TUTTI i filtri: chip e tendine scrivono lo
 // stesso stato, cosi' non possono dire due cose diverse e restano nell'URL e nei preset. Il redesign
 // aveva tenuto qui solo ricerca e tre chip, e chi cercava i modelli Bedrock non aveva piu' il Tipo.
+// Le tendine arrivano quando si aprono i filtri: portano antd, che pesa piu' della pagina.
+const FilterBar = pigra(() => import('../components/FilterBar.jsx'))
+
 const leggi = (k, d) => {
   try {
     return localStorage.getItem(k) ?? d
@@ -138,7 +142,11 @@ export default function DashboardPage({
             onApri={() => setTendine((v) => !v)}
             t={t}
           >
-            <FilterBar {...filtri} fields={FILTER_FIELDS_SERVIZI} vista="filtri-servizi" className={tendine ? 'sv-filtri-aperti' : ''} />
+            {tendine && (
+              <Arriva t={t} attesa={<span className="ui-note">{t('ui.arriva')}</span>}>
+                <FilterBar {...filtri} fields={FILTER_FIELDS_SERVIZI} vista="filtri-servizi" />
+              </Arriva>
+            )}
           </FiltroServizi>
         </>
       )}
