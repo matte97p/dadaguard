@@ -14,6 +14,7 @@ import CommandPalette from './components/CommandPalette.jsx'
 import { displayName } from './serviceName.js'
 import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
 import { casiDellaHome } from './home.js'
+import { livelloConCaso } from './casi.js'
 import { useFontiHome } from './useFontiHome.js'
 import NowPage from './pages/NowPage.jsx'
 import { impostaAccessi } from './accesso.js'
@@ -390,8 +391,15 @@ export default function App() {
     () => ({ accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly }),
     [accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly],
   )
+  // Le cose da sistemare (web/home.js), le stesse per la home, per il menu e per il pannello di un servizio.
+  const { fonti, errori: erroriFonti } = useFontiHome({ lang, refreshKey, aree: io.aree })
+  const cose = useMemo(
+    () => casiDellaHome({ services, deploys, alarmi: data?.alarmiOrfani, fonti, accountFilter, t }),
+    [services, deploys, data, fonti, accountFilter, t],
+  )
+  const casi = cose.tutti
   const groups = useMemo(() => {
-    const filtered = services.filter((s) => passaFiltri(s, filtri))
+    const filtered = services.filter((s) => passaFiltri(s, filtri, { livelloDi: (x) => livelloConCaso(x, casi) }))
     const m = new Map()
     for (const s of filtered) {
       const key = s.account?.key ?? '__none__'
@@ -401,7 +409,7 @@ export default function App() {
       m.get(key).services.push(s)
     }
     return [...m.values()]
-  }, [services, filtri, t])
+  }, [services, filtri, casi, t])
 
   // La lista piatta dei servizi filtrati, con identità STABILE. Ricrearla inline a ogni render
   // (`groups.flatMap(...)`) invalidava i `useMemo` di chi la riceve: la Topologia rifaceva il layout
@@ -581,13 +589,6 @@ export default function App() {
     [listaAmbienti],
   )
 
-  // Le cose da sistemare (web/home.js), le stesse per la home, per il menu e per il pannello di un servizio.
-  const { fonti, errori: erroriFonti } = useFontiHome({ lang, refreshKey, aree: io.aree })
-  const cose = useMemo(
-    () => casiDellaHome({ services, deploys, alarmi: data?.alarmiOrfani, fonti, accountFilter, t }),
-    [services, deploys, data, fonti, accountFilter, t],
-  )
-  const casi = cose.tutti
   const nRotti = cose.gruppi.rotti.length
   const nGuardare = cose.gruppi.guardare.length
 
@@ -719,6 +720,7 @@ export default function App() {
                     servizi={flatServices}
                     flotta={services}
                     deploys={deploys}
+                    casi={casi}
                     accountFilter={accountFilter}
                     ambienteLabel={listaAmbienti.find((a) => a.key === ambienteAttivo)?.label}
                     filtri={{ ...filterProps, filtersActive: filtriServiziAttivi, resetFilters: resetFiltriServizi }}

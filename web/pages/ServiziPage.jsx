@@ -4,7 +4,7 @@ import { NonLetto, Verdetto, seTuttoLetto, useSchermoLargo } from '../ui/index.j
 import ElencoServizi from '../components/ElencoServizi.jsx'
 import FilterBar from '../components/FilterBar.jsx'
 import { matchesAny } from '../filters.js'
-import { contaLivelli, livelloServizio } from '../adattatori.js'
+import { livelloConCaso } from '../casi.js'
 import { quanteTendine } from '../servizi.js'
 import { COLONNE_ORDINE, FINESTRE, righeServizi } from '../elencoServizi.js'
 import { usePoll } from '../usePoll.js'
@@ -59,7 +59,7 @@ function NonLetti({ problemi = [], t }) {
   )
 }
 
-export default function ServiziPage({ data, servizi = [], flotta = [], deploys, accountFilter = [], ambienteLabel, filtri = {}, error, onOpen, t, lang }) {
+export default function ServiziPage({ data, servizi = [], flotta = [], deploys, casi = [], accountFilter = [], ambienteLabel, filtri = {}, error, onOpen, t, lang }) {
   const [params, setParams] = useSearchParams()
   const [tendine, setTendine] = useState(false)
   const ore = FINESTRE.includes(Number(params.get('ore'))) ? Number(params.get('ore')) : 24
@@ -76,7 +76,7 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
   const conti = accountFilter?.length ? `&account=${encodeURIComponent([...accountFilter].join(','))}` : ''
   const { data: andamento, error: errMetriche } = usePoll(`/api/servizi/andamento?ore=${ore}&lang=${lang}${conti}`, { intervalMs: RITMO[ore] })
 
-  const righe = useMemo(() => righeServizi({ services: servizi, andamento, deploys }), [servizi, andamento, deploys])
+  const righe = useMemo(() => righeServizi({ services: servizi, andamento, deploys, casi }), [servizi, andamento, deploys, casi])
   const ambiente = useMemo(() => flotta.filter((s) => matchesAny(s.account?.key ?? '__none__', accountFilter)), [flotta, accountFilter])
 
   if (!data && error) return <NonLetto cosa="servizi" errore={error} t={t} />
@@ -84,9 +84,10 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
 
   // I conteggi sono sulla flotta dell'ambiente e non sul filtrato: la frase deve dire la verita' anche con una ricerca
   // dimenticata nel campo.
-  const c = contaLivelli(ambiente)
+  const livelli = ambiente.map((s) => livelloConCaso(s, casi))
+  const c = { crit: livelli.filter((l) => l === 'crit').length, warn: livelli.filter((l) => l === 'warn').length }
   // Un job schedulato con l'ultima corsa fallita e' giallo: «niente di rotto» sopra il suo nome suonerebbe falso.
-  const falliti = ambiente.filter((s) => s.overall === 'down' && livelloServizio(s) === 'warn').length
+  const falliti = ambiente.filter((s, i) => s.overall === 'down' && livelli[i] === 'warn').length
   const dove = ambienteLabel ?? t('svc.tuttiAmbienti')
   const manca = Boolean(error || data.discoveryProblems?.length)
   const verdetto = !ambiente.length

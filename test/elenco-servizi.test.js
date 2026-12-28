@@ -81,3 +81,14 @@ test('serieCorta: il totale resta lo stesso', () => {
   assert.equal(c.reduce((a, b) => a + b), v.reduce((a, b) => a + b))
   assert.deepEqual(serieCorta([1, 2]), [1, 2])
 })
+
+test('righeServizi: quello che la home mette fra le cose da guardare non risulta a posto', () => {
+  const negozio = srv('negozio', 'ok')
+  const rotto = srv('rotto', 'crit')
+  const riga = (servizio, livello) => ({ livello, servizio, righe: [{ kind: 'web', level: 'warn', livello, detail: 'due richieste su cento' }] })
+  const righe = righeServizi({ services: [negozio, rotto, srv('sano', 'ok')], casi: [riga(negozio, 'warn'), riga(rotto, 'warn')] })
+  assert.deepEqual(righe.map((r) => r.gruppo), ['warn', 'crit', 'ok'], 'vince il piu\' grave fra controlli e caso')
+  assert.equal(righe[0].voci[0].frase, 'rispondeMale')
+  assert.equal(righe[0].voci[0].testo, 'due richieste su cento')
+  assert.deepEqual(righe[2].voci, [])
+})

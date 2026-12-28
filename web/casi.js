@@ -70,11 +70,11 @@ export function dividiCasi(casi = []) {
 
 // Il resto della flotta, una voce per ambiente: quanti a posto e quanti spenti. Spento e non letto hanno
 // lo stesso livello, e la pagina li nomina insieme: dirli «a posto» sarebbe falso.
-export function restoDellaFlotta({ ambienti = [], services = [], accountFilter = [] } = {}) {
+export function restoDellaFlotta({ ambienti = [], services = [], accountFilter = [], casi = [] } = {}) {
   return ambienti
     .map((a) => {
       const conti = (a.accounts ?? []).filter((k) => !accountFilter?.length || accountFilter.includes(k))
-      const suoi = services.filter((s) => conti.includes(chiaveConto(s))).map(livelloServizio)
+      const suoi = services.filter((s) => conti.includes(chiaveConto(s))).map((s) => livelloConCaso(s, casi))
       return { key: a.key, label: a.label, ok: suoi.filter((l) => l === 'ok' || l === 'info').length, spenti: suoi.filter((l) => l === 'off').length, totale: suoi.length }
     })
     .filter((a) => a.totale > 0)
@@ -158,6 +158,15 @@ export function vociDi(caso, servizio = caso?.servizio ?? null) {
 // Il caso di un servizio, fra quelli della pagina: il pannello dice le stesse cose da qualunque posto lo
 // si apra.
 export const casoDelServizio = (casi = [], s) => (s ? casi.find((c) => c.servizio && serviceKey(c.servizio) === serviceKey(s)) ?? null : null)
+
+// Come sta un servizio, contando tutto quello che si sa: i suoi controlli e il suo caso (un deploy fallito, un cron
+// saltato, troppe richieste in errore). Vince il piu' grave. Uno che la home mette fra le cose da guardare non puo'
+// risultare «a posto» in un'altra pagina.
+export function livelloConCaso(s, casi = []) {
+  const suo = livelloServizio(s)
+  const caso = casoDelServizio(casi, s)
+  return caso && rangoLivello(caso.livello) < rangoLivello(suo) ? caso.livello : suo
+}
 
 // Chi ne soffre se questo servizio si ferma: prima chi lo usa davvero, poi chi ci arriva di rimbalzo.
 // `edges` null vuol dire che le dipendenze non sono state lette, e la risposta e' null: «non letto» non

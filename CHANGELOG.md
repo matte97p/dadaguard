@@ -117,6 +117,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un servizio non è più «a posto» in una pagina e «da guardare» in un'altra** (29/12/2026). «Adesso» contava anche
+  deploy falliti, cron saltati e richieste in errore, l'elenco dei Servizi solo i controlli. Ora elenco, conteggi, filtro
+  «Solo problemi» e pagina del servizio usano lo stesso giudizio: il più grave fra i due.
 - **I log coperti dalla scheda** (28/12/2026). Sotto i 1200 pixel la scheda «cosa succede» di un servizio restava ferma in
   alto mentre la pagina scorreva, sopra i log che si volevano leggere.
 - **«Da chiudere» non è più verde se non ha potuto guardare** (28/12/2026). Con la sessione AWS scaduta o un permesso

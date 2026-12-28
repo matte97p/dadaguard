@@ -3,7 +3,8 @@
 //
 // Una tabella sola. Prima c'erano tre viste (lista, card, andamento): lo stato stava in una e i numeri in
 // un'altra, e per sapere se un servizio rotto stava anche perdendo traffico bisognava ricordarselo.
-import { livelloServizio, rangoLivello, buildRecenti } from './adattatori.js'
+import { rangoLivello, buildRecenti } from './adattatori.js'
+import { casoDelServizio, livelloConCaso, vociDi } from './casi.js'
 import { kpiAndamento, livelloErrori } from '../shared/serviziSerie.js'
 
 export const FINESTRE = [24, 168, 720]
@@ -25,7 +26,8 @@ export function ultimiRilasci(deploys, { now = Date.now() } = {}) {
   return m
 }
 
-export function righeServizi({ services = [], andamento = null, deploys = null, now = Date.now() } = {}) {
+// `casi`: le cose da sistemare della home. Il livello e la frase tengono conto anche di quelle.
+export function righeServizi({ services = [], andamento = null, deploys = null, casi = [], now = Date.now() } = {}) {
   const metriche = new Map((andamento?.servizi ?? []).map((s) => [s.k, s]))
   const rilasci = ultimiRilasci(deploys, { now })
   // Un servizio e il suo load balancer possono avere lo stesso nome nello stesso account: le metriche sono di chi
@@ -34,9 +36,10 @@ export function righeServizi({ services = [], andamento = null, deploys = null, 
   return services.map((s) => {
     const k = `${s.account?.key ?? '-'}|${s.name}`
     const m = web(s) ? metriche.get(k) : null
-    const livello = livelloServizio(s)
+    const livello = livelloConCaso(s, casi)
+    const voci = livello === 'crit' || livello === 'warn' ? vociDi(casoDelServizio(casi, s), s) : []
     const traffico = m ? { ...kpiAndamento([m]), serie: m.richieste, serieErrori: m.errori } : null
-    return { s, k, livello, gruppo: gruppoDi(livello), traffico: traffico && { ...traffico, livello: livelloErrori(traffico.tasso) }, rilascio: rilasci.get(k) ?? null }
+    return { s, k, livello, voci, gruppo: gruppoDi(livello), traffico: traffico && { ...traffico, livello: livelloErrori(traffico.tasso) }, rilascio: rilasci.get(k) ?? null }
   })
 }
 

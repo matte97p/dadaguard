@@ -38,6 +38,9 @@ test('il resto della flotta: spento o non letto non si conta fra quelli a posto'
   const services = [svc('a'), svc('b', 'down'), { ...svc('c'), livello: 'off' }, { ...svc('d'), livello: undefined }, svc('e', 'up', 'staging')]
   assert.deepEqual(restoDellaFlotta({ ambienti, services }).map((a) => [a.key, a.ok, a.spenti]), [['prod', 1, 2], ['staging', 1, 0]])
   assert.deepEqual(restoDellaFlotta({ ambienti, services, accountFilter: ['staging'] }).map((a) => a.key), ['staging'])
+  // Uno che sta fra le cose da guardare non si conta anche fra quelli a posto.
+  const sano = services.find((s) => s.livello === 'ok' && s.account.key === 'prod')
+  assert.equal(restoDellaFlotta({ ambienti, services, casi: [{ livello: 'warn', servizio: sano, righe: [] }] })[0].ok, 0)
 })
 
 test('cosa succede: prima il controllo colpevole, e lo stesso deploy fallito due volte e\' una voce sola', () => {

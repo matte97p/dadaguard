@@ -63,7 +63,7 @@ export default function NowPage({
 
   const { gruppi, tutti } = casi
 
-  const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter }), [ambienti, services, accountFilter])
+  const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter, casi: tutti }), [ambienti, services, accountFilter, tutti])
   const cambiamenti = useMemo(() => righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: ORE, accountKeys: accountFilter }), storico, accountFilter }), [deploys, storico, accountFilter])
 
   const { rotti, guardare } = gruppi

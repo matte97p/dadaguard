@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { Attesa, BloccoComando, ListaLink, Meter, NonLetto, Piega, Pill, Strisce, Verdetto, useSchermoLargo } from '../ui/index.js'
-import { buildRecenti, comandoServizio, livelloServizio, ownerServizio, rangoLivello, teamServizio } from '../adattatori.js'
-import { cambiatoPrima, casoDelServizio, righeCambiamenti, vociDi } from '../casi.js'
+import { buildRecenti, comandoServizio, ownerServizio, teamServizio } from '../adattatori.js'
+import { cambiatoPrima, casoDelServizio, livelloConCaso, righeCambiamenti, vociDi } from '../casi.js'
 import { controlliDi, diChi, linkAltrove, pct, risorsaLeggibile, sloDi } from '../servizi.js'
 import { FINESTRE, confronto, cronologia, finestraDa, indirizzoServizio, intervallo, quotaCorta, segniDi, serieDisegnate, trovaServizio, valoreCorto } from '../servizioVista.js'
 import { detailTabs, fmtAgo } from '../format.js'
@@ -61,8 +61,7 @@ const TONO_CORSA = { ok: 'ok', failed: 'crit', running: 'info' }
 function Servizio({ s, services, casi, deploys, storico, refreshKey, onDrift, onRemove, query, setQuery, navigate, t, lang }) {
   const ore = finestraDa(query.get('ore'))
   const caso = casoDelServizio(casi, s)
-  const suo = livelloServizio(s)
-  const livello = caso && rangoLivello(caso.livello) < rangoLivello(suo) ? caso.livello : suo
+  const livello = livelloConCaso(s, casi)
   const problema = livello === 'crit' || livello === 'warn'
   const has = detailTabs(s)
   const cron = s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule)

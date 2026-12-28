@@ -76,13 +76,6 @@ export function peggiore(livelli = []) {
   return best ?? 'off'
 }
 
-// Conteggi per livello, nella forma che serve alle card.
-export function contaLivelli(servizi = []) {
-  const out = { crit: 0, warn: 0, info: 0, ok: 0, off: 0 }
-  for (const s of servizi) out[livelloServizio(s)]++
-  return out
-}
-
 const FALLITE = new Set(['FAILED', 'FAULT', 'TIMED_OUT'])
 export function esitoBuild(b) {
   if (b?.inProgress) return 'info'
