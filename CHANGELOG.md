@@ -43,6 +43,8 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **I log recenti di un servizio non sono più sempre vuoti** (28/12/2026). Senza un intervallo scelto il server leggeva
+  la finestra del 1970 e scriveva «nessun evento» su ogni servizio. Lo stesso valeva per le esecuzioni ancora in corso.
 - **Un cron che si è ripreso da solo non è più rosso** (28/12/2026). Bastava una corsa fallita nelle ultime 24 ore, anche
   con migliaia di corse riuscite dopo. Ora la home lo segnala solo se dopo il fallimento non ha più girato bene.
 - **Il numero accanto ad «Adesso» è lo stesso in ogni pagina** (28/12/2026). La home leggeva più fonti delle altre pagine,

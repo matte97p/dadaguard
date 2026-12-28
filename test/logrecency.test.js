@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backwardSlices, readSlice, HEALTH_LINE } from '../server/logs.js'
+import { backwardSlices, istante, readSlice, readWindow, recentLogs, HEALTH_LINE } from '../server/logs.js'
 
 // CloudWatch finto: restituisce le pagine dichiarate, una per chiamata.
 const fakeCw = (...pages) => {
@@ -117,4 +117,40 @@ test('HEALTH_LINE non tocca le righe applicative', () => {
   ]) {
     assert.ok(!HEALTH_LINE.test(line), `scartata per errore: ${line}`)
   }
+})
+
+// CloudWatch finto con una riga sola, scritta un secondo fa: la da' solo a chi chiede la finestra giusta.
+const cwVivo = () => {
+  const ts = Date.now() - 1000
+  const chieste = []
+  return {
+    chieste,
+    send: async ({ input }) => {
+      chieste.push(input)
+      return { events: ts >= input.startTime && ts < input.endTime ? [ev(ts, 'viva')] : [] }
+    },
+  }
+}
+const lambda = { name: 'worker', account: null, aws: { type: 'lambda', function: 'worker', region: 'eu-west-1' } }
+
+// La pagina non manda `from`, il server lo passa come null, e `Number(null)` fa 0: il pannello leggeva i log
+// del 1970 e scriveva «nessun evento» su ogni servizio.
+test('senza intervallo si leggono le righe recenti, non quelle del 1970', async () => {
+  for (const vuoto of [null, undefined, '']) {
+    const client = cwVivo()
+    const r = await recentLogs(lambda, {}, { minutes: 60, from: vuoto, to: vuoto, client })
+    assert.deepEqual(r.events.map((e) => e.message), ['viva'])
+    assert.ok(client.chieste.every((q) => q.startTime > Date.now() - 2 * 3_600_000))
+  }
+})
+
+test('una esecuzione ancora in corso si legge fino ad adesso', async () => {
+  const cw = cwVivo()
+  const r = await readWindow(cw, { logGroup: 'g', from: Date.now() - 600_000, to: null })
+  assert.deepEqual(r.events.map((e) => e.message), ['viva'])
+})
+
+test('un istante che manca e\' null, mai zero', () => {
+  assert.deepEqual([null, undefined, '', 'abc', 0, '0'].map(istante), [null, null, null, null, null, null])
+  assert.equal(istante('1700000000000'), 1_700_000_000_000)
 })

@@ -92,6 +92,14 @@ export function backwardSlices(minutes) {
   return out
 }
 
+// Un istante in millisecondi, o null se non c'e'. ⚠️ `Number(null)` fa 0, che e' un numero valido: con
+// `Number.isFinite(Number(from))` una richiesta SENZA intervallo leggeva la finestra del 1970, cioe' niente.
+export function istante(v) {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 const MAX_PAGES_PER_SLICE = 10
 const MAX_PAGES_TOTAL = 40
 
@@ -144,7 +152,7 @@ export async function readWindow(cw, { logGroup, stream = null, from, to = null,
       logGroupName: logGroup,
       startTime: Number(from),
       // +1 min di coda: l'ultima riga di un traceback arriva dopo la fine dichiarata della run.
-      endTime: Number.isFinite(Number(to)) ? Number(to) + 60_000 : Date.now(),
+      endTime: istante(to) != null ? istante(to) + 60_000 : Date.now(),
       ...(stream ? { logStreamNames: [stream] } : {}),
       ...(errorsOnly ? { filterPattern: ERROR_PATTERN } : {}),
     },
@@ -173,7 +181,7 @@ export async function readWindow(cw, { logGroup, stream = null, from, to = null,
 export async function recentLogs(
   service,
   accounts,
-  { errorsOnly = false, minutes = 60, limit = 100, skipHealth = true, task = null, stream: wantStream = null, from = null, to = null, t = (k) => k } = {},
+  { errorsOnly = false, minutes = 60, limit = 100, skipHealth = true, task = null, stream: wantStream = null, from = null, to = null, t = (k) => k, client = null } = {},
 ) {
   const acct = service.account ? accounts[service.account] : null
   const aws = {
@@ -196,7 +204,7 @@ export async function recentLogs(
   // spiegazione — e `task` nella risposta dice al pannello se il filtro ha davvero attecchito.
   const stream = wantStream ?? (task ? ecsStreamName(resolved, task) : null)
 
-  const cw = new CloudWatchLogsClient(clientOpts(aws))
+  const cw = client ?? new CloudWatchLogsClient(clientOpts(aws))
   const now = Date.now()
   // Finestra e tetto sono aritmetica: un NaN non alza un errore, si propaga e fa restituire "nessun
   // evento" (o tutto quanto). Numeri non validi → default, non NaN.
@@ -212,7 +220,7 @@ export async function recentLogs(
     const budget = { pages: 0 }
     // Intervallo ESPLICITO (una singola esecuzione): niente fette a ritroso, la finestra è già quella
     // giusta e chiuderla da entrambi i lati è ciò che tiene fuori la run precedente e la successiva.
-    if (Number.isFinite(Number(from))) {
+    if (istante(from) != null) {
       const out = await readWindow(cw, { logGroup, stream, from, to, limit: cap, errorsOnly, skipHealth })
       return { ...out, task: stream ? task : null }
     }
