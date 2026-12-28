@@ -43,7 +43,7 @@ import { isCloud, MODE, isDemo } from './mode.js'
 import { cleanAwsReason } from './runtime/awsClient.js'
 import { makeT } from './i18n.js'
 import { demoMappaAccessi } from './demo.js'
-import { demoStatus, demoCosts, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza } from './demo.js'
+import { demoStatus, demoCosts, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza, demoMetricheServizio } from './demo.js'
 import { listPolicies, policyDetail, accessToResource } from './iam.js'
 import * as teleport from './teleport.js'
 import { collectFindings } from './security.js'
@@ -64,6 +64,7 @@ import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
 import { mappaAccessi } from './mappaAccessi.js'
 import { storicoFlotta } from './storicoAws.js'
 import { demoHistory, demoStoricoDeploy, demoStoricoCron, demoCostDaily, demoAndamentoServizi } from './demo.js'
+import { metricheServizio, oreServizio, chiaveMetriche } from './metricheServizio.js'
 import { andamentoServizi, oreAndamento, payloadAndamento } from './andamentoServizi.js'
 // rd-server-meta: metadati della UI nuova
 import { spesaGiornaliera } from './meta/spesa.js'
@@ -750,6 +751,27 @@ app.get('/api/servizi/andamento', async (req, res) => {
   }
 })
 
+// Le metriche di UN servizio per la sua pagina (server/metricheServizio.js, col conto di quanto costa).
+// Sull'ultima ora un minuto di cache, sul resto cinque: una fascia e' di cinque minuti o piu'.
+const metricheBrevi = swrMemo({ ttlMs: 60_000, onError: (err, key) => log.error('metriche servizio: rinfresco fallito', { key, err: err.message }) })
+const metricheLunghe = swrMemo({ ttlMs: 5 * 60_000, onError: (err, key) => log.error('metriche servizio: rinfresco fallito', { key, err: err.message }) })
+
+app.get('/api/servizio/metriche', async (req, res) => {
+  const t = makeT(req.query.lang)
+  try {
+    const ore = oreServizio(req.query.ore)
+    if (isDemo) return res.json(demoMetricheServizio(req.query.service, req.query.account, ore))
+    const { accounts, services } = await resolveServices()
+    const svc = findService(services, req.query)
+    if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
+    const memo = ore === 1 ? metricheBrevi : metricheLunghe
+    const { value, at } = await memo(chiaveMetriche(svc, ore), () => metricheServizio(svc, accounts, { ore, t }))
+    conEta(res, at).json(value)
+  } catch (err) {
+    res.status(500).json({ error: cleanAwsReason(err, t) })
+  }
+})
+
 // Le due letture che il quadro unisce: i deploy (CodeBuild, dalla stessa cache della pagina) e cosa
 // gira davvero, letto col lettore leggero (server/quadroStato.js) e NON con lo stato completo della
 // dashboard, che legge metriche CloudWatch a pagamento e rifatto ogni 15 secondi costerebbe migliaia
@@ -1062,7 +1084,7 @@ app.get('/api/waf', async (req, res) => {
 // Log recenti di un servizio (on-demand, read-only): il "perché è rosso". Lambda/ECS o logGroup.
 app.get('/api/logs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoLogs({ service: req.query.service, errorsOnly: req.query.errorsOnly === 'true' }))
+    if (isDemo) return res.json(demoLogs({ ...req.query, errorsOnly: req.query.errorsOnly === 'true', skipHealth: req.query.skipHealth !== 'false', minutes: Number(req.query.minutes) || 60, limit: Number(req.query.limit) || 100 }))
     const { accounts, services } = await resolveServices()
     const svc = findService(services, req.query)
     if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
@@ -1077,6 +1099,7 @@ app.get('/api/logs', async (req, res) => {
         // Health-check scartati per default: su un servizio HTTP sano sono ~90% del log e da soli
         // esaurirebbero il tetto di righe. Il pannello li rimette con un interruttore.
         skipHealth: req.query.skipHealth !== 'false',
+        q: typeof req.query.q === 'string' ? req.query.q : null, // testo cercato, dentro la finestra
         task: req.query.task || null, // una sola istanza (task ECS) invece di tutte
         // Numeri non numerici (`?minutes=abc`) tornano al default: passandoli avanti la finestra
         // diventa NaN e il pannello risponde "nessun evento", che è la bugia peggiore possibile qui.
@@ -1095,7 +1118,7 @@ app.get('/api/logs', async (req, res) => {
 // di quello. Read-only, TTL breve lato server (vedi runsOverview.js).
 app.get('/api/runs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoRuns(req.query.lang))
+    if (isDemo) return res.json(demoRuns(req.query.lang, req.query.cron))
     const { accounts } = await resolveServices()
     const num = (v, d, max) => (Number.isFinite(Number(v)) ? Math.min(Number(v), max) : d)
     const overview = await runsOverview(accounts, {
@@ -1236,14 +1259,16 @@ app.get('/api/history', async (req, res) => {
 // Eventi recenti di un servizio (on-demand, read-only): ECS/RDS/ASG — il "perché" testuale.
 app.get('/api/events', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoEvents())
+    if (isDemo) return res.json(demoEvents(req.query))
     const { accounts, services } = await resolveServices()
     const svc = findService(services, req.query)
     if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
     // Eventi operativi (ECS/RDS/ASG) + modifiche CloudTrail (la "causa"), in parallelo.
     const t = makeT(req.query.lang)
-    const [evt, chg] = await Promise.all([recentEvents(svc, accounts, { t }), recentChanges(svc, accounts, { t })])
-    res.json({ ...evt, changes: chg.changes ?? null, changesError: chg.error })
+    // Le modifiche seguono la finestra della pagina, fino a una settimana.
+    const ore = Math.min(168, Math.max(24, Number(req.query.ore) || 24))
+    const [evt, chg] = await Promise.all([recentEvents(svc, accounts, { t }), recentChanges(svc, accounts, { t, hours: ore, limit: ore > 24 ? 60 : 30 })])
+    res.json({ ...evt, changes: chg.changes ?? null, changesError: chg.error, changesParziali: chg.parziale || undefined })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

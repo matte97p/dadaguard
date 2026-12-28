@@ -179,7 +179,7 @@ const aGruppi = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }
 // I bersagli di un conto e di una regione: dal servizio ECS al suo target group (il primo, come la
 // card: ecs.js), dal target group al suo load balancer. Tutte describe gratuite, a gruppi (dieci
 // servizi per DescribeServices, venti ARN per le describe di ELB).
-async function bersagliDi(account, servizi, aws) {
+export async function bersagliDi(account, servizi, aws) {
   const ecs = new ECSClient(clientOpts(aws))
   const elb = new ElasticLoadBalancingV2Client(clientOpts(aws))
   const tgDi = new Map() // nome servizio -> ARN del target group

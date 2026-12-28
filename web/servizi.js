@@ -201,7 +201,12 @@ export function pct(frazione, lang = 'it', cifre = 1) {
 // qui restano solo i pezzi che dicono QUALE risorsa, separati da una barra. Pura/testabile.
 export function risorsaLeggibile(resourceId) {
   if (!resourceId) return null
-  const pezzi = String(resourceId).split('|').slice(2).filter(Boolean)
+  // Di un ARN si legge l'ultima parte: il resto e' uguale per tutte le risorse dell'account.
+  const pezzi = String(resourceId)
+    .split('|')
+    .slice(2)
+    .filter(Boolean)
+    .map((p) => (p.startsWith('arn:') ? p.split(':').slice(5).join(':').replace(/^(cluster|task-definition|loadbalancer)\//, '') || p : p))
   return pezzi.length ? pezzi.join(' / ') : null
 }
 

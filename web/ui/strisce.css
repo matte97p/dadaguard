@@ -1,0 +1,312 @@
+/* Le strisce: a sinistra il numero, a destra il disegno, tutte sullo stesso asse. Le altezze di testo e
+   disegno devono coincidere riga per riga: le decide una variabile sola. */
+.st {
+  --alta: 92px;
+  --corsia: 38px;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: clip;
+}
+.st-testi {
+  border-right: 1px solid var(--line);
+}
+.st-testo {
+  height: var(--alta);
+  padding: 9px 14px 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  column-gap: 8px;
+  overflow: hidden;
+}
+.st-testo h3 {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.st-testo > b {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.st-testo small,
+.st-testo ul {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--mute);
+}
+.st-testo small[class] {
+  font-weight: 600;
+}
+.st-testo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.st-testo li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.st-testo li i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.st-testo li .st-segno-fascia {
+  height: 9px;
+  opacity: 0.35;
+}
+.st-testo li .st-segno-barre {
+  height: 9px;
+}
+.st-testo li em {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.st-testo-corsia {
+  height: var(--corsia);
+  padding-top: 7px;
+}
+.st-testo-corsia span {
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--mute);
+}
+.st-testi .st-ferma,
+.st-pila .st-ferma {
+  height: 46px;
+  padding-top: 7px;
+}
+.st-testi .st-ferma small {
+  margin-top: -5px;
+  line-height: 1.2;
+}
+.st-pila .st-ferma::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--line-2);
+}
+.st-disegni {
+  position: relative;
+  min-width: 0;
+}
+.st-corsia {
+  position: relative;
+  height: var(--corsia);
+  border-bottom: 1px solid var(--line);
+}
+.st-evento {
+  position: absolute;
+  top: 11px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--e);
+}
+button.st-evento {
+  cursor: pointer;
+}
+button.st-evento::after {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
+button.st-evento:hover,
+.st-evento.st-scelto {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.st-punto {
+  width: 12px;
+  height: 12px;
+  top: 12px;
+  margin-left: -6px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.st-e-rilascio {
+  --e: var(--chart-3);
+}
+.st-e-scala {
+  --e: var(--chart-1);
+  opacity: 0.55;
+}
+.st-e-modifica {
+  --e: var(--chart-neutro);
+}
+.st-e-negata,
+.st-e-crit {
+  --e: var(--crit-pieno);
+}
+.st-e-warn {
+  --e: var(--warn-pieno);
+}
+.st-e-ok {
+  --e: var(--chart-2);
+}
+.st-e-info {
+  --e: var(--chart-1);
+}
+.st-e-off {
+  --e: var(--chart-neutro);
+}
+.st-niente {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  line-height: var(--corsia);
+  font-size: 13px;
+  color: var(--faint);
+}
+.st-pila {
+  position: relative;
+}
+.st-riga {
+  position: relative;
+  height: var(--alta);
+  border-bottom: 1px solid var(--line);
+  padding-top: 19px;
+}
+.st-riga svg {
+  display: block;
+}
+.st-griglia {
+  stroke: var(--chart-griglia);
+}
+.st-base {
+  stroke: var(--line-2);
+}
+.st-max {
+  font-size: 12px;
+  fill: var(--faint);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 4px;
+}
+.st-linea {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.st-linea-alta {
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.st-ponte {
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.6;
+}
+.st-fascia {
+  opacity: 0.16;
+}
+.st-foglio {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.st-foglio:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.st-linea-evento,
+.st-mirino,
+.st-scelta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.st-linea-evento {
+  width: 0;
+  border-left: 1px dashed var(--e);
+}
+.st-mirino {
+  width: 0;
+  border-left: 1px solid var(--ink);
+}
+.st-mirino span {
+  position: absolute;
+  top: 1px;
+  left: 6px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--panel);
+  font: 650 13px/19px var(--sans);
+  white-space: nowrap;
+}
+.st-mirino .st-sinistra {
+  left: auto;
+  right: 6px;
+}
+.st-scelta {
+  background: var(--brand);
+  opacity: 0.14;
+}
+.st-asse {
+  position: relative;
+  height: 27px;
+}
+.st-asse span {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  /* Sul telefono il testo sta sopra al suo disegno: la colonna a sinistra mangerebbe meta' schermo. */
+  .st {
+    --alta: 142px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-testi {
+    grid-area: 1 / 1;
+    border-right: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .st-disegni {
+    grid-area: 1 / 1;
+  }
+  .st-testo {
+    border-bottom-color: transparent;
+    padding-inline: 12px;
+  }
+  .st-riga {
+    padding-top: 69px;
+  }
+  .st-testo-corsia {
+    padding-top: 2px;
+  }
+  .st {
+    --corsia: 48px;
+  }
+  .st-corsia .st-evento {
+    top: 28px;
+  }
+  .st-corsia .st-niente {
+    line-height: 20px;
+    top: 25px;
+  }
+}

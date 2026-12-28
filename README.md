@@ -129,7 +129,7 @@ mai un servizio rosso:
 
 | Tag | Esempio | Dove si vede |
 |---|---|---|
-| `dadaguard:team` | `pagamenti` | colonna «di chi» e pannello del servizio |
+| `dadaguard:team` | `pagamenti` | colonna «di chi» e pagina del servizio |
 | `dadaguard:slack` | `#pagamenti-allarmi` | pannello, «Di chi è» |
 | `dadaguard:runbook` | `https://wiki.example.com/runbook` | pannello, «Di chi è» |
 | `dadaguard:slo` | `0.999` | disponibilità contro obiettivo e budget di errore |

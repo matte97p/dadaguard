@@ -29,7 +29,25 @@ export function resourceName(service) {
   }
 }
 
-export async function recentChanges(service, accounts, { hours = 24, limit = 15, t = (k) => k } = {}) {
+const MAX_PAGINE = 4
+
+// Gli eventi di CloudTrail che hanno cambiato qualcosa. `ReadOnly` lo scrive AWS; `AssumeRole` a volte risulta
+// scrittura, ma prendere un ruolo non cambia la risorsa. Puro.
+export function modificheVere(eventi = []) {
+  return (eventi ?? [])
+    .filter((e) => String(e.ReadOnly) !== 'true' && e.EventSource !== 'sts.amazonaws.com')
+    .map((e) => {
+      let errorCode = null
+      try {
+        errorCode = JSON.parse(e.CloudTrailEvent || '{}').errorCode ?? null
+      } catch {
+        /* payload non-JSON: ignora */
+      }
+      return { ts: e.EventTime, eventName: e.EventName, user: e.Username ?? null, source: e.EventSource ?? null, errorCode }
+    })
+}
+
+export async function recentChanges(service, accounts, { hours = 24, limit = 15, t = (k) => k, client = null } = {}) {
   const name = resourceName(service)
   if (!name) return { notApplicable: true }
   const acct = service.account ? accounts[service.account] : null
@@ -40,33 +58,31 @@ export async function recentChanges(service, accounts, { hours = 24, limit = 15,
     region: service.aws?.region ?? acct?.region,
   }
   try {
-    const ct = new CloudTrailClient(clientOpts(aws))
+    const ct = client ?? new CloudTrailClient(clientOpts(aws))
     const end = new Date()
     const start = new Date(end.getTime() - hours * 3600 * 1000)
-    const out = await ct.send(
-      new LookupEventsCommand({
-        LookupAttributes: [{ AttributeKey: 'ResourceName', AttributeValue: name }],
-        StartTime: start,
-        EndTime: end,
-        MaxResults: limit,
-      }),
-    )
-    const changes = (out.Events ?? []).map((e) => {
-      let errorCode = null
-      try {
-        errorCode = JSON.parse(e.CloudTrailEvent || '{}').errorCode ?? null
-      } catch {
-        /* payload non-JSON: ignora */
-      }
-      return {
-        ts: e.EventTime,
-        eventName: e.EventName,
-        user: e.Username ?? null,
-        source: e.EventSource ?? null,
-        errorCode,
-      }
-    })
-    return { changes }
+    // CloudTrail mescola le modifiche alle letture e ai permessi presi in prestito (`AssumeRole`), che su un cron
+    // sono una riga a ogni giro: si leggono altre pagine finche' le modifiche VERE bastano. Il tetto c'e' perche'
+    // LookupEvents regge due chiamate al secondo per account.
+    const changes = []
+    let NextToken
+    let pagine = 0
+    do {
+      const out = await ct.send(
+        new LookupEventsCommand({
+          LookupAttributes: [{ AttributeKey: 'ResourceName', AttributeValue: name }],
+          StartTime: start,
+          EndTime: end,
+          MaxResults: 50,
+          NextToken,
+        }),
+      )
+      changes.push(...modificheVere(out.Events))
+      NextToken = out.NextToken
+      pagine += 1
+    } while (NextToken && changes.length < limit && pagine < MAX_PAGINE)
+    // `parziale` = non si e' arrivati in fondo alla finestra: sotto l'ultima modifica letta puo' essercene altre.
+    return { changes: changes.slice(0, limit), parziale: Boolean(NextToken) || changes.length > limit }
   } catch (err) {
     return { error: cleanAwsReason(err, t) }
   }
