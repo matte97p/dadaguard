@@ -25,9 +25,23 @@ export const SURFACE_ACTIONS = {
 // la liveness STS. TTL breve così che, se sistemi una policy, la voce ricompaia in fretta.
 // Override: DADAGUARD_ACCESS_TTL_MS.
 const ACCESS_TTL_MS = Number(process.env.DADAGUARD_ACCESS_TTL_MS) || 120000
-const surfaceCache = new Map() // principalArn → { at, allowed: Set<action> | null }
+const surfaceCache = new Map() // principalArn + region → { at, allowed: Set<action> | null }
 
 const ALL_ACTIONS = [...new Set(Object.values(SURFACE_ACTIONS).flat())]
+
+// Cost Explorer e IAM rispondono da una region sola, qualunque sia quella dell'account.
+const isGlobal = (action) => /^(ce|iam):/.test(action)
+
+// Cosa simulare e in quale region. Molte organizzazioni vietano le region che non usano, con una policy che guarda
+// `aws:RequestedRegion`: senza dirgliela la simulazione risponde "negato" anche per letture che funzionano, e la voce
+// spariva dall'header.
+export function simulationsFor(aws, actions = ALL_ACTIONS) {
+  const regions = aws?.regions?.length ? aws.regions : [aws?.region ?? 'us-east-1']
+  return [
+    { region: 'us-east-1', actions: actions.filter(isGlobal) },
+    ...regions.map((region) => ({ region, actions: actions.filter((a) => !isGlobal(a)) })),
+  ].filter((s) => s.actions.length)
+}
 
 // STS GetCallerIdentity torna l'ARN della SESSIONE, ma SimulatePrincipalPolicy vuole l'ARN del
 // PRINCIPAL (ruolo/utente). Converte:
@@ -48,27 +62,34 @@ export function principalArnForSimulation(callerArn) {
 export async function probeSurfaces(aws, callerArn) {
   const principal = principalArnForSimulation(callerArn)
   if (!principal) return null
-  const hit = surfaceCache.get(principal)
+  // Senza una region dichiarata vale quella che sceglierebbe l'SDK, cioè quella che useranno le letture vere.
+  const region = aws.region ?? (await new IAMClient(clientOpts(aws)).config.region().catch(() => undefined))
+  const simulations = simulationsFor({ ...aws, region })
+  const key = [principal, ...simulations.map((s) => s.region)].join(' ')
+  const hit = surfaceCache.get(key)
   if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.allowed
   try {
     const iam = new IAMClient(clientOpts({ ...aws, region: 'us-east-1' })) // IAM è globale → us-east-1
     const allowed = new Set()
-    let marker
-    do {
-      const res = await iam.send(
-        new SimulatePrincipalPolicyCommand({ PolicySourceArn: principal, ActionNames: ALL_ACTIONS, Marker: marker }),
-      )
-      for (const r of res.EvaluationResults ?? []) {
-        if (r.EvalDecision === 'allowed') allowed.add(r.EvalActionName)
-      }
-      marker = res.IsTruncated ? res.Marker : undefined
-    } while (marker)
-    surfaceCache.set(principal, { at: Date.now(), allowed })
+    for (const { region, actions } of simulations) {
+      const ContextEntries = [{ ContextKeyName: 'aws:RequestedRegion', ContextKeyType: 'string', ContextKeyValues: [region] }]
+      let marker
+      do {
+        const res = await iam.send(
+          new SimulatePrincipalPolicyCommand({ PolicySourceArn: principal, ActionNames: actions, ContextEntries, Marker: marker }),
+        )
+        for (const r of res.EvaluationResults ?? []) {
+          if (r.EvalDecision === 'allowed') allowed.add(r.EvalActionName) // con più region ne basta una
+        }
+        marker = res.IsTruncated ? res.Marker : undefined
+      } while (marker)
+    }
+    surfaceCache.set(key, { at: Date.now(), allowed })
     return allowed
   } catch {
     // Tipico: il ruolo read-only non ha iam:SimulatePrincipalPolicy → non possiamo decidere: unknown.
     // Cachiamo anche il null: è un permesso che non arriverà, inutile ritentarlo a ogni refresh.
-    surfaceCache.set(principal, { at: Date.now(), allowed: null })
+    surfaceCache.set(key, { at: Date.now(), allowed: null })
     return null
   }
 }

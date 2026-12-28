@@ -35,6 +35,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un bucket non letto non è più un bucket pubblico** (28/12/2026). Se la lettura del Public Access Block era negata, la
+  pagina Sicurezza segnalava il bucket come senza blocco, con gravità alta. Ora dice che non l'ha letto e perché.
+- **L'header non nasconde più pagine che funzionano** (28/12/2026). Se l'organizzazione vieta alcune region,
+  l'autodiagnosi dei permessi dava per negate anche letture permesse, perché non diceva ad AWS in quale region.
 - **Gli esempi di ruolo IAM ora hanno tutti i permessi che servono** (28/12/2026). Ne mancavano 10 nell'esempio
   Terraform e 21 nella policy JSON, fra cui le regole dei load balancer, le build di CodeBuild, i budget e le anomalie
   di spesa: quelle parti restavano vuote. Tolti due permessi che nessuno usa. Chi ha copiato la policy la deve aggiornare.

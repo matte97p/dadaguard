@@ -15,7 +15,7 @@ import {
   ListMFADevicesCommand,
 } from '@aws-sdk/client-iam'
 import { SecretsManagerClient, ListSecretsCommand } from '@aws-sdk/client-secrets-manager'
-import { clientOpts } from './runtime/awsClient.js'
+import { cleanAwsReason, clientOpts } from './runtime/awsClient.js'
 import { makeT } from './i18n.js'
 import { parseStatements } from './iam.js'
 
@@ -122,6 +122,7 @@ export async function publicSurface(accounts, services, t = makeT()) {
         try {
           const s3 = new S3Client(clientOpts(awsFor(s, accounts)))
           let pub = false
+          let nonLetto = null
           try {
             const o = await s3.send(new GetBucketPolicyStatusCommand({ Bucket }))
             pub = Boolean(o.PolicyStatus?.IsPublic)
@@ -133,10 +134,15 @@ export async function publicSurface(accounts, services, t = makeT()) {
               const o = await s3.send(new GetPublicAccessBlockCommand({ Bucket }))
               const c = o.PublicAccessBlockConfiguration
               pub = c ? !(c.BlockPublicAcls && c.BlockPublicPolicy && c.IgnorePublicAcls && c.RestrictPublicBuckets) : true
-            } catch {
-              pub = true // nessun Public Access Block configurato
+            } catch (err) {
+              // Solo questo errore dice che il blocco non c'è. Un permesso negato o un rallentamento dicono che non lo
+              // sappiamo: chiamarlo "bucket senza blocco" sarebbe un allarme inventato.
+              if (err?.name === 'NoSuchPublicAccessBlockConfiguration') pub = true
+              else nonLetto = cleanAwsReason(err, t)
             }
           }
+          if (nonLetto)
+            findings.push({ category: 'public', severity: 'info', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3PabUnread', { reason: nonLetto }), link: { view: 'resource', account: s.account?.key, needle: s.name } })
           if (pub)
             findings.push({ category: 'public', severity: 'high', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3NoPab'), link: { view: 'resource', account: s.account?.key, needle: s.name } })
         } catch {

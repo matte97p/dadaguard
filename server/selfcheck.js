@@ -20,7 +20,7 @@ export async function selfCheck(accounts, t = (k) => k, publicUrl = null) {
   const entries = Object.entries(accounts ?? {})
   const results = await Promise.all(
     entries.map(async ([key, a]) => {
-      const aws = { profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: a.region }
+      const aws = { profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: a.region, regions: a.regions }
       try {
         const sts = new STSClient(clientOpts(aws))
         const id = await sts.send(new GetCallerIdentityCommand({}))
