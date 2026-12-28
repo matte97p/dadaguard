@@ -312,6 +312,13 @@ a.ca-pieno {
 .ca-x:hover {
   background: rgba(0, 0, 0, 0.14);
 }
+/* Col dito serve un bersaglio piu' grande. */
+@media (max-width: 860px) {
+  .ca-x {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
 .ca > header h2 {
   margin: 8px 0 2px;
   font-weight: 700;

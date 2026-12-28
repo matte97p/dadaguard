@@ -41,8 +41,8 @@ const Disegno = memo(function Disegno({ g, serie, w, h, formato, massimoFisso })
   const lb = Math.max(1, banda - (banda > 5 ? 2 : 1))
   return (
     <svg width={w} height={h} aria-hidden="true">
-      <line x1="0" x2={w} y1={su} y2={su} className="st-griglia" />
-      <line x1="0" x2={w} y1={(h + su) / 2} y2={(h + su) / 2} className="st-griglia" />
+      <line x1="0" x2={w} y1={su} y2={su} className="gx-griglia" />
+      <line x1="0" x2={w} y1={(h + su) / 2} y2={(h + su) / 2} className="gx-griglia" />
       {pile.map((p) =>
         p.pezzi.map((q) => {
           if (!q.v) return null
@@ -55,20 +55,20 @@ const Disegno = memo(function Disegno({ g, serie, w, h, formato, massimoFisso })
         .filter((s) => s.forma === 'fascia')
         .map((s) => (
           <g key={s.k}>
-            <path d={percorsoBanda(s.valori, serie.find((q) => q.k === s.sotto)?.valori ?? [], x, y)} fill={s.colore} className="st-fascia" />
-            <path d={percorso(s.valori, x, y)} stroke={s.colore} className="st-linea st-linea-alta" />
+            <path d={percorsoBanda(s.valori, serie.find((q) => q.k === s.sotto)?.valori ?? [], x, y)} fill={s.colore} className="gx-fascia" />
+            <path d={percorso(s.valori, x, y)} stroke={s.colore} className="gx-linea gx-linea-alta" />
           </g>
         ))}
       {linee
         .filter((s) => s.forma === 'linea')
         .map((s) => (
           <g key={s.k}>
-            <path d={percorsoPonti(s.valori, x, y)} stroke={s.colore} className="st-linea st-ponte" />
-            <path d={percorso(s.valori, x, y)} stroke={s.colore} className="st-linea" />
+            <path d={percorsoPonti(s.valori, x, y)} stroke={s.colore} className="gx-linea gx-ponte" />
+            <path d={percorso(s.valori, x, y)} stroke={s.colore} className="gx-linea" />
           </g>
         ))}
-      <line x1="0" x2={w} y1={h - 0.5} y2={h - 0.5} className="st-base" />
-      <text x="0" y={su - 1} dy="10" className="st-max">
+      <line x1="0" x2={w} y1={h - 0.5} y2={h - 0.5} className="gx-base" />
+      <text x="0" y={su - 1} dy="10" className="gx-max">
         {formato(hi)}
       </text>
     </svg>
@@ -138,23 +138,23 @@ export default function Strisce({ griglia: g, righe = [], corsie = [], scelta = 
     onBlur: () => setI(null),
   }
   return (
-    <div className="st" data-view="strisce">
-      <div className="st-testi">
+    <div className="gx" data-view="strisce">
+      <div className="gx-testi">
         {corsie.map((c) => (
-          <div key={c.k} className="st-testo st-testo-corsia">
+          <div key={c.k} className="gx-testo gx-testo-corsia">
             <h3>{c.titolo}</h3>
             {c.numero && <span>{c.numero}</span>}
           </div>
         ))}
         {righe.map((r) => (
-          <div key={r.k} className={`st-testo ${r.ferma ? 'st-ferma' : ''}`} data-striscia={r.k}>
+          <div key={r.k} className={`gx-testo ${r.ferma ? 'gx-ferma' : ''}`} data-striscia={r.k}>
             <h3>{r.titolo}</h3>
             <b className={r.tono && i == null ? `ui-t-${r.tono}` : undefined}>{i == null ? r.numero : r.formato(valoreGuida(r, i))}</b>
             {r.serie.length > 1 && !r.ferma ? (
               <ul>
                 {r.serie.map((s) => (
                   <li key={s.k}>
-                    <i className={`st-segno-${s.forma}`} style={{ '--c': s.colore }} />
+                    <i className={`gx-segno-${s.forma}`} style={{ '--c': s.colore }} />
                     {r.nomi[s.k]}
                     {i != null && <em>{r.formato(s.valori[i])}</em>}
                   </li>
@@ -165,9 +165,9 @@ export default function Strisce({ griglia: g, righe = [], corsie = [], scelta = 
           </div>
         ))}
       </div>
-      <div className="st-disegni" ref={ref}>
+      <div className="gx-disegni" ref={ref}>
         {corsie.map((c) => (
-          <div key={c.k} className="st-corsia">
+          <div key={c.k} className="gx-corsia">
             {c.segni.map((s) => {
               const a = Math.max(0, xt(s.da))
               const lungo = s.a != null ? Math.max(5, Math.min(w, xt(s.a)) - a) : null
@@ -176,7 +176,7 @@ export default function Strisce({ griglia: g, righe = [], corsie = [], scelta = 
                 <Che
                   key={s.k}
                   type={s.onScegli ? 'button' : undefined}
-                  className={`st-evento st-e-${s.tono}${lungo == null ? ' st-punto' : ''}${s.scelto ? ' st-scelto' : ''}`}
+                  className={`gx-evento gx-e-${s.tono}${lungo == null ? ' gx-punto' : ''}${s.scelto ? ' gx-scelto' : ''}`}
                   style={{ left: a, width: lungo ?? undefined }}
                   title={s.testo}
                   aria-label={s.testo}
@@ -184,27 +184,27 @@ export default function Strisce({ griglia: g, righe = [], corsie = [], scelta = 
                 />
               )
             })}
-            {!c.segni.length && <span className="st-niente">{c.vuoto}</span>}
+            {!c.segni.length && <span className="gx-niente">{c.vuoto}</span>}
           </div>
         ))}
-        <div className="st-pila">
+        <div className="gx-pila">
           {righe.map((r) => (
-            <div key={r.k} className={`st-riga ${r.ferma ? 'st-ferma' : ''}`}>
-              {r.ferma ? null : r.serie.every((s) => s.nonLetta) ? <span className="st-niente">{vuoto}</span> : <Disegno g={g} serie={r.serie} w={w} h={72} formato={r.formato} massimoFisso={r.massimoFisso} />}
+            <div key={r.k} className={`gx-riga ${r.ferma ? 'gx-ferma' : ''}`}>
+              {r.ferma ? null : r.serie.every((s) => s.nonLetta) ? <span className="gx-niente">{vuoto}</span> : <Disegno g={g} serie={r.serie} w={w} h={72} formato={r.formato} massimoFisso={r.massimoFisso} />}
             </div>
           ))}
           {linee.map((s) => (
-            <i key={s.k} className={`st-linea-evento st-e-${s.tono}`} style={{ left: xt(s.da) }} />
+            <i key={s.k} className={`gx-linea-evento gx-e-${s.tono}`} style={{ left: xt(s.da) }} />
           ))}
-          {xa != null && <i className="st-scelta" style={{ left: xt(xa), width: Math.max(2, xt(xb) - xt(xa)) }} />}
+          {xa != null && <i className="gx-scelta" style={{ left: xt(xa), width: Math.max(2, xt(xb) - xt(xa)) }} />}
           {i != null && (
-            <i className="st-mirino" style={{ left: xt(tempo(i) + g.passoMs / 2) }}>
-              <span className={i > g.punti / 2 ? 'st-sinistra' : undefined}>{ora(tempo(i), lang, giorno)}</span>
+            <i className="gx-mirino" style={{ left: xt(tempo(i) + g.passoMs / 2) }}>
+              <span className={i > g.punti / 2 ? 'gx-sinistra' : undefined}>{ora(tempo(i), lang, giorno)}</span>
             </i>
           )}
-          <div className="st-foglio" tabIndex={0} role="group" aria-label={etichetta} {...foglio} />
+          <div className="gx-foglio" tabIndex={0} role="group" aria-label={etichetta} {...foglio} />
         </div>
-        <div className="st-asse">
+        <div className="gx-asse">
           {tacc.map((k) => (
             <span key={k.t} style={{ left: xt(k.t) }}>
               {k.label}

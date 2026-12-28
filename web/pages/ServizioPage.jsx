@@ -340,7 +340,7 @@ function Successo({ dati, t, ora }) {
         {voci.slice(0, tutte ? undefined : 8).map((v, i) => (
           <li key={`${v.ts}${i}`}>
             <time>{ora(v.ts)}</time>
-            <i className={`st-e-${v.tipo === 'evento' ? 'off' : v.tipo}`} aria-hidden="true" />
+            <i className={`gx-e-${v.tipo === 'evento' ? 'off' : v.tipo}`} aria-hidden="true" />
             <span>
               {v.tipo !== 'evento' && <b>{t(`sv.segno.${v.tipo}`)}</b>} <span className={v.tipo === 'evento' ? undefined : 'ui-mono'}>{v.testo}</span>
               {(v.chi || v.errore) && <small> {[v.chi, v.errore].filter(Boolean).join(' · ')}</small>}
