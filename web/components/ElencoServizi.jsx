@@ -86,7 +86,7 @@ function Riga({ r, famiglie, ambigue, onApri, quando, t, lang }) {
             <Colonnine valori={m.serie} />
             <b>{valoreCorto(m.richieste, 'n', lang)}</b>
           </span>
-          <span className="sl-num" data-et={t('sl.errori')}>
+          <span className={`sl-num ${m.livello ? 'sl-alti' : ''}`} data-et={t('sl.errori')}>
             <b className={m.livello ? `ui-t-${m.livello}` : undefined}>{m.tasso == null ? '-' : quotaCorta(m.tasso, lang)}</b>
             {m.errori > 0 && <small>{valoreCorto(m.errori, 'n', lang)}</small>}
           </span>

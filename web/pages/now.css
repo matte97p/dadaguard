@@ -175,11 +175,15 @@
 }
 
 /* ── il resto ── */
+.no-g-warn > details > summary {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 .no-resto details + details,
 .no-resto details + .no-sani {
   border-top: 1px solid var(--line);
 }
-.no-resto summary {
+:is(.no-resto, .no-gruppo) summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -190,20 +194,20 @@
   cursor: pointer;
   list-style: none;
 }
-.no-resto summary::-webkit-details-marker {
+:is(.no-resto, .no-gruppo) summary::-webkit-details-marker {
   display: none;
 }
 .no-resto summary:hover {
   background: var(--hover);
 }
-.no-resto summary .anticon {
+:is(.no-resto, .no-gruppo) summary .anticon {
   color: var(--faint);
   font-size: 13px;
 }
-.no-resto details[open] summary .anticon {
+:is(.no-resto, .no-gruppo) details[open] summary .anticon {
   transform: rotate(180deg);
 }
-.no-resto details[open] > ul {
+:is(.no-resto, .no-gruppo) details[open] > ul {
   border-top: 1px solid var(--line);
 }
 .no-sani {
@@ -269,24 +273,43 @@
 }
 
 @media (max-width: 860px) {
+  /* Dove e cosa succede, su due righe: cosa fare e di chi e' stanno nella pagina che si apre col tocco. */
   .no-cosa {
-    padding: 13px 16px;
+    padding: 11px 16px;
     gap: 4px 12px;
   }
-  /* Ambiente e team sotto il nome: accanto toglievano spazio alla frase. */
-  .no-cosa {
-    grid-template-columns: 34px minmax(0, 1fr);
+  .no-fare,
+  .no-dove span + span {
+    display: none;
   }
-  .no-dove {
-    grid-column: 2;
+  /* La frase ha tutta la riga sotto al nome e all'ambiente. */
+  .no-testo {
+    display: contents;
+  }
+  .no-cosa > .ui-kicon {
+    grid-row: 1 / 3;
+  }
+  .no-frase {
+    grid-column: 2 / -1;
     grid-row: 2;
-    display: flex;
-    gap: 6px;
   }
-  .no-dove span + span::before {
-    content: '· ';
+  .no-frase small {
+    white-space: nowrap;
+  }
+  .no-elenco {
+    gap: 14px;
+  }
+  /* «7 cose rotte» e' scritto subito sopra: il titolo resta per chi ascolta la pagina. */
+  .no-g-crit > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .no-gruppo > h2,
+  .no-gruppo > details > summary,
   .no-resto summary,
   .no-sani,
   .no-tutte {

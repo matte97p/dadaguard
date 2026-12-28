@@ -642,7 +642,7 @@ export default function App() {
     <div className="ui-shell">
       {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
           con mezzo schermo su ogni pagina. */}
-      {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
+      {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')} <span>{t('shell.demoProva')}</span></div>}
       <SessioneScaduta errore={error} t={t} />
       <Testata
         posti={posti}

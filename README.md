@@ -104,6 +104,9 @@ In alto si sceglie l'ambiente, nelle pagine che si dividono per ambiente. Tutti 
 qualcuno: [come si fa](deploy/CLOUDFLARE_ZERO_TRUST.md#6-chi-vede-soldi-e-accessi-facoltativo). `⌘K` salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
 anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
 
+**Sul telefono** si vede prima quello che è rotto, due righe per cosa. Un tocco apre cosa succede e cosa fare; il resto
+(da guardare, grafici, log) è chiuso e si apre quando serve. L'ambiente si sceglie dalla tendina in alto.
+
 **Come app sul telefono.** Su iPhone apri la dashboard in Safari, tocca Condividi e poi «Aggiungi alla schermata Home»:
 si apre a schermo intero, con la sua icona. Serve HTTPS. L'app ha una sessione sua, quindi il login si rifà la prima
 volta. Se davanti c'è un proxy con login e al posto dell'icona compare una foto della pagina, lascia passare senza

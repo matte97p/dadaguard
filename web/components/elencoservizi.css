@@ -200,38 +200,39 @@
     gap: 14px;
   }
 }
-/* Sul telefono la riga diventa una scheda: nome, cosa succede, poi i numeri con la loro etichetta. */
+/* Sul telefono una riga dice chi e' e, se c'e' un guaio, quale. I numeri stanno nella pagina del servizio: qui
+   resta solo la quota di errori, quando e' alta. */
 @media (max-width: 860px) {
   .sl-testa {
     display: none;
   }
   .sl-riga {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 12px;
-    padding: 13px 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 10px 16px;
   }
-  .sl-riga > .sl-nome,
   .sl-riga > .sl-cosa,
   .sl-senza > .sl-cosa {
     grid-column: 1 / -1;
+    grid-row: 2;
+    padding-left: 44px;
   }
-  .sl-cosa {
-    padding-left: 46px;
+  .sl-riga > .sl-num:not(.sl-alti),
+  .sl-cosa > span,
+  .sl-cosa:not(:has(> b)),
+  .sl-num small,
+  .sl-freccia,
+  .sl-comandi > .sl-periodo {
+    display: none;
   }
-  .sl-num {
-    justify-items: start;
-    align-items: start;
-    align-content: start;
+  .sl-alti {
+    justify-items: end;
     gap: 0;
   }
-  .sl-num::before {
+  .sl-alti::before {
     content: attr(data-et);
     font-size: 13px;
     color: var(--mute);
-  }
-  .sl-rilascio,
-  .sl-freccia {
-    display: none;
   }
   .sl-comandi > .ui-seg {
     margin-left: 0;

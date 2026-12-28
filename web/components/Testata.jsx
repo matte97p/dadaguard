@@ -22,6 +22,9 @@ import { rangoLivello } from '../adattatori.js'
 // aprire tutto. Zero non si scrive, perche' uno «0» rosso si legge come un allarme.
 const ICONE = { now: HomeOutlined, mappa: ApartmentOutlined, tempo: ClockCircleOutlined, soldi: WalletOutlined, accessi: LockOutlined }
 
+const ALCUNI = '__alcuni__'
+const peggiore = (ambienti) => ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')
+
 export default function Testata({
   posti = [],
   posto,
@@ -73,7 +76,26 @@ export default function Testata({
             )
           })}
         </nav>
-        <button type="button" className="ui-cerca" data-view="cerca" onClick={onCerca}>
+        {/* Sul telefono l'ambiente e' una tendina sola: la fila di pillole costava una riga a ogni pagina. */}
+        {onAmbiente && (
+          <label className="ui-env-tel">
+            <Dot livello={ambienti.find((a) => a.key === ambiente)?.livello ?? peggiore(ambienti)} />
+            <select value={parziale ? ALCUNI : (ambiente ?? '')} aria-label={t('shell.ambiente')} onChange={(e) => onAmbiente(e.target.value || null)}>
+              <option value="">{t('shell.tuttiAmbienti')}</option>
+              {parziale && (
+                <option value={ALCUNI} disabled>
+                  {t('shell.alcuni')}
+                </option>
+              )}
+              {ambienti.map((a) => (
+                <option key={a.key} value={a.key}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button type="button" className="ui-cerca" data-view="cerca" aria-label={t('shell.cerca')} onClick={onCerca}>
           <SearchOutlined aria-hidden="true" />
           <span>{t('shell.cerca')}</span>
           <kbd>⌘K</kbd>
@@ -93,7 +115,7 @@ export default function Testata({
         {onAmbiente && (
           <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
             <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
-              <Dot livello={ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')} />
+              <Dot livello={peggiore(ambienti)} />
               {t('shell.tutti')}
             </button>
             {ambienti.map((a) => (

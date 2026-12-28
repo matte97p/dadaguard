@@ -1143,13 +1143,64 @@
     line-height: 16px;
     padding: 0 5px;
   }
+  /* La ricerca e' un'icona, e l'ambiente una tendina: cosi' la testata e' una riga sola in ogni pagina. */
   .ui-cerca {
-    width: auto;
-    flex: 1;
-    margin-left: 4px;
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+    background: transparent;
+    font-size: 19px;
   }
-  .ui-cerca kbd {
+  .ui-cerca :is(kbd, span:not(.anticon)),
+  .ui-barra:has(.ui-env-tel) .ui-logo > span,
+  .ui-envs,
+  .ui-demo span {
     display: none;
+  }
+  .ui-barra {
+    gap: 6px;
+  }
+  .ui-env-tel {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: 8px;
+    background: var(--notte-2);
+  }
+  .ui-env-tel .ui-dot {
+    position: absolute;
+    left: 12px;
+    pointer-events: none;
+  }
+  .ui-env-tel::after {
+    content: '';
+    position: absolute;
+    right: 13px;
+    width: 7px;
+    height: 7px;
+    border: solid var(--notte-mute);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+    pointer-events: none;
+  }
+  .ui-env-tel select {
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+    height: 40px;
+    border: 0;
+    border-radius: 8px;
+    padding: 0 32px 0 30px;
+    background: transparent;
+    color: var(--notte-ink);
+    font: inherit;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+  .ui-env-tel option {
+    color: #111;
+    background: #fff;
   }
   .ui-pref-menu > .ui-pref-aggiorna {
     display: grid;
@@ -1160,10 +1211,13 @@
   }
   .ui-viste {
     flex-wrap: wrap;
-    padding: 10px var(--bordo) 0;
+    padding: 0 var(--bordo);
+    min-height: 0;
   }
-  .ui-viste-voci,
-  .ui-envs {
+  .ui-viste-voci:has(button) {
+    padding-top: 10px !important;
+  }
+  .ui-viste-voci {
     flex: 1 1 100%;
     margin: 0 calc(var(--bordo) * -1);
     padding: 0 var(--bordo);
@@ -1175,7 +1229,7 @@
   }
   .ui-main {
     padding-bottom: 28px;
-    gap: 20px;
+    gap: 14px;
   }
   .ui-demo {
     padding: 6px var(--bordo);
@@ -1187,7 +1241,7 @@
     padding-right: var(--bordo);
   }
   .ui-verdetto-testo {
-    padding: 14px 0 18px;
+    padding: 12px 0 14px;
   }
   .ui-verdetto-extra {
     margin: -6px 0 16px;
@@ -1805,6 +1859,55 @@
   .ui-x {
     min-width: 40px;
   }
+}
+
+/* La tendina degli ambienti c'e' solo sul telefono: sopra bastano le pillole. */
+@media (min-width: 861px) {
+  .ui-env-tel {
+    display: none;
+  }
+}
+
+/* Un pezzo di pagina chiuso dietro il suo nome (Piega.jsx): esiste solo sotto gli 860px. */
+.ui-piega > button {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 16px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  text-align: left;
+}
+.ui-piega > button small {
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 400;
+}
+.ui-piega > button .anticon {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 13px;
+}
+.ui-piega > button[aria-expanded='true'] .anticon {
+  transform: rotate(180deg);
+}
+.ui-piega > div:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 10px;
+}
+/* Il nome e' gia' sul bottone. */
+.ui-piega > div > section > h2,
+.ui-piega .el > header > h2 {
+  display: none;
 }
 
 /* Un campo e il suo bottone, in una finestra. */

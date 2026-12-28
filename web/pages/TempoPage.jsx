@@ -115,6 +115,7 @@ function Elenco({ tipo, params, scrivi, services, deploys, accountFilter, refres
   const ore = ORE.includes(Number(params.get('ore'))) ? Number(params.get('ore')) : 24
   const mostra = mostraDaIndirizzo(params)
   const inOra = params.get('ordine') === 'tempo'
+  const [comandi, setComandi] = useState(false)
   const q = params.get('q') ?? ''
   const cercata = useFermo(q, ATTESA_CERCA)
   const servizi = useMemo(() => (params.get('service') ?? '').split(',').filter(Boolean), [params])
@@ -217,20 +218,24 @@ function Elenco({ tipo, params, scrivi, services, deploys, accountFilter, refres
       <div className="tl-comandi">
         <Tabs voci={MOSTRA.filter((k) => k !== 'mano' || conRilasci).map((k) => ({ key: k, label: t(`tl.mostra.${k}`), n: pronti ? conta[k] : null }))} attiva={mostra} onCambia={(k) => scrivi((p) => (p.delete('problems'), p.delete('status'), k === 'tutto' ? p.delete('mostra') : p.set('mostra', k)))} />
         <input type="search" className="tl-campo" value={q} placeholder={t(`tl.cerca.${tipo}`)} aria-label={t(`tl.cerca.${tipo}`)} onChange={(e) => scrivi((p) => (e.target.value ? p.set('q', e.target.value) : p.delete('q')))} />
+        {/* Solo sul telefono: ordine e periodo aspettano qui dietro, e l'elenco comincia subito. */}
+        <button type="button" className="ui-kbd tl-filtri" aria-expanded={comandi} onClick={() => setComandi((v) => !v)}>
+          {inOra || ore !== 24 ? t('svc.filtri.n', { n: Number(inOra) + Number(ore !== 24) }) : t('svc.filtri')}
+        </button>
         {servizi.map((s) => (
           <button key={s} type="button" className="ui-kbd tl-chip" title={t('rilasci.togliFiltro')} onClick={() => scrivi((p) => (servizi.length > 1 ? p.set('service', servizi.filter((x) => x !== s).join(',')) : p.delete('service')))}>
             {s} <span aria-hidden="true">×</span>
           </button>
         ))}
         {conCron && <Tag menu={cr.data?.filtriTag ?? {}} attivi={tag} scrivi={scrivi} t={t} />}
-        <div className="ui-seg tl-periodo" role="group" aria-label={t('tl.ordine')}>
+        <div className={`ui-seg tl-periodo ${comandi ? '' : 'tl-dietro'}`} role="group" aria-label={t('tl.ordine')}>
           {[false, true].map((x) => (
             <button key={String(x)} type="button" aria-pressed={inOra === x} onClick={() => scrivi((p) => (x ? p.set('ordine', 'tempo') : p.delete('ordine')))}>
               {t(x ? 'tl.ordine.tempo' : 'tl.ordine.stato')}
             </button>
           ))}
         </div>
-        <div className="ui-seg" role="group" aria-label={t('rilasci.finestra')}>
+        <div className={`ui-seg ${comandi ? '' : 'tl-dietro'}`} role="group" aria-label={t('rilasci.finestra')}>
           {ORE.map((o) => (
             <button key={o} type="button" aria-pressed={ore === o} onClick={() => scrivi((p) => (o === 24 ? p.delete('ore') : p.set('ore', String(o))))}>
               {t(`sl.finestra.${o}`)}

@@ -46,6 +46,11 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **La versione telefono è pensata per il telefono** (28/12/2026). Prima era quella del computer messa in colonna. Ora la
+  testata è una riga sola, con l'ambiente in una tendina. «Adesso» mostra solo quello che è rotto, due righe per cosa:
+  quello che è da guardare, la spesa e i grafici si aprono con un tocco. Nella pagina di un servizio si vede subito cosa
+  succede e cosa fare; grafici, log, istanze e scheda stanno chiusi sotto. Servizi, Tempo, Rilasci e Cron tengono ordine
+  e periodo dietro «Filtri». Sullo schermo largo non cambia niente.
 - **Soldi, Limiti, «Quanto si usa» e Accessi si aprono subito** (28/12/2026). Rileggevano AWS mentre uno aspettava, fino a
   dieci secondi. Ora il server consegna il giro precedente con la sua età, ne fa partire uno nuovo, e la pagina si
   aggiorna da sola dopo pochi secondi. Un dato più vecchio di dieci minuti si vede ma non regge un verdetto: la pagina
@@ -112,6 +117,8 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **I log coperti dalla scheda** (28/12/2026). Sotto i 1200 pixel la scheda «cosa succede» di un servizio restava ferma in
+  alto mentre la pagina scorreva, sopra i log che si volevano leggere.
 - **«Da chiudere» non è più verde se non ha potuto guardare** (28/12/2026). Con la sessione AWS scaduta o un permesso
   mancante i controlli di sicurezza fallivano in silenzio, e la pagina diceva «Nessuna porta aperta». Ora dice quali
   account non si sono letti e perché; `/api/security` li elenca in `unread`. Lo stesso vale per il portale AWS: una

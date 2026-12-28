@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { NonLetto, Verdetto, seTuttoLetto } from '../ui/index.js'
+import { NonLetto, Verdetto, seTuttoLetto, useSchermoLargo } from '../ui/index.js'
 import ElencoServizi from '../components/ElencoServizi.jsx'
 import FilterBar from '../components/FilterBar.jsx'
 import { matchesAny } from '../filters.js'
@@ -20,12 +20,13 @@ import { fmtAgo } from '../format.js'
 const RITMO = { 24: 5 * 60_000, 168: 30 * 60_000, 720: 30 * 60_000 }
 
 // L'avviso di una lettura fallita non si chiude: un account che non si e' potuto leggere non e' un account vuoto.
+// Sul telefono resta la frase, e l'elenco si apre con un tocco.
 function NonLetti({ problemi = [], t }) {
+  const largo = useSchermoLargo()
   if (!problemi.length) return null
   const errori = problemi.flatMap((p) => (p.problems ?? []).filter((x) => x.err).map((x) => ({ k: `${p.account}/${p.region}/${x.what}`, testo: `${p.account} · ${x.what}: ${x.err}` })))
-  return (
-    <div className="ui-readwarn" role="status">
-      <b>{t('svc.nonLeggibili', { n: problemi.length })}</b>{' '}
+  const dettaglio = (
+    <>
       {problemi.map((p) => `${p.account}${p.region ? ` (${p.region})` : ''}: ${(p.problems ?? []).map((x) => x.what).join(', ')}`).join(' · ')}. {t('svc.nonLeggibiliSotto')}
       {errori.length > 0 && (
         <details>
@@ -35,6 +36,23 @@ function NonLetti({ problemi = [], t }) {
               {e.testo}
             </div>
           ))}
+        </details>
+      )}
+    </>
+  )
+  const titolo = <b>{t('svc.nonLeggibili', { n: problemi.length })}</b>
+  return (
+    <div className="ui-readwarn" role="status">
+      {largo ? (
+        <>
+          {titolo} {dettaglio}
+        </>
+      ) : (
+        <details>
+          <summary>
+            {titolo} {[...new Set(problemi.map((p) => p.account))].join(', ')}
+          </summary>
+          {dettaglio}
         </details>
       )}
     </div>
@@ -102,7 +120,7 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
             {t('sl.togli')}
           </button>
         )}
-        <div className="ui-seg" role="group" aria-label={t('sl.finestra')}>
+        <div className={`ui-seg ${tendine ? '' : 'sl-periodo'}`} role="group" aria-label={t('sl.finestra')}>
           {FINESTRE.map((o) => (
             <button key={o} type="button" aria-pressed={ore === o} onClick={() => scrivi((p) => (o === 24 ? p.delete('ore') : p.set('ore', String(o))))}>
               {t(`sl.finestra.${o}`)}
