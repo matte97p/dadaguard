@@ -1320,6 +1320,7 @@ const STRINGS = {
     'discover.autoDesc':
       '{n} {n#servizio scoperto#servizi scoperti} in automatico dai tuoi account AWS (nessun services.yaml). Crea services.yaml per fissare la watchlist, le versioni attese e gli account.',
 
+    'dato.vecchio': 'Sto rileggendo: questi dati sono di {quando}',
     'health.title': 'Connessione agli account',
     'health.desc':
       'Dadaguard riesce a leggere ogni account? Da un account rosso non arriva nessun dato, quindi i suoi servizi risultano «sconosciuti».',
@@ -2952,6 +2953,7 @@ const STRINGS = {
     'discover.autoDesc':
       '{n} {n#service#services} auto-discovered from your AWS accounts (no services.yaml). Create a services.yaml to pin the watchlist, expected versions and accounts.',
 
+    'dato.vecchio': 'Reading again: this data is from {quando}',
     'health.title': 'Account connectivity',
     'health.desc':
       'Can Dadaguard read every account? A red account sends no data, so its services show as “unknown”.',

@@ -30,7 +30,7 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
   useEffect(() => {
     let vivo = true
     setR({})
-    const prendi = (k, url) => leggi(url).then((x) => vivo && setR((p) => ({ ...p, [k]: x })))
+    const prendi = (k, url) => leggi(url, (x) => vivo && (setR((p) => ({ ...p, [k]: x })), true))
     prendi('mappa', '/api/accessi/mappa?ore=168')
     prendi('sso', '/api/iam/sso')
     prendi('policies', `/api/iam/policies?lang=${lang ?? ''}`)
@@ -65,7 +65,8 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
 
   const admin = chi.persone.filter((p) => p.admin.length).length
   const muta = r.sso?.errore && r.mappa?.errore
-  const verdetto = chi.persone.length
+  // Con una fonte sola il conto e' parziale: il numero si dice quando ci sono tutte e due.
+  const verdetto = chi.persone.length && r.sso && r.mappa
     ? { forte: t('iam.v.persone', { n: chi.persone.length }), resto: admin ? `, ${t('iam.v.admin', { n: admin })}` : null }
     : !r.sso || !r.mappa
       ? { resto: t('iam.loading') }

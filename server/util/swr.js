@@ -17,9 +17,16 @@
 // ⚠️ Il primo giro (nessun dato in cache) si aspetta: consegnare `null` per non far aspettare vorrebbe
 // dire mostrare una dashboard vuota che sembra un guasto. Per quel caso c'è `publish`, con cui chi ha
 // già calcolato lo stato per altri motivi riempie la cache prima che arrivi qualcuno.
-export function swrCache({ ttlMs, compute, now = () => Date.now(), onError = () => {} }) {
+//
+// `incompleto(value)`: un giro con dentro una lettura fallita (un account senza sessione, un permesso che manca) si
+// consegna, ma vale solo mezzo minuto. Tenerlo quanto un giro buono mostrerebbe l'errore di prima a guasto risolto.
+const INCOMPLETO_MS = 30_000
+// `aspettaDopoErrore`: se il giro dietro le spalle e' fallito, il prossimo che chiede lo aspetta e riceve l'errore. Senza,
+// un account che non risponde piu' continuerebbe a mostrare il giro buono di ieri, con la pagina che «sta rileggendo».
+export function swrCache({ ttlMs, compute, incompleto = () => false, aspettaDopoErrore = false, now = () => Date.now(), onError = () => {} }) {
   const store = new Map() // chiave → { at, value }
   const inflight = new Map() // chiave → promessa del ricalcolo in corso
+  const falliti = new Set() // chiavi il cui ultimo ricalcolo dietro le spalle e' andato male
 
   // Un ricalcolo per chiave: due schede aperte insieme non pagano due volte, e il watchdog che
   // pubblica nel mezzo non ne fa partire un terzo.
@@ -30,6 +37,7 @@ export function swrCache({ ttlMs, compute, now = () => Date.now(), onError = () 
       .then(() => compute(key))
       .then((value) => {
         store.set(key, { at: now(), value })
+        falliti.delete(key)
         return value
       })
       .finally(() => inflight.delete(key))
@@ -43,15 +51,18 @@ export function swrCache({ ttlMs, compute, now = () => Date.now(), onError = () 
     async get(key, { fresh = false } = {}) {
       const hit = store.get(key)
       // «Aggiorna» deve poter dire la verità: aspetta, altrimenti aggiorna niente.
-      if (fresh || !hit) {
+      if (fresh || !hit || (aspettaDopoErrore && falliti.has(key))) {
         const value = await refresh(key)
         return { value, at: store.get(key)?.at ?? now(), stale: false, computed: true }
       }
       const eta = now() - hit.at
-      if (eta >= ttlMs) {
+      if (eta >= (incompleto(hit.value) ? Math.min(ttlMs, INCOMPLETO_MS) : ttlMs)) {
         // Fire and forget CON il catch: un ricalcolo che fallisce non deve diventare una promessa
         // non gestita, e soprattutto non deve buttare il dato buono che stiamo consegnando.
-        refresh(key).catch((err) => onError(err, key))
+        refresh(key).catch((err) => {
+          falliti.add(key)
+          onError(err, key)
+        })
         return { value: hit.value, at: hit.at, stale: true, computed: false }
       }
       return { value: hit.value, at: hit.at, stale: false, computed: false }
@@ -71,6 +82,7 @@ export function swrCache({ ttlMs, compute, now = () => Date.now(), onError = () 
     clear() {
       store.clear()
       inflight.clear()
+      falliti.clear()
     },
   }
 }
@@ -85,14 +97,14 @@ export function swrCache({ ttlMs, compute, now = () => Date.now(), onError = () 
 // giro intero quasi ogni volta. `/api/status`, passato a questa cache il 31/08, nello stesso periodo
 // rispondeva in 47 millisecondi.
 //
-// Risponde `{ value, at }`: `at` è quando il dato è stato calcolato, che la pagina deve poter mostrare
+// Risponde `{ value, at, stale }`: `at` è quando il dato è stato calcolato, che la pagina deve poter mostrare
 // (vedi `publishAge` in index.js), perché servire un dato vecchio senza dirlo è mentire.
-export function swrMemo({ ttlMs, now = () => Date.now(), onError = () => {} }) {
+export function swrMemo({ ttlMs, incompleto, aspettaDopoErrore, now = () => Date.now(), onError = () => {} }) {
   const fns = new Map() // chiave → l'ultima funzione che la calcola
-  const cache = swrCache({ ttlMs, now, onError, compute: (key) => fns.get(key)() })
+  const cache = swrCache({ ttlMs, incompleto, aspettaDopoErrore, now, onError, compute: (key) => fns.get(key)() })
   return async (key, fn, opts) => {
     fns.set(key, fn)
-    const { value, at } = await cache.get(key, opts)
-    return { value, at }
+    const { value, at, stale } = await cache.get(key, opts)
+    return { value, at, stale }
   }
 }

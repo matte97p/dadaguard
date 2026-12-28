@@ -32,7 +32,7 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
   useEffect(() => {
     let vivo = true
     setR(NIENTE)
-    const prendi = (k, url) => leggi(url).then((x) => vivo && setR((p) => ({ ...p, [k]: x })))
+    const prendi = (k, url) => leggi(url, (x) => vivo && (setR((p) => ({ ...p, [k]: x })), true))
     if (costi) {
       prendi('costi', `/api/costs?month=${meseCorrente()}&type=all&lang=${lang}`)
       prendi('budgets', `/api/budgets?lang=${lang ?? ''}`)

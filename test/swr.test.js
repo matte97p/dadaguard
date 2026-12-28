@@ -164,13 +164,47 @@ test('swrMemo: ogni chiave la sua funzione, e a scadenza consegna il vecchio sen
     if (giri === 2) await new Promise((r) => (sblocca = r))
     return `deploy-${giri}`
   }
-  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-1', at: 0 })
-  assert.deepEqual(await memo('topologia', async () => 'mappa'), { value: 'mappa', at: 0 })
+  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-1', at: 0, stale: false })
+  assert.deepEqual(await memo('topologia', async () => 'mappa'), { value: 'mappa', at: 0, stale: false })
   adesso = 1500
   // Il giro nuovo è in volo e non finisce: se la risposta arriva lo stesso, nessuno lo aspetta.
-  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-1', at: 0 })
+  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-1', at: 0, stale: true })
   assert.equal(giri, 2)
   sblocca()
   await new Promise((r) => setImmediate(r))
-  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-2', at: 1500 })
+  assert.deepEqual(await memo('deploys:it:24', lento), { value: 'deploy-2', at: 1500, stale: false })
+})
+
+test('swr: un giro con una lettura fallita vale mezzo minuto, non quanto uno buono', async () => {
+  let adesso = 0
+  let giri = 0
+  const cache = swrCache({ ttlMs: 600_000, now: () => adesso, incompleto: (v) => Boolean(v.errore), compute: async () => (++giri === 1 ? { errore: 'sessione scaduta' } : { ok: true }) })
+  await cache.get('it')
+  adesso = 29_000
+  assert.equal((await cache.get('it')).stale, false)
+  adesso = 31_000
+  assert.equal((await cache.get('it')).stale, true)
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual((await cache.get('it')).value, { ok: true })
+  adesso = 200_000
+  assert.equal((await cache.get('it')).stale, false)
+  assert.equal(giri, 2)
+})
+
+test('swr: se il giro dietro le spalle fallisce, chi lo ha chiesto riceve l errore e non il dato di ieri', async () => {
+  let adesso = 0
+  let rotto = false
+  const compute = async () => {
+    if (rotto) throw new Error('sessione scaduta')
+    return 'buono'
+  }
+  const cache = swrCache({ ttlMs: 1000, now: () => adesso, compute, aspettaDopoErrore: true })
+  await cache.get('it')
+  rotto = true
+  adesso = 1500
+  assert.equal((await cache.get('it')).value, 'buono')
+  await new Promise((r) => setImmediate(r))
+  await assert.rejects(cache.get('it'), /sessione scaduta/)
+  rotto = false
+  assert.equal((await cache.get('it')).stale, false)
 })

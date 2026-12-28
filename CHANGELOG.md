@@ -46,6 +46,11 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Soldi, Limiti, «Quanto si usa» e Accessi si aprono subito** (28/12/2026). Rileggevano AWS mentre uno aspettava, fino a
+  dieci secondi. Ora il server consegna il giro precedente con la sua età, ne fa partire uno nuovo, e la pagina si
+  aggiorna da sola dopo pochi secondi. Un dato più vecchio di dieci minuti si vede ma non regge un verdetto: la pagina
+  dice «sto rileggendo», mai «tutto in ordine». Se la rilettura fallisce si vede l'errore, non il dato di ieri. Chi
+  avvisa su Slack continua a leggere dati freschi. Dopo un rilascio queste letture si preparano da sole.
 - **Via la libreria grafica antd** (28/12/2026). Restava in tre pezzi vecchi: i filtri di Servizi, «Connessione agli
   account» e «Scopri servizi». Ora usano gli stessi componenti del resto. I filtri sono pillole tutte in vista, invece
   di sette tendine; «Solo problemi» sta con loro e conta nel numero sul bottone «Filtri». Il browser scarica circa

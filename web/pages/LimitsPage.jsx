@@ -25,7 +25,7 @@ export default function LimitsPage({ accountLabels, concessa = () => true, t = (
   useEffect(() => {
     let vivo = true
     setR({})
-    const prendi = (k, url) => leggi(url).then((x) => vivo && setR((p) => ({ ...p, [k]: x })))
+    const prendi = (k, url) => leggi(url, (x) => vivo && (setR((p) => ({ ...p, [k]: x })), true))
     if (costi) prendi('budgets', `/api/budgets?lang=${lang}`)
     if (quote) prendi('quote', `/api/quotas?lang=${lang}`)
     if (freetier) prendi('freetier', `/api/freetier?lang=${lang}`)
