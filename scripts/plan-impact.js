@@ -10,8 +10,9 @@
 //
 // `-` reads the plan from stdin. Exit code: 0 analyzed, 2 could not be analyzed. What to do with the
 // result is up to whoever reads it.
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { readFleet } from '../server/cli/fleet.js'
+import { checkAccount, readJson } from '../server/cli/input.js'
 import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { serviceRefs } from '../server/terraform/planMapping.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
@@ -41,21 +42,6 @@ function parseArgs(argv) {
   return out
 }
 
-async function readJson(path, what) {
-  let raw
-  if (path === '-') {
-    const chunks = []
-    for await (const c of process.stdin) chunks.push(Buffer.from(c))
-    raw = Buffer.concat(chunks).toString('utf8')
-  } else raw = await readFile(path, 'utf8')
-  try {
-    return JSON.parse(raw)
-  } catch {
-    // Never the original message: V8 quotes the start of the input, and a plan can hold secrets.
-    throw new Error(`${what} is not valid JSON`)
-  }
-}
-
 // The inventory stores the references already in the form the mapping compares.
 const fromAws = () => readFleet({ who: 'dadaguard plan-impact', empty: 'no service found: check the AWS credentials, or use --inventory' })
 const canonical = (fleet) => ({ ...fleet, refs: fleet.refs && Object.fromEntries(Object.entries(fleet.refs).map(([k, r]) => [k, serviceRefs(r)])) })
@@ -69,9 +55,7 @@ try {
   } else {
     const plan = await readJson(args.plan, 'the plan')
     const fleet = args.inventory ? readInventory(await readJson(args.inventory, 'the inventory')) : canonical(await fromAws())
-    if (args.account && !(args.account in fleet.accounts)) {
-      throw new Error(`unknown account '${args.account}' (known: ${Object.keys(fleet.accounts).join(', ') || 'none'})`)
-    }
+    checkAccount(args.account, fleet.accounts)
     const report = analyzePlanImpact(plan, { ...fleet, account: args.account ?? null })
     print(args.json ? JSON.stringify(report, null, 2) : formatPlanImpact(report, args))
   }

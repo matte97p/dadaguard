@@ -61,6 +61,31 @@ Each dependency says how it is known:
 
 A chain is as good as its weakest step. `no known dependents` alone means that everything was read. Otherwise the line says that something is missing. In the JSON, `dependents` is `null` when the dependencies could not be read at all.
 
+## `report`
+
+Writes a saved scan for people, with the impact of a Terraform plan if there is one. It never calls AWS, so the job that comments on a pull request needs no credentials.
+
+```bash
+npm run -s dadaguard -- report --from scan.json
+npm run -s dadaguard -- report --from scan.json --plan plan.json --format md --fail-on-plan destroy
+```
+
+| Option | What it does |
+| --- | --- |
+| `--from <file>` | The scan file. Needed |
+| `--plan <file>` | The output of `terraform show -json`, or `-` for stdin. The impact is the one of [`plan:impact`](terraform-plan-impact.md) |
+| `--account <key>` | The account of the plan, when names repeat |
+| `--fail-on <level>` | As in `scan`, but the default is `none`: a service that was already down does not block a plan |
+| `--fail-on-plan <level>` | `none` (default) or `destroy`: exits with 1 if the plan destroys a monitored service, or acts on it in a way the parser does not know. A replaced service does not count |
+| `--format <format>` | `text` (default), `md` or `json` |
+
+- It always says when the scan was taken.
+- It lists the services that are down, degraded or unknown, and those with a check that could not be verified. Those the plan touches come first.
+- In Markdown every name is in a code span, so it cannot add a link or a mention. Long lists are cut to fit in a comment, and say so: `text` and `json` have everything.
+- **Do not post a report on a public repository**: it has the real names of your infrastructure.
+
+A destroyed resource can look like nobody monitors it when a part of the fleet was not listed. The report says so, and `--fail-on unknown` turns it into a failure.
+
 ## The scan file
 
 `--out` saves the results of the checks and the inventory of the fleet, so that another job can write the report without credentials.
