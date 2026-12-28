@@ -12,7 +12,7 @@ const chiavi = async (kid) => (kid === 'k1' ? jwk : null)
 
 const permessi = leggiPermessi({
   cloudflareAccess: { team: 'acme', aud: 'aud-1' },
-  aree: { soldi: ['Anna@example.com'], accessi: ['@ops.example.com'] },
+  aree: { soldi: ['Anna@example.com'], accessi: ['@mail.example.org'] },
 })
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const ORA = Math.floor(Date.now() / 1000)
@@ -50,8 +50,8 @@ const come = (email) => chiSei({ 'cf-access-jwt-assertion': email && login({ ema
 
 test('ogni area si apre a chi e\' scritto li\', per email o per dominio', async () => {
   assert.deepEqual((await come('anna@example.com')).aree, { soldi: true, accessi: false })
-  assert.deepEqual((await come('luca@ops.example.com')).aree, { soldi: false, accessi: true })
-  assert.deepEqual((await come('luca@finto-ops.example.com')).aree, { soldi: false, accessi: false })
+  assert.deepEqual((await come('luca@mail.example.org')).aree, { soldi: false, accessi: true })
+  assert.deepEqual((await come('luca@mail.example.org.finto')).aree, { soldi: false, accessi: false })
   assert.equal((await come('altri@example.com')).motivo, 'nonInElenco')
 })
 
