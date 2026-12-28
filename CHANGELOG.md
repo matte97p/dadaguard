@@ -51,6 +51,9 @@ All notable changes to Dadaguard are documented here. Format based on
   quello che è da guardare, la spesa e i grafici si aprono con un tocco. Nella pagina di un servizio si vede subito cosa
   succede e cosa fare; grafici, log, istanze e scheda stanno chiusi sotto. Servizi, Tempo, Rilasci e Cron tengono ordine
   e periodo dietro «Filtri». Sullo schermo largo non cambia niente.
+- **«Chi ne soffre» e la Mappa non fanno più aspettare un minuto dopo un rilascio** (29/12/2026). La scheda di un guasto
+  mostra subito le dipendenze sicure e aggiunge dopo quelle probabili; finché mancano non scrive «nessuno». All'avvio la
+  Mappa si legge fra le prime. L'ultimo errore si cerca da solo, invece di leggerne cento per mostrarne uno.
 - **Soldi, Limiti, «Quanto si usa» e Accessi si aprono subito** (28/12/2026). Rileggevano AWS mentre uno aspettava, fino a
   dieci secondi. Ora il server consegna il giro precedente con la sua età, ne fa partire uno nuovo, e la pagina si
   aggiorna da sola dopo pochi secondi. Un dato più vecchio di dieci minuti si vede ma non regge un verdetto: la pagina

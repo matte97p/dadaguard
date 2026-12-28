@@ -12,7 +12,7 @@ import './servizi.css'
 // servizio, in quello di un allarme), nell'ordine in cui chi ha un guaio davanti si fa le domande: cosa
 // succede, cosa faccio, cosa dice l'errore, chi ne soffre, cosa e' cambiato prima. Una parte che non ha
 // niente da dire non c'e': «nessun dipendente noto» era una riga da leggere per non sapere niente.
-export default function SchedaCaso({ caso, servizio = caso?.servizio ?? null, services = [], edges = null, prima = [], onVai, onLog, onServizio, t = (k) => k, lang }) {
+export default function SchedaCaso({ caso, servizio = caso?.servizio ?? null, services = [], dip, prima = [], onVai, onLog, onServizio, t = (k) => k, lang }) {
   const voci = vociDi(caso, servizio)
   const haLog = Boolean(servizio && onLog && detailTabs(servizio).logs)
   const opz = { haLog, altrove: servizio ? linkAltrove(servizio, t) : [], nome: servizio?.name ?? caso?.nome, tipo: servizio?.type }
@@ -33,7 +33,7 @@ export default function SchedaCaso({ caso, servizio = caso?.servizio ?? null, se
         </section>
       )}
       {primo?.bottone?.tipo === 'log' && <UltimoErrore s={servizio} t={t} lang={lang} />}
-      {servizio && <ChiNeSoffre key={servizio.resourceId ?? servizio.name} servizio={servizio} services={services} edges={edges} problema onServizio={onServizio} t={t} />}
+      {servizio && <ChiNeSoffre key={servizio.resourceId ?? servizio.name} servizio={servizio} services={services} dip={dip} problema onServizio={onServizio} t={t} />}
       {prima.length > 0 && (
         <section className="cs">
           <h4>{t('caso.prima')}</h4>
@@ -77,7 +77,7 @@ function UltimoErrore({ s, t, lang }) {
   useEffect(() => {
     let vivo = true
     setRiga(null)
-    const q = new URLSearchParams({ service: s.name, errorsOnly: 'true', skipHealth: 'true', minutes: '60', lang: lang ?? '' })
+    const q = new URLSearchParams({ service: s.name, errorsOnly: 'true', skipHealth: 'true', minutes: '60', limit: '1', lang: lang ?? '' })
     if (s.account?.key) q.set('account', s.account.key)
     if (s.resourceId) q.set('resourceId', s.resourceId)
     fetch(`/api/logs?${q}`)

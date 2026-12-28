@@ -1538,6 +1538,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
       scaldaInFila([
         ['storico', () => historyCached(entroLimiti('history'), 'it'), 'history'],
         ['andamento cron 7 giorni', () => scaldaCronStorico(7), 'cron-storico'],
+        // La Mappa, e «chi ne soffre» accanto a un guasto: in coda alle altre, dopo un rilascio aspettava un minuto.
+        ['topologia veloce', () => topologyCached(false)],
         // Quello che la home chiede oltre allo stato: i grafici, il WAF, i budget e la spesa dei 30 giorni.
         ['servizi web 24 ore', () => andamentoCached(24, [], makeT('it'))],
         ['waf', () => wafCached(24)],
@@ -1552,11 +1554,10 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         ['efficienza', () => efficienzaCached(30, 'it')],
         ['quote', () => quoteCached('it')],
         ['free tier', () => freeTierCached()],
+        ['topologia completa', () => topologyCached(true)],
         ['policy IAM', () => policyCached('it')],
         ['storico deploy 7 giorni', () => storicoMemo('storico:7', () => leggiStorico(7, 'it'))],
         ['andamento cron 30 giorni', () => scaldaCronStorico(30)],
-        ['topologia veloce', () => topologyCached(false)],
-        ['topologia completa', () => topologyCached(true)],
         ['rete', () => networkCached()],
         ['accesso SSO', () => ssoCached()],
         ['storico deploy 30 giorni', () => storicoMemo('storico:30', () => leggiStorico(30, 'it'))],
