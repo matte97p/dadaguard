@@ -1,6 +1,6 @@
 /* ══ GUSCIO E COMPONENTI CONDIVISI ═══════════════════════════════════════════════════════════════
    La forma di ogni pagina: in alto la barra notte col cane del logo e i cinque posti, sotto le viste del
-   posto e l'ambiente, tinte come la fascia del verdetto che apre la pagina. I nomi hanno il prefisso `ui-` per non incrociarsi con le classi di antd e con le
+   posto e l'ambiente, tinte come la fascia del verdetto che apre la pagina. I nomi hanno il prefisso `ui-` per non incrociarsi con le
    `dg-*` delle pagine di prima, che convivono con queste finche' non vengono rifatte. */
 
 .ui-mono {
@@ -646,12 +646,6 @@
 .ui-thead + .ui-row {
   border-top: 0;
 }
-.ui-row-btn {
-  cursor: pointer;
-}
-.ui-row-btn:hover {
-  background: var(--hover);
-}
 .ui-pill {
   display: inline-flex;
   align-items: center;
@@ -682,118 +676,10 @@
   background: var(--info-soft);
   color: var(--info);
 }
-.ui-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
 .ui-nome-testa {
   color: var(--faint);
 }
-.ui-name small {
-  display: block;
-  font-weight: 400;
-  color: var(--faint);
-  font-size: 13px;
-}
-.ui-what {
-  min-width: 0;
-}
-.ui-hint {
-  display: block;
-  color: var(--mute);
-  font-size: 13px;
-  margin-top: 1px;
-}
-/* L'andamento accanto a «quando», nella riga di un problema. */
-.ui-sk-con {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-.ui-sk-con small {
-  font-size: 12px;
-}
 
-/* Le aree di «Solo da sistemare»: tessere che si toccano. */
-.ui-aree {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 10px;
-}
-.ui-area {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-  text-align: left;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-.ui-area:hover:not(:disabled) {
-  border-color: var(--line-2);
-}
-.ui-area[aria-pressed='true'] {
-  border-color: var(--ink);
-}
-.ui-area:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.ui-area b {
-  font-size: 28px;
-  line-height: 1;
-  font-weight: 600;
-}
-.ui-area-et {
-  font-size: 13px;
-  color: var(--mute);
-}
-.ui-area small {
-  font-size: 12px;
-  color: var(--mute);
-}
-.ui-area-barra {
-  display: flex;
-  gap: 2px;
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--line);
-}
-.ui-area-barra i {
-  display: block;
-  height: 100%;
-}
-.ui-who {
-  font-size: 13px;
-  color: var(--mute);
-}
-.ui-who b {
-  display: inline-block;
-  padding: 1px 7px;
-  border-radius: 4px;
-  background: var(--off-soft);
-  color: var(--ink);
-  font-weight: 500;
-}
-.ui-when {
-  font-size: 13px;
-  color: var(--faint);
-  text-align: right;
-}
-.ui-go {
-  color: var(--brand);
-  font-weight: 600;
-  font-size: 13px;
-  text-align: right;
-}
 .ui-kicon {
   width: 32px;
   height: 32px;
@@ -805,27 +691,7 @@
   flex: none;
   font-size: 16px;
 }
-.ui-nm {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-}
 
-.ui-riga-freccia {
-  color: var(--faint);
-  font-size: 13px;
-}
-.ui-row-btn:hover .ui-riga-freccia {
-  color: var(--brand);
-}
-
-/* ── card, numeri, grafici ── */
-.ui-hero {
-  display: grid;
-  grid-template-columns: var(--ui-hero-cols, minmax(0, 1.4fr) minmax(0, 1fr));
-  gap: 14px;
-}
 .ui-card {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -857,43 +723,6 @@
 .ui-card h4 > span + span {
   color: var(--mute);
   font-weight: 500;
-}
-.ui-envgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 12px;
-}
-/* Per card che contengono una lista di nomi: sotto i 330px un nome e cognome va a capo a meta'. */
-.ui-envgrid-larga {
-  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
-}
-.ui-legend {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--mute);
-}
-.ui-legend span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ui-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 18px;
-}
-.ui-stat b {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  display: block;
-  line-height: 1.1;
-}
-.ui-stat span {
-  font-size: 13px;
-  color: var(--mute);
 }
 .ui-uptime {
   display: flex;
@@ -962,34 +791,6 @@
 }
 .ui-bg-off {
   background: var(--off);
-}
-/* Nella colonna stretta della home ogni evento va su piu' righe: l'ora a sinistra, il resto accanto. */
-.ui-ic {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  background: var(--off-soft);
-  color: var(--off);
-}
-.ui-ic.ui-ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.ui-ic.ui-crit {
-  background: var(--crit-soft);
-  color: var(--crit);
-}
-.ui-ic.ui-info {
-  background: var(--info-soft);
-  color: var(--info);
-}
-.ui-ic.ui-warn {
-  background: var(--warn-soft);
-  color: var(--warn);
 }
 
 /* ── schede ── */
@@ -1190,9 +991,7 @@
   border-radius: 12px;
   background: var(--off-soft);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .ui-attesa i,
-  .mu-attesa .mu-zona {
+@media (prefers-reduced-motion: no-preference) {  .ui-attesa i {
     animation: ui-respiro 1.8s ease-in-out infinite alternate;
   }
 }
@@ -1356,7 +1155,7 @@
     display: grid;
   }
   /* Sotto i 16px l'iPhone ingrandisce la pagina quando si tocca un campo, e non torna indietro da solo. */
-  :where(.ui-shell, .ui-drawer, .ui-pal, .ant-drawer) :is(input, select, textarea) {
+  :where(.ui-shell, .ui-drawer, .ui-pal) :is(input, select, textarea) {
     font-size: 16px !important;
   }
   .ui-viste {
@@ -1406,22 +1205,8 @@
     grid-auto-flow: row dense;
     row-gap: 4px;
   }
-  .ui-row > .ui-who,
-  .ui-row > .ui-sk,
-  .ui-row > .ui-go {
-    display: none;
-  }
-  .ui-row > .ui-what {
-    grid-column: 1 / -1;
-  }
   .ui-thead {
     display: none;
-  }
-  .ui-hero {
-    grid-template-columns: 1fr;
-  }
-  .ui-envgrid {
-    grid-template-columns: minmax(0, 1fr);
   }
   .ui-lnk {
     grid-template-columns: 1fr;
@@ -1915,17 +1700,6 @@
     padding-top: 7px;
     padding-bottom: 7px;
   }
-  .ui-lista-compatta .ui-row .ui-name,
-  .ui-lista-compatta .ui-row .ui-name small,
-  .ui-lista-compatta .ui-row .ui-hint {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    overflow-wrap: normal;
-  }
-  .ui-lista-compatta .ui-row .ui-nm > .ui-name {
-    min-width: 0;
-  }
   /* Testa e coda di un nome lungo (NomeLungo): si stringe solo la testa, e la coda si taglia solo
      quando da sola non ci sta (il suo tetto lascia alla testa lo spazio di «…»). Con due elementi
      restringibili, anche a pesi mille a uno, la coda cedeva una frazione di pixel e mostrava i
@@ -1955,11 +1729,6 @@
   }
 }
 /* L'icona del tipo davanti al nome costa 40px a riga: sotto i 1280px sono 40px tolti al nome. */
-@media (min-width: 861px) and (max-width: 1280px) {
-  .ui-lista-compatta .ui-row .ui-nm > .ui-kicon {
-    display: none;
-  }
-}
 /* Quattro tessere in una fila, o due per due: con `auto-fit` a 180px, sulla larghezza di un portatile
    ne stavano tre, e la quarta restava da sola su una riga mezza vuota. */
 @media (min-width: 721px) {
@@ -2028,7 +1797,6 @@
     justify-content: center;
   }
   .ui-shell :is(.ui-logo, .ui-cerca, .ui-pref-btn, .ui-env, .ui-kbd, .ui-seg button, .ui-tabs button),
-  .ui-drawer :is(.ui-x, .ui-kbd, .ui-azione, .ui-tabs button, .ui-cmd button, .ui-lnk a),
   .ui-pieno,
   .cs-nomi button {
     min-height: 40px;

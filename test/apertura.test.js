@@ -1,5 +1,5 @@
-// Quanto pesa aprire la dashboard. La home deve arrivare da sola: antd e la mappa pesano piu' di tutto il
-// resto, e basta un import messo nel posto sbagliato perche' tornino a scaricarsi per tutti, senza che niente
+// Quanto pesa aprire la dashboard. La home deve arrivare da sola: la mappa pesa piu' di tutto il
+// resto, e basta un import messo nel posto sbagliato perche' torni a scaricarsi per tutti, senza che niente
 // si rompa e quindi senza che nessuno se ne accorga.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { ricaricaSeVecchia } from '../web/versione.js'
 
 const radice = fileURLToPath(new URL('..', import.meta.url))
 
-test('la prima schermata non scarica antd né la mappa, e sta sotto i 270 KB compressi', async () => {
+test('la prima schermata non scarica la mappa, e sta sotto i 270 KB compressi', async () => {
   const { output } = await build({ root: radice, configFile: `${radice}/vite.config.js`, logLevel: 'silent', build: { write: false } })
   const pezzi = new Map(output.filter((o) => o.type === 'chunk').map((c) => [c.fileName, c]))
   const fogli = new Map(output.filter((o) => o.type === 'asset' && o.fileName.endsWith('.css')).map((a) => [a.fileName, a]))
@@ -27,7 +27,7 @@ test('la prima schermata non scarica antd né la mappa, e sta sotto i 270 KB com
   const moduli = [...subito].flatMap((n) => pezzi.get(n)?.moduleIds ?? [])
   assert.ok(moduli.some((m) => m.endsWith('/web/pages/NowPage.jsx')), 'la home deve stare nel pacchetto che si scarica subito')
   for (const [cosa, re] of [
-    ['antd', /node_modules\/(antd|rc-(?!util)[a-z-]+|@rc-component)\/(?!.*\.css)/],
+    ['la mappa', /node_modules\/(@xyflow|elkjs|dagre)\//],
     ['le altre pagine', /\/web\/pages\/(?!NowPage)[A-Z]\w+\.jsx$/],
   ]) {
     assert.deepEqual(moduli.filter((m) => re.test(m)).slice(0, 3), [], `la home si porta dietro ${cosa}`)

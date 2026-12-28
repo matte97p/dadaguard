@@ -9,20 +9,14 @@ export default defineConfig({
   root: '.',
   plugins: [react()],
   build: {
-    // I vendor grossi in pezzi propri: cambiano di rado, quindi restano nella cache del browser fra un
-    // rilascio e l'altro. React Flow serve solo alla mappa e antd solo a filtri, log e pochi pannelli:
-    // arrivano con loro (web/pigra.jsx), non con la home. Le icone stanno a parte perché la home le usa:
-    // nel pezzo di antd se lo tirerebbe dietro tutto. test/apertura.test.js fa la guardia.
-    chunkSizeWarningLimit: 950, // antd con tutti i componenti usati (filtri, drawer, preset) sta ~880 kB
+    // I vendor grossi in pezzi propri: cambiano di rado, quindi restano nella cache del browser fra un rilascio e
+    // l'altro. React Flow serve solo alla mappa e arriva con lei (web/pigra.jsx). test/apertura.test.js fa la guardia.
     rolldownOptions: {
       output: {
         codeSplitting: {
-          // La priorita' conta: un gruppo si porta dietro cio' che importa, quindi React e le icone si
-          // prendono PRIMA di antd, altrimenti finiscono dentro di lui e la home lo scarica.
           groups: [
             { name: 'react', priority: 40, test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser|use-sync-external-store)[\\/]/ },
-            { name: 'icone', priority: 30, test: /node_modules[\\/](@ant-design[\\/](icons|icons-svg|colors|fast-color)|rc-util|classnames|@babel[\\/]runtime)[\\/]/ },
-            { name: 'antd', priority: 10, test: /node_modules[\\/](antd|@ant-design|@rc-component|rc-[a-z-]+)[\\/](?!.*reset\.css)/ },
+            { name: 'icone', priority: 30, test: /node_modules[\\/](@ant-design[\\/](icons|icons-svg|colors|fast-color)|@rc-component|rc-util|classnames|@babel[\\/]runtime)[\\/]/ },
           ],
         },
       },

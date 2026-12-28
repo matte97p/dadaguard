@@ -46,6 +46,10 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Via la libreria grafica antd** (28/12/2026). Restava in tre pezzi vecchi: i filtri di Servizi, «Connessione agli
+  account» e «Scopri servizi». Ora usano gli stessi componenti del resto. I filtri sono pillole tutte in vista, invece
+  di sette tendine; «Solo problemi» sta con loro e conta nel numero sul bottone «Filtri». Il browser scarica circa
+  500 KB in meno (non compressi) quando si aprono. Tolti anche i testi e gli stili che nessuna pagina usava più.
 - **Le quattro viste di Accessi, rifatte** (28/12/2026). «Da chiudere», «Chi è entrato», «Chi può entrare» e «Mac del
   team» hanno la stessa forma delle altre pagine: un elenco, prima le cose da sistemare, e accanto la scheda con cosa
   succede e cosa fare. La vecchia pagina Sicurezza e il pannello del firewall stanno dentro «Da chiudere»; il link

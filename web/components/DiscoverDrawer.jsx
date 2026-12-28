@@ -1,173 +1,136 @@
 import { useEffect, useState } from 'react'
-import { Drawer, Select, Switch, Button, List, Tag, Alert, Space, Typography, Checkbox, message } from 'antd'
-import { conAntd } from './conAntd.jsx'
+import { Drawer, Pill } from '../ui/index.js'
+import './servizi.css'
+import './pannelli.css'
 
-const KIND_COLOR = { lambda: 'purple', ecs: 'blue', asg: 'green' }
+// Cerca in un account le risorse che Dadaguard ancora non segue, e le aggiunge all'elenco. Solo in locale.
 const CRON_RE = 'cron|scale|housekeeper'
+const leggi = async (url, opzioni) => {
+  const r = await fetch(url, opzioni)
+  const b = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`)
+  return b
+}
 
-const { Text } = Typography
-
-function DiscoverDrawer({ open, onClose, existingNames = [], onAdded, t = (k) => k }) {
+export default function DiscoverDrawer({ open, onClose, existingNames = [], onAdded, t = (k) => k }) {
   const [accounts, setAccounts] = useState([])
-  const [account, setAccount] = useState(null)
-  const [hideCron, setHideCron] = useState(true)
-  const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState(null)
-  const [error, setError] = useState(null)
-  const [selected, setSelected] = useState([])
-  const [adding, setAdding] = useState(false)
-
-  const existing = new Set(existingNames)
+  const [account, setAccount] = useState('')
+  const [senzaCron, setSenzaCron] = useState(true)
+  const [lavoro, setLavoro] = useState(null)
+  const [trovati, setTrovati] = useState(null)
+  const [scelti, setScelti] = useState([])
+  const [errore, setErrore] = useState(null)
+  const [fatto, setFatto] = useState(null)
 
   useEffect(() => {
     if (!open) return
-    setError(null)
-    fetch('/api/accounts')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    setErrore(null)
+    setFatto(null)
+    leggi('/api/accounts')
       .then((a) => {
         setAccounts(a)
-        setAccount((prev) => prev ?? a[0]?.key ?? null)
+        setAccount((prima) => prima || a[0]?.key || '')
       })
-      .catch((e) => setError(e.message)) // prima era silenzioso: ora errore visibile (Alert sotto)
+      .catch((e) => setErrore(e.message))
   }, [open])
 
-  const scan = async () => {
-    if (!account) return
-    setLoading(true)
-    setError(null)
-    setResult(null)
-    setSelected([])
+  const prova = async (nome, fn) => {
+    setLavoro(nome)
+    setErrore(null)
+    setFatto(null)
     try {
-      const q = new URLSearchParams({ account })
-      if (hideCron) q.set('exclude', CRON_RE)
-      const r = await fetch(`/api/discover?${q}`)
-      const body = await r.json()
-      if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`)
-      setResult(body)
+      await fn()
     } catch (e) {
-      setError(e.message)
+      setErrore(e.message)
     } finally {
-      setLoading(false)
+      setLavoro(null)
     }
   }
-
-  const add = async () => {
-    const toAdd = result.candidates
-      .filter((c) => selected.includes(c.name))
-      .map((c) => ({ name: c.name, account, aws: c.aws }))
-    if (!toAdd.length) return
-    setAdding(true)
-    try {
-      const r = await fetch('/api/watchlist/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entries: toAdd }),
-      })
-      const body = await r.json()
-      if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`)
-      message.success(t('discover.added', { n: body.added }))
-      setSelected([])
+  const cerca = () =>
+    prova('cerca', async () => {
+      setTrovati(null)
+      setScelti([])
+      // L'account sta col risultato: cambiare la tendina dopo non deve aggiungere le risorse di uno sotto il nome di un altro.
+      setTrovati({ account, ...(await leggi(`/api/discover?${new URLSearchParams({ account, ...(senzaCron ? { exclude: CRON_RE } : {}) })}`)) })
+    })
+  const aggiungi = () =>
+    prova('aggiungi', async () => {
+      const entries = trovati.candidates.filter((c) => scelti.includes(c.name)).map((c) => ({ name: c.name, account: trovati.account, aws: c.aws }))
+      const { added } = await leggi('/api/watchlist/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries }) })
+      setFatto(t('discover.added', { n: added }))
+      setScelti([])
       onAdded?.()
-    } catch (e) {
-      message.error(e.message)
-    } finally {
-      setAdding(false)
-    }
-  }
+    })
 
-  const selectable = (result?.candidates ?? []).filter((c) => !existing.has(c.name)).map((c) => c.name)
-  const allSelected = selectable.length > 0 && selected.length === selectable.length
+  const gia = new Set(existingNames)
+  const candidati = trovati?.candidates ?? []
+  const nuovi = candidati.filter((c) => !gia.has(c.name)).map((c) => c.name)
+  const tutti = nuovi.length > 0 && scelti.length === nuovi.length
+  const segna = (nome, si) => setScelti((s) => (si ? [...s, nome] : s.filter((n) => n !== nome)))
 
   return (
-    <Drawer
-      title={t('discover.title')}
-      open={open}
-      onClose={onClose}
-      width={460}
-      extra={
-        result &&
-        selectable.length > 0 && (
-          <Button type="primary" loading={adding} disabled={!selected.length} onClick={add}>
-            {t('discover.add')} {selected.length || ''}
-          </Button>
-        )
-      }
-    >
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
-        <Select
-          value={account}
-          onChange={setAccount}
-          style={{ width: '100%' }}
-          placeholder={t('discover.account')}
-          options={accounts.map((a) => ({ value: a.key, label: a.label }))}
-        />
-        <Space>
-          <Switch checked={hideCron} onChange={setHideCron} />
-          <Text>{t('discover.hideCron')}</Text>
-        </Space>
-        <Button onClick={scan} loading={loading} disabled={!account} block>
-          {t('discover.scan')}
-        </Button>
-
-        {error && <Alert type="error" message={error} showIcon />}
-
-        {result && (
-          <>
-            <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-              <Text type="secondary">
-                {t('discover.resources', { n: result.candidates.length })}
-                {result.activeInfo
-                  ? t('discover.active', { kept: result.activeInfo.kept, total: result.activeInfo.total })
-                  : ''}
-                {result.tfState?.stateCount != null
-                  ? t('discover.unmanaged', { n: result.tfState.unmanaged })
-                  : ''}
-              </Text>
-              {selectable.length > 0 && (
-                <Checkbox
-                  checked={allSelected}
-                  indeterminate={selected.length > 0 && !allSelected}
-                  onChange={(e) => setSelected(e.target.checked ? selectable : [])}
-                >
-                  {t('discover.all')}
-                </Checkbox>
-              )}
-            </Space>
-
-            <List
-              size="small"
-              bordered
-              dataSource={result.candidates}
-              locale={{ emptyText: t('discover.empty') }}
-              renderItem={(c) => {
-                const already = existing.has(c.name)
-                return (
-                  <List.Item>
-                    <Checkbox
-                      disabled={already}
-                      checked={selected.includes(c.name)}
-                      onChange={(e) =>
-                        setSelected((s) => (e.target.checked ? [...s, c.name] : s.filter((n) => n !== c.name)))
-                      }
-                    >
-                      <Space>
-                        <Tag color={KIND_COLOR[c.kind]}>{c.kind}</Tag>
-                        <Text delete={already} type={already ? 'secondary' : undefined}>
-                          {c.name}
-                        </Text>
-                        {already && <Text type="secondary">{t('discover.already')}</Text>}
-                        {c.managed === false && <Tag color="error">{t('discover.notInTf')}</Tag>}
-                      </Space>
-                    </Checkbox>
-                  </List.Item>
-                )
-              }}
-            />
-          </>
-        )}
-      </Space>
+    <Drawer aperto={open} onChiudi={onClose} titolo={t('discover.title')} etichettaChiudi={t('ui.chiudi')}>
+      <div className="pn-scelte">
+        <select className="sv-search" value={account} onChange={(e) => setAccount(e.target.value)} aria-label={t('discover.account')}>
+          {accounts.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+        <label>
+          <input type="checkbox" checked={senzaCron} onChange={(e) => setSenzaCron(e.target.checked)} />
+          {t('discover.hideCron')}
+        </label>
+        <div>
+          <button type="button" className="ui-pieno" onClick={cerca} disabled={!account || Boolean(lavoro)}>
+            {t(lavoro === 'cerca' ? 'discover.scanning' : 'discover.scan')}
+          </button>
+        </div>
+      </div>
+      {errore && <div className="ui-readwarn">{errore}</div>}
+      {fatto && (
+        <p className="ui-note" role="status">
+          {fatto}
+        </p>
+      )}
+      {trovati && (
+        <>
+          <p className="ui-mute">
+            {t('discover.resources', { n: candidati.length })}
+            {trovati.activeInfo ? t('discover.active', { kept: trovati.activeInfo.kept, total: trovati.activeInfo.total }) : ''}
+            {trovati.tfState?.stateCount != null ? t('discover.unmanaged', { n: trovati.tfState.unmanaged }) : ''}
+          </p>
+          {!candidati.length && <p className="ui-note">{t('discover.empty')}</p>}
+          <ul className="pn-trovati">
+            {nuovi.length > 1 && (
+              <li>
+                <label>
+                  <input type="checkbox" checked={tutti} onChange={() => setScelti(tutti ? [] : nuovi)} />
+                  <b>{t('discover.all')}</b>
+                </label>
+              </li>
+            )}
+            {candidati.map((c) => (
+              <li key={c.name} className={gia.has(c.name) ? 'pn-gia' : undefined}>
+                <label>
+                  <input type="checkbox" disabled={gia.has(c.name)} checked={scelti.includes(c.name)} onChange={(e) => segna(c.name, e.target.checked)} />
+                  <span>{c.name}</span>
+                  <small>{gia.has(c.name) ? t('discover.already') : c.kind}</small>
+                  {c.managed === false && <Pill livello="warn">{t('discover.notInTf')}</Pill>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          {nuovi.length > 0 && (
+            <div>
+              <button type="button" className="ui-pieno" disabled={!scelti.length || Boolean(lavoro)} onClick={aggiungi}>
+                {t('discover.add')} {scelti.length || ''}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </Drawer>
   )
 }
-
-export default conAntd(DiscoverDrawer)

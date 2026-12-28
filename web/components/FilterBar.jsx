@@ -1,175 +1,92 @@
-import { Select, Tooltip, Button, Dropdown } from 'antd'
-import { conAntd } from './conAntd.jsx'
-import {
-  AppstoreOutlined,
-  AlertOutlined,
-  GlobalOutlined,
-  ClockCircleOutlined,
-  DeploymentUnitOutlined,
-  SaveOutlined,
-  DeleteOutlined,
-} from '@ant-design/icons'
-import './servizi.css'
+import { CloseOutlined } from '@ant-design/icons'
+import { asList } from '../filters.js'
+import './filtri.css'
 
-// Barra filtri condivisa da tutte le pagine. Lo stato vive in App (persiste tra le pagine); qui
-// mostriamo solo i controlli richiesti da `fields`, così ogni pagina espone solo i filtri sensati.
-function FilterBar({
-  fields,
+// I filtri dell'elenco dei servizi: una riga per domanda, e ogni risposta e' una pillola. Si vede tutto insieme e si
+// sceglie con un clic, senza aprire una tendina per scoprire cosa c'e' dentro. Lo stato vive in App: resta nell'URL.
+export default function FilterBar({
   typeFilter,
   setTypeFilter,
   statusFilter,
   setStatusFilter,
   regionFilter,
   setRegionFilter,
-  scheduleFilter,
+  scheduleFilter = 'all',
   setScheduleFilter,
-  managedFilter,
+  managedFilter = 'all',
   setManagedFilter,
-  typeOptions,
-  statusOptions,
-  regionOptions,
-  filtersActive,
-  resetFilters,
-  presets,
-  quickPresets,
+  typeOptions = [],
+  statusOptions = [],
+  regionOptions = [],
+  presets = [],
+  problemsOnly = false,
+  setProblemsOnly,
   applyPreset,
   deletePreset,
   onSavePreset,
-  className = '',
-  // Ancora per il CSS (su Servizi le tendine si chiudono sul telefono) e per il video demo.
-  vista = 'filtri',
   t,
 }) {
-  const has = (f) => fields.includes(f)
+  const uno = (k) => ({ value: k, label: t(`filter.solo.${k}`) })
   return (
-    <div className={`sv-filtri ${className}`.trim()} data-view={vista}>
-      {has('type') && (
-        <Select
-          mode="multiple"
-          allowClear
-          maxTagCount="responsive"
-          placeholder={t('filter.type')}
-          value={typeFilter}
-          onChange={setTypeFilter}
-          options={typeOptions}
-          style={{ minWidth: 120 }}
-          suffixIcon={<AppstoreOutlined />}
-        />
-      )}
-      {has('status') && (
-        <Select
-          mode="multiple"
-          allowClear
-          maxTagCount="responsive"
-          placeholder={t('filter.status')}
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={statusOptions}
-          style={{ minWidth: 120 }}
-          suffixIcon={<AlertOutlined />}
-        />
-      )}
-      {has('region') && (
-        <Select
-          mode="multiple"
-          allowClear
-          maxTagCount="responsive"
-          placeholder={t('filter.region')}
-          value={regionFilter}
-          onChange={setRegionFilter}
-          options={regionOptions}
-          style={{ minWidth: 120 }}
-          suffixIcon={<GlobalOutlined />}
-        />
-      )}
-      {has('schedule') && (
-        <Tooltip title={t('filter.scheduleTip')}>
-          <Select
-              value={scheduleFilter}
-            onChange={setScheduleFilter}
-            style={{ minWidth: 130 }}
-            suffixIcon={<ClockCircleOutlined />}
-            options={[
-              { value: 'all', label: t('filter.schedule.all') },
-              { value: 'cron', label: t('filter.schedule.cron') },
-              { value: 'ondemand', label: t('filter.schedule.ondemand') },
-            ]}
-          />
-        </Tooltip>
-      )}
-      {has('managed') && (
-        <Tooltip title={t('filter.tfTip')}>
-          <Select
-              value={managedFilter}
-            onChange={setManagedFilter}
-            style={{ minWidth: 130 }}
-            suffixIcon={<DeploymentUnitOutlined />}
-            options={[
-              { value: 'all', label: t('filter.tf.all') },
-              { value: 'managed', label: t('filter.tf.managed') },
-              { value: 'unmanaged', label: t('filter.tf.unmanaged') },
-            ]}
-          />
-        </Tooltip>
-      )}
-      {filtersActive && (
-        <Button type="link" onClick={resetFilters}>
-          {t('filter.reset')}
-        </Button>
-      )}
-      {has('presets') && (
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              {
-                type: 'group',
-                label: t('preset.quick'),
-                children: quickPresets.map((qp) => ({
-                  key: `q_${qp.key}`,
-                  label: t(qp.labelKey),
-                  onClick: () => applyPreset(qp.filters),
-                })),
-              },
-              { type: 'divider' },
-              ...(presets.length
-                ? presets.map((p) => ({
-                    key: p.name,
-                    onClick: () => applyPreset(p.filters),
-                    label: (
-                      <span
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          minWidth: 170,
-                          gap: 16,
-                        }}
-                      >
-                        {p.name}
-                        <DeleteOutlined
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            deletePreset(p.name)
-                          }}
-                          style={{ color: 'var(--faint)' }}
-                        />
-                      </span>
-                    ),
-                  }))
-                : [{ key: '__none', label: t('preset.none'), disabled: true }]),
-              { type: 'divider' },
-              { key: '__save', icon: <SaveOutlined />, label: t('preset.save'), onClick: onSavePreset },
-            ],
-          }}
-        >
-          <Button icon={<SaveOutlined />}>
-            {t('preset.label')}
-          </Button>
-        </Dropdown>
-      )}
+    <div className="fl" data-view="filtri-servizi">
+      <Molti titolo={t('filter.status')} opzioni={statusOptions} scelte={statusFilter} onScelte={setStatusFilter}>
+        <button type="button" aria-pressed={problemsOnly} onClick={() => setProblemsOnly(!problemsOnly)}>
+          {t('filter.problemsOnly')}
+        </button>
+      </Molti>
+      <Molti titolo={t('filter.type')} opzioni={typeOptions} scelte={typeFilter} onScelte={setTypeFilter} />
+      {/* Con una region sola non c'e' niente da scegliere. */}
+      {(regionOptions.length > 1 || asList(regionFilter).length > 0) && <Molti titolo={t('filter.region')} opzioni={regionOptions} scelte={regionFilter} onScelte={setRegionFilter} />}
+      <Uno titolo={t('filter.parte')} opzioni={['cron', 'ondemand'].map(uno)} scelta={scheduleFilter} onScelta={setScheduleFilter} />
+      <Uno titolo="Terraform" opzioni={['managed', 'unmanaged'].map(uno)} scelta={managedFilter} onScelta={setManagedFilter} />
+      <Gruppo titolo={t('preset.label')}>
+        {presets.map((p) => (
+          <span key={p.name} className="fl-mia">
+            <button type="button" onClick={() => applyPreset(p.filters)}>
+              {p.name}
+            </button>
+            <button type="button" onClick={() => deletePreset(p.name)} aria-label={t('preset.togli', { nome: p.name })} title={t('preset.togli', { nome: p.name })}>
+              <CloseOutlined />
+            </button>
+          </span>
+        ))}
+        <button type="button" className="fl-salva" onClick={onSavePreset}>
+          {t('preset.save')}
+        </button>
+      </Gruppo>
     </div>
   )
 }
 
-export default conAntd(FilterBar)
+const Gruppo = ({ titolo, children }) => (
+  <div className="fl-riga" role="group" aria-label={titolo}>
+    <b>{titolo}</b>
+    <div>{children}</div>
+  </div>
+)
+
+function Molti({ titolo, opzioni, scelte, onScelte, children }) {
+  const attive = asList(scelte)
+  if (!opzioni.length) return null
+  return (
+    <Gruppo titolo={titolo}>
+      {children}
+      {opzioni.map((o) => (
+        <button key={o.value} type="button" aria-pressed={attive.includes(o.value)} onClick={() => onScelte(attive.includes(o.value) ? attive.filter((x) => x !== o.value) : [...attive, o.value])}>
+          {o.label}
+        </button>
+      ))}
+    </Gruppo>
+  )
+}
+
+// Una risposta sola: ripremerla la toglie, e valgono tutti.
+const Uno = ({ titolo, opzioni, scelta, onScelta }) => (
+  <Gruppo titolo={titolo}>
+    {opzioni.map((o) => (
+      <button key={o.value} type="button" aria-pressed={scelta === o.value} onClick={() => onScelta(scelta === o.value ? 'all' : o.value)}>
+        {o.label}
+      </button>
+    ))}
+  </Gruppo>
+)

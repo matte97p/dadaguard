@@ -6,7 +6,7 @@ import SessioneScaduta from './components/SessioneScaduta.jsx'
 import SenzaPermesso from './components/SenzaPermesso.jsx'
 import { vistaAttiva, postiVisibili } from './posti.js'
 import { indirizzoServizio } from './servizioVista.js'
-import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
+import { Arriva, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
 import { passaFiltri, opzioniTipo, opzioniStato } from './servizi.js'
@@ -37,14 +37,6 @@ const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx')
 const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, UsoPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
-const QUICK_PRESETS = [
-  { key: 'problems', labelKey: 'filter.problemsOnly', filters: { problemsOnly: true } },
-  { key: 'cron', labelKey: 'filter.schedule.cron', filters: { scheduleFilter: 'cron' } },
-  { key: 'ondemand', labelKey: 'filter.schedule.ondemand', filters: { scheduleFilter: 'ondemand' } },
-  { key: 'idle', labelKey: 'preset.quick.idle', filters: { statusFilter: ['idle'] } },
-  { key: 'untracked', labelKey: 'filter.tf.unmanaged', filters: { managedFilter: 'unmanaged' } },
-]
-
 // I percorsi di prima continuano a funzionare: link salvati, segnalibri e i deep-link che le pagine
 // si scambiano. Una riorganizzazione che rompe gli URL fa sembrare rotta l'applicazione.
 const REDIRECTS = {
@@ -120,6 +112,8 @@ export default function App() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  // Un'azione che non e' riuscita (togliere un servizio dall'elenco): si dice in cima alla pagina.
+  const [avviso, setAvviso] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0) // +1 a ogni "Aggiorna": forza il refresh delle pagine con fetch proprio (Deploy)
   const [discoverOpen, setDiscoverOpen] = useState(false)
   const [driftOpen, setDriftOpen] = useState(false)
@@ -321,7 +315,7 @@ export default function App() {
         }
         load()
       } catch (err) {
-        import('antd').then(({ message }) => message.error(err.message))
+        setAvviso(err.message)
       }
     },
     [load],
@@ -632,7 +626,6 @@ export default function App() {
     filtersActive,
     resetFilters,
     presets,
-    quickPresets: QUICK_PRESETS,
     applyPreset,
     deletePreset,
     onSavePreset: () => setSavePresetOpen(true),
@@ -646,208 +639,214 @@ export default function App() {
   const home = location.pathname === '/'
 
   return (
-    <Scuro.Provider value={dark}>
-      <div className="ui-shell">
-        {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
-            con mezzo schermo su ogni pagina. */}
-        {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
-        <SessioneScaduta errore={error} t={t} />
-        <Testata
-          posti={posti}
-          posto={activeNav.posto}
-          vista={activeNav.key}
-          onVai={vai}
-          ambienti={listaAmbienti}
-          ambiente={ambienteAttivo}
-          parziale={ambienteParziale && ambienteAttivo == null}
-          onAmbiente={activeNav.senzaAmbienti ? null : scegliAmbiente}
-          onCerca={() => setPaletteOpen(true)}
-          aggiornato={aggiornato}
-          inCorso={loading}
-          onAggiorna={() => {
-            load(undefined, { fresh: true })
-            loadHealth()
-            loadDeploys({ fresh: true })
-            setRefreshKey((k) => k + 1)
-          }}
-          email={io.email}
-          dark={dark}
-          onDark={() => setDark((d) => !d)}
-          lang={lang}
-          onLang={setLang}
-          salute={health?.status}
-          onSalute={() => setHealthOpen(true)}
-          azioni={azioni}
-          t={t}
-        />
-        <div className="ui-body">
-          <main className={`ui-main ${home ? 'ui-main-home' : ''}`}>
-            <Arriva t={t} chiave={location.pathname} attesa={<Attesa />}>
-              {areaChiusa ? <SenzaPermesso area={activeNav.posto} io={io} t={t} /> : <Routes>
-                <Route
-                  path="/"
-                  element={
-                    <NowPage
-                      services={services}
-                      // `data` presente = la flotta è stata letta almeno una volta. Il flag `loading`
-                      // non basta: parte da `false`, e in quella finestra "vuoto" e "non guardato"
-                      // sarebbero indistinguibili.
-                      statusReady={Boolean(data)}
-                      statusLoading={loading}
-                      statusError={error}
-                      accountFilter={accountFilter}
-                      deploys={deploys}
-                      deploysErrore={deploysErrore}
-                      scopertaParziale={(data?.discoveryProblems ?? []).length > 0}
-                      storico={storico}
-                      ambienti={listaAmbienti}
-                      onAmbiente={scegliAmbiente}
-                      onApriServizio={(svc, scheda = 'overview') => openDetail(svc, scheda)}
-                      casi={cose}
-                      fonteErrori={erroriFonti}
-                      areeChiuse={Object.keys(io.aree).filter((a) => io.aree[a] === false)}
-                      t={t}
-                      lang={lang}
-                    />
-                  }
-                />
-                <Route
-                  path="/servizi"
-                  element={
-                    <ServiziPage
-                      data={data}
-                      servizi={flatServices}
-                      flotta={services}
-                      deploys={deploys}
-                      accountFilter={accountFilter}
-                      ambienteLabel={listaAmbienti.find((a) => a.key === ambienteAttivo)?.label}
-                      filtri={{ ...filterProps, filtersActive: filtriServiziAttivi, resetFilters: resetFiltriServizi }}
-                      error={error}
-                      onOpen={(s) => openDetail(s)}
-                      t={t}
-                      lang={lang}
-                    />
-                  }
-                />
-                <Route
-                  path="/servizio/:conto/:nome"
-                  element={
-                    <ServizioPage
-                      services={services}
-                      statusReady={Boolean(data)}
-                      statusError={error}
-                      casi={casi}
-                      deploys={deploys}
-                      storico={storico}
-                      refreshKey={refreshKey}
-                      onDrift={caps.fullDrift ? () => setDriftOpen(true) : undefined}
-                      onRemove={caps.watchlist ? (x) => (removeService(x), navigate('/servizi')) : undefined}
-                      t={t}
-                      lang={lang}
-                    />
-                  }
-                />
-                <Route
-                  path="/spesa"
-                  element={<SpendPage accountLabels={aggregateLabels} t={t} lang={lang} />}
-                />
-                <Route
-                  path="/limiti"
-                  element={<LimitsPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />}
-                />
-                <Route
-                  path="/topologia"
-                  element={
-                    <MappaPage
-                      // La flotta INTERA, non quella filtrata dalla barra: chi usa un servizio va detto anche se un
-                      // filtro lo esclude. L'ambiente scelto in alto restringe solo l'elenco da cui si sceglie.
-                      services={services}
-                      accountFilter={accountFilter}
-                      accountLabels={aggregateLabels}
-                      // `data` presente = la flotta e' stata letta almeno una volta. Serve a non scrivere «nessun
-                      // servizio» mentre i controlli sono ancora in volo.
-                      statusReady={Boolean(data)}
-                      statusErrore={error}
-                      onApriServizio={(s) => openDetail(s)}
-                      t={t}
-                    />
-                  }
-                />
-                <Route path="/tempo" element={<TempoPage tipo="tutto" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
-                <Route path="/deploy" element={<TempoPage tipo="deploy" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
-                <Route path="/cron" element={<TempoPage tipo="cron" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
-                <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
-                <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
-                <Route path="/efficienza" element={<UsoPage t={t} lang={lang} accountFilter={accountFilter} />} />
-                <Route path="/iam" element={<IamPage services={services} accountFilter={accountFilter} t={t} lang={lang} />} />
-                <Route path="/accessi" element={<AccessiPage t={t} lang={lang} />} />
-                <Route path="/flotta" element={<FlottaPage t={t} lang={lang} />} />
-                {/* I percorsi vecchi non muoiono: reindirizzano alla scheda giusta della pagina fusa. */}
-                {Object.entries(REDIRECTS).map(([from, to]) => (
-                  <Route key={from} path={from} element={<Rimanda to={to} />} />
-                ))}
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>}
-            </Arriva>
-          </main>
-        </div>
-
-        {/* Popup (azioni contestuali), montati una volta a livello app */}
-        <Arriva t={t} chiave={`${discoverOpen}${driftOpen}${healthOpen}`}>
-          {scopriVisto && (
-            <DiscoverDrawer
-              open={discoverOpen}
-              onClose={() => setDiscoverOpen(false)}
-              existingNames={services.map((s) => s.name)}
-              onAdded={load}
-              t={t}
-            />
+    <div className="ui-shell">
+      {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
+          con mezzo schermo su ogni pagina. */}
+      {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
+      <SessioneScaduta errore={error} t={t} />
+      <Testata
+        posti={posti}
+        posto={activeNav.posto}
+        vista={activeNav.key}
+        onVai={vai}
+        ambienti={listaAmbienti}
+        ambiente={ambienteAttivo}
+        parziale={ambienteParziale && ambienteAttivo == null}
+        onAmbiente={activeNav.senzaAmbienti ? null : scegliAmbiente}
+        onCerca={() => setPaletteOpen(true)}
+        aggiornato={aggiornato}
+        inCorso={loading}
+        onAggiorna={() => {
+          load(undefined, { fresh: true })
+          loadHealth()
+          loadDeploys({ fresh: true })
+          setRefreshKey((k) => k + 1)
+        }}
+        email={io.email}
+        dark={dark}
+        onDark={() => setDark((d) => !d)}
+        lang={lang}
+        onLang={setLang}
+        salute={health?.status}
+        onSalute={() => setHealthOpen(true)}
+        azioni={azioni}
+        t={t}
+      />
+      <div className="ui-body">
+        <main className={`ui-main ${home ? 'ui-main-home' : ''}`}>
+          {avviso && (
+            <div className="ui-readwarn" role="alert">
+              {avviso}{' '}
+              <button type="button" className="ui-kbd" onClick={() => setAvviso(null)}>
+                {t('ui.chiudi')}
+              </button>
+            </div>
           )}
-          {driftVisto && <DriftDrawer open={driftOpen} onClose={() => setDriftOpen(false)} t={t} />}
-          {saluteVista && (
-            <MetaHealthDrawer
-              open={healthOpen}
-              onClose={() => setHealthOpen(false)}
-              health={health}
-              accountLabels={aggregateLabels}
-              t={t}
-            />
-          )}
-        </Arriva>
-        <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          services={flatServices}
-          pagine={posti.flatMap((p) => p.viste)}
-          onPagina={vai}
-          onPick={(svc) => openDetail(svc, 'overview')}
-          t={t}
-        />
-        <Modale
-          aperto={savePresetOpen}
-          titolo={t('preset.saveTitle')}
-          onChiudi={() => setSavePresetOpen(false)}
-          etichettaChiudi={t('ui.chiudi')}
-        >
-          <form
-            className="ui-modulo"
-            onSubmit={(e) => {
-              e.preventDefault()
-              saveCurrentPreset()
-            }}
-          >
-            <input
-              placeholder={t('preset.namePlaceholder')}
-              aria-label={t('preset.namePlaceholder')}
-              value={presetName}
-              onChange={(e) => setPresetName(e.target.value)}
-            />
-            <button type="submit" className="ui-pieno" disabled={!presetName.trim()}>
-              {t('preset.saveOk')}
-            </button>
-          </form>
-        </Modale>
+          <Arriva t={t} chiave={location.pathname} attesa={<Attesa />}>
+            {areaChiusa ? <SenzaPermesso area={activeNav.posto} io={io} t={t} /> : <Routes>
+              <Route
+                path="/"
+                element={
+                  <NowPage
+                    services={services}
+                    // `data` presente = la flotta è stata letta almeno una volta. Il flag `loading`
+                    // non basta: parte da `false`, e in quella finestra "vuoto" e "non guardato"
+                    // sarebbero indistinguibili.
+                    statusReady={Boolean(data)}
+                    statusLoading={loading}
+                    statusError={error}
+                    accountFilter={accountFilter}
+                    deploys={deploys}
+                    deploysErrore={deploysErrore}
+                    scopertaParziale={(data?.discoveryProblems ?? []).length > 0}
+                    storico={storico}
+                    ambienti={listaAmbienti}
+                    onAmbiente={scegliAmbiente}
+                    onApriServizio={(svc, scheda = 'overview') => openDetail(svc, scheda)}
+                    casi={cose}
+                    fonteErrori={erroriFonti}
+                    areeChiuse={Object.keys(io.aree).filter((a) => io.aree[a] === false)}
+                    t={t}
+                    lang={lang}
+                  />
+                }
+              />
+              <Route
+                path="/servizi"
+                element={
+                  <ServiziPage
+                    data={data}
+                    servizi={flatServices}
+                    flotta={services}
+                    deploys={deploys}
+                    accountFilter={accountFilter}
+                    ambienteLabel={listaAmbienti.find((a) => a.key === ambienteAttivo)?.label}
+                    filtri={{ ...filterProps, filtersActive: filtriServiziAttivi, resetFilters: resetFiltriServizi }}
+                    error={error}
+                    onOpen={(s) => openDetail(s)}
+                    t={t}
+                    lang={lang}
+                  />
+                }
+              />
+              <Route
+                path="/servizio/:conto/:nome"
+                element={
+                  <ServizioPage
+                    services={services}
+                    statusReady={Boolean(data)}
+                    statusError={error}
+                    casi={casi}
+                    deploys={deploys}
+                    storico={storico}
+                    refreshKey={refreshKey}
+                    onDrift={caps.fullDrift ? () => setDriftOpen(true) : undefined}
+                    onRemove={caps.watchlist ? (x) => (removeService(x), navigate('/servizi')) : undefined}
+                    t={t}
+                    lang={lang}
+                  />
+                }
+              />
+              <Route
+                path="/spesa"
+                element={<SpendPage accountLabels={aggregateLabels} t={t} lang={lang} />}
+              />
+              <Route
+                path="/limiti"
+                element={<LimitsPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />}
+              />
+              <Route
+                path="/topologia"
+                element={
+                  <MappaPage
+                    // La flotta INTERA, non quella filtrata dalla barra: chi usa un servizio va detto anche se un
+                    // filtro lo esclude. L'ambiente scelto in alto restringe solo l'elenco da cui si sceglie.
+                    services={services}
+                    accountFilter={accountFilter}
+                    accountLabels={aggregateLabels}
+                    // `data` presente = la flotta e' stata letta almeno una volta. Serve a non scrivere «nessun
+                    // servizio» mentre i controlli sono ancora in volo.
+                    statusReady={Boolean(data)}
+                    statusErrore={error}
+                    onApriServizio={(s) => openDetail(s)}
+                    t={t}
+                  />
+                }
+              />
+              <Route path="/tempo" element={<TempoPage tipo="tutto" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+              <Route path="/deploy" element={<TempoPage tipo="deploy" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+              <Route path="/cron" element={<TempoPage tipo="cron" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+              <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
+              <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
+              <Route path="/efficienza" element={<UsoPage t={t} lang={lang} accountFilter={accountFilter} />} />
+              <Route path="/iam" element={<IamPage services={services} accountFilter={accountFilter} t={t} lang={lang} />} />
+              <Route path="/accessi" element={<AccessiPage t={t} lang={lang} />} />
+              <Route path="/flotta" element={<FlottaPage t={t} lang={lang} />} />
+              {/* I percorsi vecchi non muoiono: reindirizzano alla scheda giusta della pagina fusa. */}
+              {Object.entries(REDIRECTS).map(([from, to]) => (
+                <Route key={from} path={from} element={<Rimanda to={to} />} />
+              ))}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>}
+          </Arriva>
+        </main>
       </div>
-    </Scuro.Provider>
+
+      {/* Popup (azioni contestuali), montati una volta a livello app */}
+      <Arriva t={t} chiave={`${discoverOpen}${driftOpen}${healthOpen}`}>
+        {scopriVisto && (
+          <DiscoverDrawer
+            open={discoverOpen}
+            onClose={() => setDiscoverOpen(false)}
+            existingNames={services.map((s) => s.name)}
+            onAdded={load}
+            t={t}
+          />
+        )}
+        {driftVisto && <DriftDrawer open={driftOpen} onClose={() => setDriftOpen(false)} t={t} />}
+        {saluteVista && (
+          <MetaHealthDrawer
+            open={healthOpen}
+            onClose={() => setHealthOpen(false)}
+            health={health}
+            accountLabels={aggregateLabels}
+            t={t}
+          />
+        )}
+      </Arriva>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        services={flatServices}
+        pagine={posti.flatMap((p) => p.viste)}
+        onPagina={vai}
+        onPick={(svc) => openDetail(svc, 'overview')}
+        t={t}
+      />
+      <Modale
+        aperto={savePresetOpen}
+        titolo={t('preset.saveTitle')}
+        onChiudi={() => setSavePresetOpen(false)}
+        etichettaChiudi={t('ui.chiudi')}
+      >
+        <form
+          className="ui-modulo"
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveCurrentPreset()
+          }}
+        >
+          <input
+            placeholder={t('preset.namePlaceholder')}
+            aria-label={t('preset.namePlaceholder')}
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+          />
+          <button type="submit" className="ui-pieno" disabled={!presetName.trim()}>
+            {t('preset.saveOk')}
+          </button>
+        </form>
+      </Modale>
+    </div>
   )
 }

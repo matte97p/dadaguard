@@ -11,13 +11,6 @@
   color: var(--ink);
   font: inherit;
 }
-/* Le tendine dei filtri (FilterBar), accanto alla ricerca. */
-.sv-filtri {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
 /* Le tendine stanno dietro un bottone: servono di rado, e sette in fila erano la prima cosa da leggere. */
 .sv-filtri-btn {
   display: inline-flex;
@@ -26,23 +19,6 @@
 .sv-filtri-btn[aria-expanded='true'] {
   border-color: var(--brand);
   color: var(--brand);
-}
-@media (max-width: 720px) {
-  /* Due per riga: con la larghezza minima di ognuna, sette tendine su un telefono andavano a capo a
-     caso, una lunga e una corta, e l'ultima restava sola in mezzo alla riga. */
-  .sv-filtri .ant-select {
-    flex: 1 1 calc(50% - 4px);
-    min-width: 0 !important;
-  }
-}
-.sv-checks {
-  display: flex;
-  gap: 3px;
-}
-.sv-checks i {
-  width: 14px;
-  height: 6px;
-  border-radius: 2px;
 }
 .sv-kv {
   display: grid;
@@ -71,20 +47,6 @@
   margin: 0;
   max-height: 220px;
   overflow: auto;
-}
-.sv-slo {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sv-slo-h {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
 }
 .sv-azioni {
   display: flex;
@@ -218,22 +180,4 @@
 }
 .ui-pieno:hover {
   filter: brightness(1.12);
-}
-.sv-altro[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.sv-altro > :not(summary) + * {
-  margin-top: 18px;
-}
-.sv-altro > summary {
-  cursor: pointer;
-  font-weight: 650;
-  color: var(--brand);
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.sv-altro[open] > summary {
-  margin-bottom: 8px;
 }

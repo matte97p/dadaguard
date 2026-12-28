@@ -87,14 +87,15 @@ export function opzioniStato(servizi = [], t = (k) => k) {
   return countByStatus(servizi).map(({ status }) => ({ value: status, label: etichetta(t, `svc.stato.${status}`, status) }))
 }
 
-// Quante tendine sono scelte: e' il numero sul bottone «Filtri» del telefono, dove le tendine stanno
-// chiuse. Senza, un filtro scelto ieri resta acceso sotto un bottone chiuso e la lista sembra corta
-// per nessun motivo. L'account conta: sul telefono la tendina e' l'unico posto che lo mostra intero.
+// Quanti filtri sono scelti: e' il numero sul bottone «Filtri», che li tiene chiusi. Senza, un filtro scelto ieri
+// resta acceso sotto un bottone chiuso e la lista sembra corta per nessun motivo. «Solo problemi» sta li' dentro,
+// quindi conta; la ricerca no, perche' si vede sempre.
 export function quanteTendine(f = {}) {
   return (
     [f.typeFilter, f.statusFilter, f.accountFilter, f.regionFilter].filter((l) => asList(l).length > 0).length +
     ((f.scheduleFilter ?? 'all') !== 'all' ? 1 : 0) +
-    ((f.managedFilter ?? 'all') !== 'all' ? 1 : 0)
+    ((f.managedFilter ?? 'all') !== 'all' ? 1 : 0) +
+    (f.problemsOnly ? 1 : 0)
   )
 }
 

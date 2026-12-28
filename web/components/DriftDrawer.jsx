@@ -88,8 +88,7 @@ export default function DriftDrawer({ open, onClose, t = (k) => k }) {
   return (
     <Drawer aperto={open} onChiudi={onClose} titolo={t('drift.title')} etichettaChiudi={t('ui.chiudi')}>
       <p className="ui-mute">{t('drift.desc')}</p>
-      {/* Select nativi: due scelte da una lista breve, e sopra a un pannello la tendina di antd si
-          apriva sotto lo sfondo. */}
+      {/* Select nativi: due scelte da una lista breve, e la tendina si apre sempre sopra al pannello. */}
       <select
         className="sv-search"
         value={account ?? ''}

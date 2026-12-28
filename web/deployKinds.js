@@ -1,6 +1,6 @@
 // Le AZIONI A MANO e gli stati di fallimento: due tabelle che pagina e raggruppamento devono leggere
 // allo stesso modo. Stavano nel .jsx, quindi il modulo testabile non poteva importarle senza tirarsi
-// dietro JSX (e antd, e React) dentro `node --test`.
+// dietro JSX (e React) dentro `node --test`.
 //
 // Le azioni che NON sono build: un riavvio forzato, l'apertura o la chiusura a mano di una porta su un
 // security group (break-glass), una shell aperta dentro a un container. Nessuna ha fasi, durata, log né

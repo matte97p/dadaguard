@@ -1,7 +1,6 @@
 // Come si LEGGE una riga di log. Stava dentro il pannello dei log di servizio; ora la stessa lettura
 // serve anche ai log di UNA esecuzione (pannello delle run), e due copie dello stesso parser
 // divergono al primo ritocco: la riga di errore resterebbe rossa in un pannello e grigia nell'altro.
-import { MONO, SURFACE } from './theme.js'
 
 export const LEVEL_COLOR = {
   error: 'var(--crit)',
@@ -52,8 +51,8 @@ export function LogLines({ events = [], prefix = null, maxHeight = '58vh' }) {
         maxHeight,
         overflow: 'auto',
         fontSize: 12,
-        fontFamily: MONO,
-        background: SURFACE.rowBg,
+        fontFamily: 'var(--mono)',
+        background: 'var(--hover)',
         padding: 8,
         borderRadius: 6,
       }}
