@@ -47,6 +47,10 @@
   --sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
   --r: 10px;
+  /* Quanto spazio tengono orologio, notch e angoli quando la pagina e' aperta come app sul telefono.
+     Zero in un browser normale. */
+  --sicuro-su: env(safe-area-inset-top, 0px);
+  --sicuro-lati: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 
   /* La NOTTE del logo: il menu a sinistra e' di questo colore in tutti e due i temi, cosi'
      cambiando tema il guscio resta fermo. I quattro toni sono presi dal ritratto (assets/logo-2000.png). */

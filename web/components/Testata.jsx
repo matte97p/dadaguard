@@ -5,6 +5,7 @@ import {
   HomeOutlined,
   LockOutlined,
   MoonOutlined,
+  ReloadOutlined,
   SearchOutlined,
   SettingOutlined,
   SunOutlined,
@@ -79,7 +80,7 @@ export default function Testata({
           <kbd>⌘K</kbd>
         </button>
         <Ruolo ruolo={ruolo} onRuolo={onRuolo} t={t} />
-        <Preferenze {...{ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, azioni, t }} />
+        <Preferenze {...{ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, onAggiorna, azioni, t }} />
       </div>
       <div className="ui-viste">
         <nav ref={voci} className="ui-viste-voci" aria-label={aperto ? t(`posto.${aperto.key}`) : undefined}>
@@ -122,7 +123,7 @@ function Ruolo({ ruolo, onRuolo, t }) {
 
 // Quello che si tocca una volta e poi basta: tema, lingua, connessione agli account, azioni locali.
 // Sul telefono ci finisce anche il ruolo, che nella barra non ci sta.
-function Preferenze({ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, azioni, t }) {
+function Preferenze({ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, onAggiorna, azioni, t }) {
   const [aperto, setAperto] = useState(false)
   const ref = useRef(null)
   useEffect(() => {
@@ -149,6 +150,10 @@ function Preferenze({ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalu
       {aperto && (
         <div className="ui-pref-menu">
           <Ruolo ruolo={ruolo} onRuolo={onRuolo} t={t} />
+          <button type="button" className="ui-pref-aggiorna" onClick={chiudiE(onAggiorna)}>
+            <ReloadOutlined />
+            {t('btn.refresh')}
+          </button>
           <button type="button" onClick={chiudiE(onDark)}>
             {dark ? <SunOutlined /> : <MoonOutlined />}
             {dark ? t('btn.themeLight') : t('btn.themeDark')}

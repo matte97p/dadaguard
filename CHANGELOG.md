@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **Dadaguard come app sul telefono** (28/12/2026). Da Safari, «Aggiungi alla schermata Home»: icona del cane, apertura a
+  schermo intero, spazio giusto per notch e bordi, anche in orizzontale. Lo stesso vale per Android e per il computer.
+  Sul telefono «Aggiorna» ora sta nel menu dell'ingranaggio, dove prima mancava. Se la dashboard è dietro un login e la
+  sessione scade, un avviso lo dice e riporta all'accesso, invece di lasciare i dati fermi. Niente notifiche e niente
+  uso senza rete.
 - **I grafici della flotta nella home** (28/12/2026). In cima ad «Adesso» ci sono richieste, errori e tempo di risposta
   dei servizi web nelle ultime 24 ore, con lo stesso mirino e i rilasci segnati sopra. Passando su un picco si leggono
   l'ora, il servizio che ha fatto gli errori e il rilascio di quel momento. Un account non letto è scritto per nome, mai

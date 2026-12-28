@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { makeT, resolveLang } from './i18n.jsx'
 import Testata from './components/Testata.jsx'
+import SessioneScaduta from './components/SessioneScaduta.jsx'
 import { vistaDi, vistaAttiva, postiVisibili } from './posti.js'
 import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
@@ -634,6 +635,7 @@ export default function App() {
         {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
             con mezzo schermo su ogni pagina. */}
         {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
+        <SessioneScaduta errore={error} t={t} />
         <Testata
           posti={posti}
           posto={activeNav.posto}

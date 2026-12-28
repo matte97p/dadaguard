@@ -105,6 +105,11 @@ In alto si sceglie l'ambiente e il punto di vista: **Sviluppo** vede i primi tre
 salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
 anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
 
+**Come app sul telefono.** Su iPhone apri la dashboard in Safari, tocca Condividi e poi «Aggiungi alla schermata Home»:
+si apre a schermo intero, con la sua icona. Serve HTTPS. L'app ha una sessione sua, quindi il login si rifà la prima
+volta. Se davanti c'è un proxy con login e al posto dell'icona compare una foto della pagina, lascia passare senza
+accesso `/apple-touch-icon.png`, `/icon-*.png` e `/manifest.webmanifest`: contengono solo il logo e il nome.
+
 Quello che non si riesce a leggere si vede: la fascia diventa ambra e dice cosa manca, non resta verde.
 
 Livello, owner, comando e link li calcola il server (`server/meta/`), dai dati che AWS già restituisce:
