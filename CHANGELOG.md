@@ -41,6 +41,14 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Soldi rifatto: quattro pagine, una domanda per ognuna** (28/12/2026). **Da fare** è l'unica coda, dalla voce più
+  grande. **Spesa** guarda un mese alla volta: si sceglie il mese, si vede giorno per giorno e dove sono andati i soldi.
+  Un acquisto pagato in un giorno solo resta fuori dal grafico, scritto sotto. **Quanto si usa** mette servizi e database
+  in fila, prima chi è al limite, con due settimane di misure. **Limiti** unisce budget, quote AWS e piano gratuito, e un
+  budget vicino per la previsione mostra quella. Gli indirizzi di prima aprono la pagina giusta; i filtri e le viste
+  salvate di Efficienza non ci sono più.
+- **Le statistiche interne di Postgres si vedono di nuovo** (28/12/2026). Tabelle con righe morte, indici mai usati e
+  connessioni ferme su un blocco stanno nella scheda del database, dentro «Quanto si usa».
 - **Tempo, Rilasci e Cron sono una pagina sola** (28/12/2026). I tre indirizzi (`/tempo`, `/deploy`, `/cron`) mostrano lo
   stesso elenco: prima quello che è fallito, poi il resto, una riga per servizio o cron con cosa è successo e i suoi
   segni sulla linea del tempo. Un clic apre un pannello con il motivo, il comando, le ultime volte e i log di quella

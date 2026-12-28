@@ -7,19 +7,13 @@ import assert from 'node:assert/strict'
 import { CostExplorerClient } from '@aws-sdk/client-cost-explorer'
 import {
   unisciConti,
-  ultimi,
-  soloServizi,
   totaliGiorno,
-  nettiGiorno,
   coloriServizi,
   seriePila,
-  kpiSpesa,
   tabellaServizi,
-  multipliSpesa,
   mediana,
   grigliaGiorni,
   mezzanotte,
-  giornoDopo,
   COLORI,
   COLORE_ALTRI,
   ALTRI,
@@ -112,10 +106,6 @@ test('unione degli account: date unite, stesso servizio sommato, oggi il più re
   assert.deepEqual(u.crediti, [-1, -1, -1])
   assert.equal(u.oggi, '2026-10-20')
   assert.deepEqual(totaliGiorno(u), [1, 3.5, 3.5])
-  assert.deepEqual(ultimi(u, 2).giorni, ['2026-10-19', '2026-10-20'])
-  const solo = soloServizi(u, ['Amazon S3'])
-  assert.deepEqual(solo.servizi.map((s) => s.servizio), ['Amazon S3'])
-  assert.deepEqual(solo.crediti, [0, 0, 0], 'i crediti non sono di un servizio: con un filtro spariscono')
 })
 
 test('colori: i primi quattro per spesa, il colore segue il servizio anche filtrando', () => {
@@ -134,44 +124,10 @@ test('colori: i primi quattro per spesa, il colore segue il servizio anche filtr
   assert.equal(pila.at(-1).colore, COLORE_ALTRI)
   assert.deepEqual(pila.at(-1).valori, [1.5, 1.5, 1.5, 1.5, 80.5])
   assert.equal(pila.at(-1).quanti, 2)
+  const solo = (nome) => ({ ...u, servizi: u.servizi.filter((s) => s.servizio === nome) })
   // Scelto C, C resta del suo colore; scelto E (senza colore), la fetta porta il suo nome, non «Altri».
-  assert.deepEqual(seriePila(soloServizi(u, ['C']), colori).map((p) => [p.k, p.colore]), [['C', COLORI[2]]])
-  assert.deepEqual(seriePila(soloServizi(u, ['E']), colori).map((p) => [p.k, p.colore]), [['E', COLORE_ALTRI]])
-})
-
-test('tessere: al NETTO (dopo crediti e tasse) col listino accanto, mese dal primo, oggi fuori da di solito e più caro', () => {
-  // 25 giorni fino al 10/10: dal 16/09. Ogni giorno 10 $ a listino e 1 $ di crediti, il 5/10 ne costa
-  // 40, oggi (a metà) 2.
-  const u = conto('2026-10-10', 25, { 'Amazon RDS': (i, g) => (g === '2026-10-10' ? 2 : g === '2026-10-05' ? 40 : 10) }, { crediti: -1 })
-  u.tasse[u.giorni.indexOf('2026-10-02')] = 0.5
-  assert.equal(nettiGiorno(u)[u.giorni.indexOf('2026-10-02')], 9.5, 'listino + crediti + tasse, la regola del mese')
-  const k = kpiSpesa(u, 30)
-  assert.equal(k.mese.lordo, 9 * 10 + 30 + 2, '1-9 ottobre più il picco del 5 e oggi')
-  assert.equal(k.mese.netto, k.mese.lordo - 10 + 0.5, 'dieci giorni di crediti e una tassa')
-  assert.equal(k.mese.conCrediti, true)
-  assert.equal(k.mese.giorni, 10)
-  assert.equal(k.mese.cumulato.at(-1), k.mese.netto, 'l’andamento del mese è al netto')
-  const atteso = monthEndProjection({ gross: 122, total: 112.5, period: { start: '2026-10-01', end: '2026-10-11' } })
-  assert.equal(k.proiezione.net, Math.round(atteso.net * 100) / 100)
-  assert.equal(k.proiezione.gross, Math.round(atteso.gross * 100) / 100)
-  assert.equal(k.proiezione.daysElapsed, 10)
-  assert.equal(k.proiezione.andamento.at(-1), k.proiezione.net)
-  assert.equal(k.alGiorno.valore, 9, 'la mediana al netto: il picco e oggi non la spostano')
-  assert.equal(k.alGiorno.andamento.length, 24, 'oggi è escluso')
-  assert.deepEqual([k.piuCaro.giorno, k.piuCaro.valore], ['2026-10-05', 39])
-  // Con un servizio solo i crediti non ci sono (non sono di un servizio): netto e listino coincidono.
-  const solo = kpiSpesa(soloServizi(u, ['Amazon RDS']), 30)
-  assert.equal(solo.mese.netto, solo.mese.lordo)
-})
-
-test('tessere: l’ultimo giorno del mese non c’è niente da proiettare, e il numero resta quello vero', () => {
-  const u = conto('2026-10-31', 31, { X: () => 1 })
-  const k = kpiSpesa(u, 30)
-  assert.equal(k.mese.lordo, 31)
-  assert.equal(k.mese.netto, 31)
-  assert.equal(k.proiezione.chiuso, true)
-  assert.equal(k.proiezione.net, 31)
-  assert.equal(k.proiezione.gross, 31)
+  assert.deepEqual(seriePila(solo('C'), colori).map((p) => [p.k, p.colore]), [['C', COLORI[2]]])
+  assert.deepEqual(seriePila(solo('E'), colori).map((p) => [p.k, p.colore]), [['E', COLORE_ALTRI]])
 })
 
 test('tabella: settimana contro la precedente sui giorni interi, quota sul totale di tutti i servizi', () => {
@@ -188,18 +144,13 @@ test('tabella: settimana contro la precedente sui giorni interi, quota sul total
   assert.ok(Math.abs(righe.reduce((s, x) => s + x.quota, 0) - 1) < 1e-9)
   assert.equal(r.Cresce.solito, 1.5)
   // Con un servizio solo in tabella la quota resta sul totale di tutti.
-  const solo = tabellaServizi(soloServizi(u, ['Corto']), { base: tot })
+  const solo = tabellaServizi({ ...u, servizi: u.servizi.filter((s) => s.servizio === 'Corto') }, { base: tot })
   assert.equal(solo[0].quota, 15 / tot)
   // Meno di due settimane intere: niente confronto inventato.
   assert.equal(tabellaServizi(conto('2026-10-20', 8, { X: () => 1 }))[0].settimana.variazione, null)
 })
 
-test('piccoli multipli: i più cari, una scala sola, il resto contato', () => {
-  const u = conto('2026-10-20', 3, { Caro: () => 300, Medio: () => 30, Poco: () => 3 })
-  const m = multipliSpesa(u, { max: 2 })
-  assert.deepEqual(m.righe.map((r) => r.servizio), ['Caro', 'Medio'])
-  assert.deepEqual(m.dominio, [0, 300])
-  assert.equal(m.altri, 1)
+test('mediana: pari, dispari e vuota', () => {
   assert.equal(mediana([3, 1, 2]), 2)
   assert.equal(mediana([1, 2, 3, 4]), 2.5)
   assert.equal(mediana([]), null)
@@ -212,7 +163,6 @@ test('asse: una colonna per giorno dalla mezzanotte locale del primo', () => {
   assert.equal(new Date(g.inizio).getHours(), 0)
   assert.equal(new Date(g.inizio).getDate(), 18)
   assert.ok(Number.isNaN(mezzanotte('ieri')))
-  assert.equal(giornoDopo('2026-10-31'), '2026-11-01')
 })
 
 test('demo: 90 giorni deterministici, un servizio che cresce, il weekend che si vede, il Livello che filtra', () => {
@@ -237,8 +187,10 @@ test('demo: 90 giorni deterministici, un servizio che cresce, il weekend che si 
   // centesimo, come nel percorso vero, e sul mese fanno qualche decina di centesimi.
   const verdetto = Object.values(demoCosts()).reduce((s, a) => s + a.total, 0)
   for (const n of [30, 90]) {
-    const k = kpiSpesa(unisciConti(Object.values(demoCostDaily(n, undefined, now))), n)
-    assert.ok(Math.abs(k.mese.netto - verdetto) < 1, `${n} giorni: ${k.mese.netto} contro ${verdetto}`)
+    const u = unisciConti(Object.values(demoCostDaily(n, undefined, now)))
+    const listino = totaliGiorno(u)
+    const netto = u.giorni.reduce((s, g, i) => (g.startsWith('2026-10') ? s + listino[i] + u.crediti[i] + u.tasse[i] : s), 0)
+    assert.ok(Math.abs(netto - verdetto) < 1, `${n} giorni: ${netto} contro ${verdetto}`)
   }
   const llms = demoCostDaily(30, 'llms', now)
   assert.deepEqual(llms.prod.servizi.map((s) => s.servizio), ['Amazon Bedrock'])

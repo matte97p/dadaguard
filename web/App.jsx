@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } 
 import { makeT, resolveLang } from './i18n.jsx'
 import Testata from './components/Testata.jsx'
 import SessioneScaduta from './components/SessioneScaduta.jsx'
-import { vistaDi, vistaAttiva, postiVisibili } from './posti.js'
+import { vistaAttiva, postiVisibili } from './posti.js'
 import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
@@ -26,7 +26,7 @@ const MappaPage = pigra(() => import('./pages/MappaPage.jsx'))
 const IamPage = pigra(() => import('./pages/IamPage.jsx'))
 const AccessiPage = pigra(() => import('./pages/AccessiPage.jsx'))
 const FlottaPage = pigra(() => import('./pages/FlottaPage.jsx'))
-const EfficienzaPage = pigra(() => import('./pages/EfficienzaPage.jsx'))
+const UsoPage = pigra(() => import('./pages/UsoPage.jsx'))
 const SecurityPage = pigra(() => import('./pages/SecurityPage.jsx'))
 const TempoPage = pigra(() => import('./pages/TempoPage.jsx'))
 const SoldiPage = pigra(() => import('./pages/SoldiPage.jsx'))
@@ -34,7 +34,7 @@ const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, UsoPage, SecurityPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -49,9 +49,9 @@ const QUICK_PRESETS = [
 // si scambiano. Una riorganizzazione che rompe gli URL fa sembrare rotta l'applicazione.
 const REDIRECTS = {
   '/costi': '/spesa',
-  '/sprechi': '/spesa?tab=sprechi',
+  '/sprechi': '/soldi',
   '/quote': '/limiti',
-  '/freetier': '/limiti?tab=freetier',
+  '/freetier': '/limiti',
   '/esecuzioni': '/cron',
   // La pagina Tempi e' diventata la vista «Andamento» della pagina Deploy.
   '/tempi': '/deploy?vista=andamento',
@@ -539,8 +539,6 @@ export default function App() {
   // sidebar vuota. Le rotte restano montate: un deep-link a una pagina nascosta funziona comunque.
   const surfaces = health?.surfaces
   const allowed = useCallback((keys = []) => keys.length === 0 || keys.some((k) => surfaces?.[k] !== 'denied'), [surfaces])
-  // Una pagina fusa resta visibile se almeno una scheda è concessa; le schede negate non compaiono.
-  const tabsOf = useCallback((item) => Object.keys(item.tabs ?? {}).filter((k) => surfaces?.[item.tabs[k]] !== 'denied'), [surfaces])
 
   // Ambienti per il selettore in alto: gli account raggruppati, ognuno col pallino del suo servizio
   // messo peggio. Scegliere un ambiente vuol dire filtrare per i suoi account: lo stesso filtro di
@@ -733,11 +731,11 @@ export default function App() {
                 />
                 <Route
                   path="/spesa"
-                  element={<SpendPage accountLabels={aggregateLabels} tabs={tabsOf(vistaDi('spend'))} t={t} lang={lang} />}
+                  element={<SpendPage accountLabels={aggregateLabels} t={t} lang={lang} />}
                 />
                 <Route
                   path="/limiti"
-                  element={<LimitsPage accountLabels={aggregateLabels} tabs={tabsOf(vistaDi('limits'))} t={t} lang={lang} />}
+                  element={<LimitsPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />}
                 />
                 <Route
                   path="/topologia"
@@ -762,7 +760,7 @@ export default function App() {
                 <Route path="/cron" element={<TempoPage tipo="cron" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
                 <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
                 <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
-                <Route path="/efficienza" element={<EfficienzaPage t={t} lang={lang} accountFilter={accountFilter} />} />
+                <Route path="/efficienza" element={<UsoPage t={t} lang={lang} accountFilter={accountFilter} />} />
                 <Route path="/iam" element={<IamPage services={services} t={t} lang={lang} />} />
                 <Route path="/accessi" element={<AccessiPage t={t} lang={lang} />} />
                 <Route path="/flotta" element={<FlottaPage t={t} lang={lang} />} />

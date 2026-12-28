@@ -1,80 +1,71 @@
-import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Verdetto, Sezione } from '../ui/index.js'
-import QuotasPage, { quoteVisibili } from './QuotasPage.jsx'
-import FreeTierPage from './FreeTierPage.jsx'
-import { leggi, livelloTetto, parolaFree } from './spesaKit.js'
-import './spesa.css'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Attesa, Verdetto } from '../ui/index.js'
+import Coda from '../components/Coda.jsx'
+import { GRUPPI_TETTI, cimaTetti, tettiNonLetti, vociTetti } from '../tetti.js'
+import { voceTetto } from '../vociTetti.js'
+import { useVoce } from '../useVoce.js'
+import { vecchiaScheda } from '../spesaVista.js'
+import { leggi } from './spesaKit.js'
 
-// "Limiti" = Quote di servizio + Free Tier.
-//
-// Perché fondere: sono due muri diversi con lo stesso significato operativo, «quanto manca prima
-// che qualcosa smetta di funzionare o inizi a costare». Le quote AWS bloccano (non puoi creare la
-// risorsa), il free tier no (paghi), ma la domanda che porta qui è la stessa, e come due voci di menu
-// separate nessuna delle due si guardava mai.
-//
-// Stanno una sotto l'altra e non in due schede: sono poche righe ciascuna, e una scheda nascondeva
-// proprio quella che il verdetto rosso stava contando. `?tab=freetier` porta alla sua sezione.
-export default function LimitsPage({ accountLabels, tabs = ['quotas', 'freetier'], t = (k) => k, lang }) {
+// Quanto manca ai tetti: budget, quote AWS e piano gratuito in un elenco solo, dal piu' vicino.
+export default function LimitsPage({ accountLabels, concessa = () => true, t = (k) => k, lang }) {
+  const navigate = useNavigate()
   const [params] = useSearchParams()
-  const versoFree = params.get('tab') === 'freetier'
-  const sezioneFree = useRef(null)
-  const [quote, setQuote] = useState(null)
-  const [free, setFree] = useState(null)
+  const voce = useVoce()
+  const [r, setR] = useState({})
+  const vecchio = vecchiaScheda('/limiti', params)
+  const costi = concessa(['costs'])
+  const quote = concessa(['quotas'])
+  const freetier = concessa(['freetier'])
 
   useEffect(() => {
+    if (vecchio) navigate(vecchio, { replace: true })
+  }, [vecchio, navigate])
+  useEffect(() => {
     let vivo = true
-    if (tabs.includes('quotas')) leggi(`/api/quotas?lang=${lang}`).then((r) => vivo && setQuote(r))
-    if (tabs.includes('freetier')) leggi(`/api/freetier?lang=${lang}`).then((r) => vivo && setFree(r))
+    setR({})
+    const prendi = (k, url) => leggi(url).then((x) => vivo && setR((p) => ({ ...p, [k]: x })))
+    if (costi) prendi('budgets', `/api/budgets?lang=${lang}`)
+    if (quote) prendi('quote', `/api/quotas?lang=${lang}`)
+    if (freetier) prendi('freetier', `/api/freetier?lang=${lang}`)
     return () => {
       vivo = false
     }
-  }, [lang, tabs.join(',')])
+  }, [lang, costi, quote, freetier])
 
-  // Una quota oltre il 90% blocca a breve, un'offerta gratuita oltre il 100% sta gia' costando: le due
-  // cose da guardare per prime. Rossa pero' e' solo la quota, che ferma qualcosa: la seconda e' un conto.
-  const q = quoteVisibili(quote?.dati, accountLabels)
-  const f = free?.dati?.items ?? []
-  const livelliQ = q.map((x) => livelloTetto(x.pct, 90, 80))
-  const livelliF = f.map((x) => parolaFree(x.pct))
-  const quoteAlTetto = livelliQ.filter((l) => l === 'crit').length
-  const finite = livelliF.filter((l) => l === 'crit').length
-  const arancio = [...livelliQ, ...livelliF].filter((l) => l === 'warn').length
-  // Un account o una lettura che non rispondono non sono «lontani dal tetto»: la fascia non diventa verde.
-  const nonLetto = Boolean(quote?.errore || free?.errore || free?.dati?.error || (quote?.dati?.accounts ?? []).some((a) => a.error && (!accountLabels || accountLabels.has(a.label))))
-  const pronti = (!tabs.includes('quotas') || quote) && (!tabs.includes('freetier') || free)
-
-  useEffect(() => {
-    if (versoFree && pronti) sezioneFree.current?.scrollIntoView({ block: 'start' })
-  }, [versoFree, pronti])
+  const attese = [costi && 'budgets', quote && 'quote', freetier && 'freetier'].filter(Boolean)
+  const pronta = attese.every((k) => r[k])
+  const fonti = { budgets: r.budgets?.dati, quote: r.quote?.dati, freetier: r.freetier?.dati, accountLabels }
+  const tetti = vociTetti(fonti)
+  const errori = [...attese.filter((k) => r[k]?.errore).map((k) => ({ cosa: k, errore: r[k].errore })), ...tettiNonLetti(fonti)]
+  const massimo = cimaTetti(tetti)
+  const conta = (g) => tetti.filter((x) => x.gruppo === g).length
+  const oltre = conta('oltre')
+  const vicini = conta('vicini')
+  const peggio = tetti.some((x) => x.livello === 'crit') ? 'crit' : oltre + vicini ? 'warn' : errori.length ? 'warn' : 'ok'
 
   return (
-    <div className="sp-col">
-      {!pronti ? (
-        <Verdetto resto={t('limits.title')} dettaglio={t('spend.carico')} />
-      ) : quoteAlTetto ? (
-        <Verdetto livello="crit" forte={t('lim.v.quote', { n: quoteAlTetto })} resto={finite ? `, ${t('lim.v.finite', { n: finite })}` : null} dettaglio={t('lim.v.dettaglio')} />
-      ) : finite ? (
-        <Verdetto livello="warn" forte={t('lim.v.finite', { n: finite })} dettaglio={t('lim.v.dettaglio')} />
-      ) : arancio ? (
-        <Verdetto livello="warn" forte={t('lim.v.vicini', { n: arancio })} resto={` ${t('lim.v.alTetto')}`} dettaglio={t('lim.v.dettaglio')} />
-      ) : nonLetto ? (
-        <Verdetto livello="warn" forte={t('lim.v.nonLetto')} dettaglio={t('lim.v.dettaglio')} />
+    <div className="so-col">
+      {!pronta && !tetti.length ? (
+        <Verdetto resto={t('lm.v.attesa')} />
       ) : (
-        <Verdetto livello="ok" forte={t('lim.v.ok')} dettaglio={t('lim.v.dettaglio')} />
+        <Verdetto
+          livello={peggio}
+          forte={oltre ? t('lm.v.oltre', { n: oltre }) : vicini ? t('lm.v.vicini', { n: vicini }) : errori.length ? t('soldi.v.nonLetto') : t('lm.v.ok')}
+          resto={oltre && vicini ? t('lm.v.eVicini', { n: vicini }) : null}
+          dettaglio={t('lm.v.dettaglio')}
+        />
       )}
-      {tabs.includes('quotas') && (
-        <Sezione titolo={t('limits.tab.quotas')} sotto={t('quotas.desc')}>
-          <QuotasPage accountLabels={accountLabels} t={t} risposta={quote} />
-        </Sezione>
-      )}
-      {tabs.includes('freetier') && (
-        <div ref={sezioneFree}>
-          <Sezione titolo={t('limits.tab.freetier')} sotto={t('freetier.desc')}>
-            <FreeTierPage t={t} risposta={free} />
-          </Sezione>
-        </div>
-      )}
+      {errori.length > 0 && <div className="ui-readwarn">{t('soldi.errori', { cosa: errori.map((e) => `${t(`soldi.fonte.${e.cosa}`)}${e.conto ? ` ${e.conto}` : ''} (${e.errore})`).join(', ') })}</div>}
+      {!pronta && <Attesa />}
+      <Coda
+        {...voce}
+        gruppi={GRUPPI_TETTI.map((g) => ({ key: g, titolo: t(`lm.g.${g}`), voci: tetti.filter((x) => x.gruppo === g).map((x) => voceTetto(x, { t, lang, massimo })) }))}
+        onVai={navigate}
+        t={t}
+        vuoto={pronta && !errori.length ? <p className="ui-note">{t('lm.vuoto')}</p> : null}
+      />
     </div>
   )
 }

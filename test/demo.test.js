@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { demoRitmo, demoStatus, demoCosts, demoCostTrend, demoBudgets, demoPeriod, demoMonths, demoQuotas, demoLogs, demoEvents, demoTopology } from '../server/demo.js'
+import { demoRitmo, demoStatus, demoCosts, demoMeseChiuso, demoCostTrend, demoCostDaily, demoBudgets, demoPeriod, demoMonths, demoQuotas, demoLogs, demoEvents, demoTopology } from '../server/demo.js'
 import { budgetLevel } from '../server/budgets.js'
 
 const ymdOf = (d) => d.toISOString().slice(0, 10)
@@ -50,6 +50,20 @@ test('demo costi: periodo, trend e anomalie stanno nel mese che la pagina dichia
   for (const an of demoBudgets().anomalies) {
     assert.ok(an.start.slice(0, 10) <= ymdOf(now), `anomalia nel futuro: ${an.start}`)
   }
+})
+
+test('demo costi: il mese in corso e quelli chiusi dicono lo stesso totale in ogni vista', () => {
+  const trend = demoCostTrend()
+  for (const [k, a] of Object.entries(demoCosts())) assert.equal(trend[k].months.at(-1).usage, a.gross, `${k}: l'andamento non coincide col mese in corso`)
+  // Una data ferma: la finestra giornaliera copre febbraio per intero.
+  const ora = new Date('2026-03-20T12:00:00Z')
+  const chiuso = demoMeseChiuso(demoCosts(), '2026-02', ora)
+  assert.equal(chiuso.prod.projection, undefined, 'un mese chiuso non ha una previsione')
+  assert.deepEqual(chiuso.prod.period, { start: '2026-02-01', end: '2026-03-01' })
+  assert.notEqual(chiuso.prod.gross, demoCosts().prod.gross)
+  assert.ok(Math.abs(chiuso.prod.items.reduce((s, i) => s + i.amount, 0) - chiuso.prod.gross) < 1e-9)
+  assert.ok(demoCostDaily(90, null, ora).prod.giorni[0] < '2026-02-01')
+  assert.deepEqual(demoMeseChiuso(demoCosts(), '2026-03', ora), demoCosts())
 })
 
 test('demoRitmo: il primo del mese non proietta un mese intero da un giorno solo', () => {

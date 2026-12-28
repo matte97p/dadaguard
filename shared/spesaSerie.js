@@ -59,13 +59,6 @@ const somma = (v = []) => v.reduce((s, x) => s + (Number(x) || 0), 0)
 // tabella non si vede ma in un confronto «uguale a zero» si'.
 const cent = (x) => Math.round(x * 100) / 100
 
-// Il giorno dopo, in 'AAAA-MM-GG' (UTC, come i giorni di Cost Explorer).
-export function giornoDopo(g) {
-  const d = new Date(`${g}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + 1)
-  return d.toISOString().slice(0, 10)
-}
-
 // La mezzanotte LOCALE di un giorno 'AAAA-MM-GG': e' dove il grafico mette la colonna, cosi' le tacche
 // dell'asse (che cadono sulle mezzanotti locali) dicono lo stesso giorno della colonna.
 export function mezzanotte(g) {
@@ -114,29 +107,6 @@ export function unisciConti(conti = []) {
   }
 }
 
-// Gli ultimi `n` giorni. Il server ne manda anche di piu' quando il mese e' piu' lungo della finestra
-// (il 31 con la finestra di 30 giorni), perche' «questo mese finora» deve contare dal primo. Puro.
-export function ultimi(dati, n) {
-  const da = Math.max(0, (dati?.giorni?.length ?? 0) - n)
-  const taglia = (v = []) => v.slice(da)
-  return {
-    ...dati,
-    giorni: taglia(dati?.giorni),
-    servizi: (dati?.servizi ?? []).map((s) => ({ ...s, valori: taglia(s.valori) })),
-    crediti: taglia(dati?.crediti),
-    tasse: taglia(dati?.tasse),
-  }
-}
-
-// Solo i servizi scelti (lista vuota = tutti). Crediti e tasse non hanno un servizio: con un filtro
-// attivo si azzerano, come fa Cost Explorer con un filtro sul servizio. Puro.
-export function soloServizi(dati, scelti = []) {
-  if (!scelti.length) return dati
-  const voluti = new Set(scelti)
-  const zeri = (dati?.giorni ?? []).map(() => 0)
-  return { ...dati, servizi: (dati?.servizi ?? []).filter((s) => voluti.has(s.servizio)), crediti: zeri, tasse: [...zeri] }
-}
-
 // Il totale di ogni giorno, sommato sui servizi. Puro.
 export function totaliGiorno(dati) {
   const tot = (dati?.giorni ?? []).map(() => 0)
@@ -181,51 +151,6 @@ export function seriePila(dati, colori) {
 // qualche ora). Con oggi dentro, «di solito» e il confronto fra settimane scenderebbero ogni mattina.
 const interi = (dati) => (dati?.giorni ?? []).map((g, i) => [g, i]).filter(([g]) => !dati.oggi || g < dati.oggi).map(([, i]) => i)
 
-// Il NETTO di ogni giorno: consumo a listino + crediti (negativi) + tasse, la stessa regola del mese
-// (aggregateMonth in server/costs.js) applicata giorno per giorno. E' quanto si paga davvero; con un
-// filtro sul servizio crediti e tasse sono a zero (vedi soloServizi) e il netto torna il listino. Puro.
-export function nettiGiorno(dati) {
-  return totaliGiorno(dati).map((v, i) => cent(v + (dati.crediti?.[i] ?? 0) + (dati.tasse?.[i] ?? 0)))
-}
-
-// Le tessere in cima. `tutto` sono i dati interi (il mese puo' cominciare prima della finestra),
-// `n` la finestra in giorni. Il mese e' quello UTC di oggi, come per /api/costs. Il numero grande e'
-// il NETTO, come nel verdetto in cima alla pagina Spesa: e' quello che si paga. Il listino resta
-// accanto (`lordo`, `gross`), perche' e' quello che si paghera' a crediti finiti. Puro.
-export function kpiSpesa(tutto, n) {
-  const oggi = tutto?.oggi
-  const tot = totaliGiorno(tutto)
-  const netti = nettiGiorno(tutto)
-  const mese = oggi ? oggi.slice(0, 7) : null
-  const delMese = mese ? tutto.giorni.map((g, i) => [g, i]).filter(([g]) => g.startsWith(mese) && g <= oggi) : []
-  const inizioMese = mese ? `${mese}-01` : null
-  // Il numero di oggi e quello di ogni giorno passato del mese: le tessere ne disegnano l'andamento.
-  let cumL = 0
-  let cumN = 0
-  const listino = delMese.map(([, i]) => cent((cumL += tot[i])))
-  const cumulato = delMese.map(([, i]) => cent((cumN += netti[i])))
-  const proiezioni = delMese.map(([g], k) => {
-    const p = monthEndProjection({ gross: listino[k], total: cumulato[k], period: { start: inizioMese, end: giornoDopo(g) } })
-    return p ? cent(p.net) : cumulato[k]
-  })
-  const lordo = listino.at(-1) ?? 0
-  const netto = cumulato.at(-1) ?? 0
-  const proiezione = mese && delMese.length ? monthEndProjection({ gross: lordo, total: netto, period: { start: inizioMese, end: giornoDopo(oggi) } }) : null
-
-  // «Di solito» e «il piu' caro» anche loro al netto, sui giorni interi della finestra.
-  const fin = ultimi(tutto, n)
-  const nettiFin = nettiGiorno(fin)
-  const idx = interi(fin)
-  const giornalieri = idx.map((i) => nettiFin[i])
-  const caro = idx.reduce((m, i) => (m == null || nettiFin[i] > nettiFin[m] ? i : m), null)
-  return {
-    mese: delMese.length ? { netto, lordo, conCrediti: Math.abs(netto - lordo) > 0.005, cumulato, giorni: delMese.length } : null,
-    proiezione: proiezione ? { ...proiezione, gross: cent(proiezione.gross), net: cent(proiezione.net), andamento: proiezioni } : delMese.length ? { gross: lordo, net: netto, chiuso: true, andamento: proiezioni } : null,
-    alGiorno: giornalieri.length ? { valore: cent(mediana(giornalieri)), andamento: giornalieri } : null,
-    piuCaro: caro != null && nettiFin[caro] > 0.005 ? { giorno: fin.giorni[caro], valore: nettiFin[caro], andamento: giornalieri } : null,
-  }
-}
-
 // Una settimana contro quella prima, sui giorni interi: la variazione in frazione (0,12 = +12%),
 // `null` se la settimana prima non c'e' tutta o non c'era spesa (allora `nuovo` dice se ora c'e').
 function settimane(valori, idx) {
@@ -252,14 +177,4 @@ export function tabellaServizi(dati, { base } = {}) {
     settimana: settimane(r.valori, idx),
     quota: tot > 0.005 ? r.totale / tot : null,
   }))
-}
-
-// I piccoli multipli: i `max` servizi piu' cari, tutti sulla STESSA scala (`dominio`). Con una scala
-// per riga un servizio da 3 $ al giorno e uno da 300 disegnano la stessa collina, e quello che cresce
-// davvero non si vede. Puro.
-export function multipliSpesa(dati, { max = 10 } = {}) {
-  const tutti = classifica(dati)
-  const righe = tutti.slice(0, max)
-  const hi = Math.max(0, ...righe.flatMap((r) => r.valori.filter(Number.isFinite)))
-  return { righe, dominio: [0, hi], altri: Math.max(0, tutti.length - max) }
 }

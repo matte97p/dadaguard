@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { contaSprechi } from '../web/pages/wasteKit.js'
+import { vociRecupero } from '../web/recupero.js'
 
-const dati = {
+const sprechi = {
   prod: {
     label: 'Prod',
     eips: [{ id: 'eipalloc-01', ip: '198.51.100.7' }],
@@ -12,10 +12,15 @@ const dati = {
   },
 }
 
-test('contaSprechi: le riserve dichiarate non entrano nel numero sulla scheda', () => {
-  assert.equal(contaSprechi(dati), 2) // l'EIP e l'istanza ferma, non le due riserve
+test('sprechi: le riserve dichiarate non sono soldi da recuperare ne\' cose da verificare, ma restano in vista', () => {
+  const r = vociRecupero({ sprechi })
+  const nomi = (l) => l.flatMap((v) => v.risorse.map((x) => x.id))
+  assert.deepEqual(nomi(r.riserve).sort(), ['db-riserva', 'i-0bbb'])
+  assert.deepEqual([...nomi(r.voci), ...nomi(r.daVerificare)].sort(), ['198.51.100.7', 'i-0aaa'])
 })
 
-test('contaSprechi: solo riserve → zero sprechi', () => {
-  assert.equal(contaSprechi({ prod: { label: 'Prod', standbyInstances: dati.prod.standbyInstances } }), 0)
+test('sprechi: con sole riserve il totale e\' zero', () => {
+  const r = vociRecupero({ sprechi: { prod: { label: 'Prod', standbyInstances: sprechi.prod.standbyInstances } } })
+  assert.equal(r.totale, 0)
+  assert.equal(r.voci.length + r.daVerificare.length, 0)
 })

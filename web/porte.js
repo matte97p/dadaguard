@@ -83,7 +83,7 @@ export function vociPorte({ findings = [], accessi = [], waf = null, accountFilt
       sotto: t('porte.waf.sotto', { n: z.blocked.toLocaleString(), h: waf.hours }),
       cosa: t('porte.waf.cosa', { n: z.blocked.toLocaleString(), h: waf.hours }),
       perche: t('porte.waf.perche'),
-      risorse: regole.flatMap((r) => (r.paths ?? []).map((p) => ({ id: p, meta: r.action }))),
+      elenchi: [{ titolo: t('coda.risorse'), righe: regole.flatMap((r) => (r.paths ?? []).map((p) => ({ id: p, meta: r.action }))), mono: true }],
       to: '/sicurezza',
     })
   }

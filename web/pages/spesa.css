@@ -1,143 +1,112 @@
-/* Spesa e Limiti: le sole cose che i componenti condivisi non hanno. Tutto a token, cosi' il tema
-   scuro arriva gratis. */
+/* Spesa: i mesi da scegliere, i giorni del mese e la riga che porta dal listino al pagato. */
+.sp-grafici {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 14px;
+}
+.sp-grafici > .ui-card {
+  border: 0;
+  border-radius: 12px;
+}
 
-.sp-col {
+/* i mesi: tutta la colonna e' il bottone, cosi' si prende anche dove la barra e' bassa */
+.sp-mesi {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-height: 210px;
+}
+.sp-mesi button {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  min-width: 0;
-}
-
-/* filtri (mese, livello): select nativi, che su telefono aprono la ruota del sistema */
-.sp-filtri {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  align-items: center;
-  font-size: 13px;
-  color: var(--mute);
-}
-.sp-filtri label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.sp-filtri select {
-  font: inherit;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 3px 8px;
-}
-
-/* spesa giornaliera: una barra per giorno, oggi attenuato perche' e' a meta' */
-.sp-bars {
-  display: flex;
-  gap: 3px;
-  align-items: flex-end;
-  flex: 1;
-  min-height: 150px;
-}
-.sp-freccia {
-  font-size: 12px;
-  margin-right: 6px;
-  color: var(--faint);
-}
-.sp-bars i {
-  flex: 1;
-  display: block;
-  min-height: 1px;
-  align-self: flex-end;
-  border-radius: 2px 2px 0 0;
-  background: var(--brand);
-}
-.sp-bars i.sp-oggi {
-  opacity: 0.45;
-}
-
-/* intestazione di colonna che ordina: sembra un'intestazione, non un bottone */
-.sp-sort {
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 2px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  padding: 0;
+  color: var(--mute);
   font: inherit;
-  color: inherit;
-  text-align: inherit;
-}
-.sp-num {
-  font-family: var(--mono);
   font-size: 13px;
-  text-align: right;
-  white-space: nowrap;
+  text-align: center;
 }
-/* Nell'intestazione un titolo piu' lungo della colonna va a capo invece di uscire dal bordo, dove
-   `.ui-lista` lo taglia: «proiezione fine mese:» in 110px si leggeva «PROIEZIONE FINE», e «% of
-   month» in 64px «% OF MONT». I titoli adesso ci stanno; questa e' la rete per il prossimo. */
-.ui-thead .sp-num {
-  white-space: normal;
-}
-.sp-figlio {
+.sp-mesi button:hover {
   background: var(--hover);
 }
-.sp-figlio .ui-name {
-  font-weight: 400;
-  padding-left: 18px;
+.sp-mesi button[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+.sp-mesi button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.sp-mese-cifra {
+  font-variant-numeric: tabular-nums;
+}
+.sp-mese-colonna {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sp-mese-colonna i {
+  width: min(100%, 26px);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--brand) 45%, var(--panel));
+}
+.sp-mesi button[aria-pressed='true'] .sp-mese-colonna i {
+  background: var(--brand);
+}
+/* il mese in corso non e' finito: il bordo tratteggiato dice che la colonna crescera' ancora */
+.sp-mese-colonna i.sp-incorso {
+  border: 1.5px dashed var(--brand);
+  border-bottom: 0;
 }
 
-/* Andamento giorno per giorno (SpesaGiorni.jsx): la frase in cima, la riga dei filtri e la tabella.
-   I grafici e le tessere sono dei componenti condivisi; qui solo le forme che quelli non hanno. */
-.sp-g-testa h2 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+.sp-conto {
+  margin: 0 0 10px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.sp-conto b {
   color: var(--ink);
 }
-.sp-g-testa p {
-  margin: 4px 0 0;
-}
-.sp-g-filtri {
+.sp-per {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px 16px;
 }
-.sp-g-select {
-  font: inherit;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--ink);
-  /* I nomi dei servizi AWS sono lunghi («Amazon Elastic Compute Cloud - Compute»): sul telefono il
-     menu non deve allargare la pagina. */
-  max-width: 100%;
-  min-width: 0;
+.sp-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .sp-grafici {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 860px) {
-  .sp-g-riga > .ui-name {
-    grid-column: 1 / -1;
+  .sp-mesi {
+    gap: 0;
+    min-height: 170px;
+  }
+  .sp-mesi button {
+    font-size: 11.5px;
+  }
+  .sp-mesi button:not([aria-pressed='true']) .sp-mese-cifra {
+    visibility: hidden;
   }
 }
 
-/* Una cella della tabella giorno per giorno: il numero e sotto la spiegazione; l'etichetta solo sul telefono. */
-.sp-cella {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.sp-cella small {
-  font-size: 12px;
-}
-.sp-cella-et {
-  display: none;
-  color: var(--mute);
-}
-@media (max-width: 860px) {
-  .sp-cella-et {
-    display: block;
-  }
+.sp-tantum {
+  margin: 8px 0 0;
 }

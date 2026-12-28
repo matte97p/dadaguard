@@ -105,24 +105,3 @@ const comandoRds = (ids) =>
   ids.length === 1
     ? `aws rds describe-db-instances --db-instance-identifier ${ids[0]}`
     : `aws rds describe-db-instances --query "DBInstances[?contains('${ids.join(',')}', DBInstanceIdentifier)]"`
-
-// Ordine di lettura: prima lo spreco certo, poi quello da verificare, in fondo le riserve dichiarate.
-export const ORDINE = { spreco: 0, verifica: 1, riserva: 2 }
-export const PILL = {
-  spreco: ['warn', 'waste.level.waste'],
-  verifica: ['info', 'waste.level.check'],
-  riserva: ['off', 'waste.level.standby'],
-}
-export const RIMEDIO = {
-  spreco: 'spend.sprechi.fare.spreco',
-  verifica: 'spend.sprechi.fare.verifica',
-  riserva: 'spend.sprechi.fare.riserva',
-}
-
-// Quante risorse sospette ci sono negli account visibili: il numero sulla scheda «Sprechi». Puro.
-export function contaSprechi(dati, accountLabels, t = (k) => k) {
-  return Object.values(dati ?? {})
-    .filter((v) => !v.error && (!accountLabels || accountLabels.has(v.label)))
-    // Le riserve dichiarate non sono sprechi: non entrano nel numero sulla scheda.
-    .reduce((s, v) => s + buildItems(v, t).filter((it) => it.level !== 'riserva').reduce((a, it) => a + it.names.length, 0), 0)
-}

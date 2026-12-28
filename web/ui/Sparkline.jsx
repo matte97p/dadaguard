@@ -5,7 +5,7 @@
 // `dominio` ([min, max], facoltativo) fissa la scala invece di stirarla sui valori: uno swap che va da
 // 0,5 a 0,8 GB disegnato da bordo a bordo sembra un'onda di guai, e su 0..16 GB e' la riga piatta
 // che e'. I valori fuori dal dominio lo allargano, non vengono tagliati.
-const COLORE = { crit: 'var(--crit)', warn: 'var(--warn)', ok: 'var(--ok)', info: 'var(--info)', off: 'var(--off)' }
+const COLORE = { crit: 'var(--crit)', warn: 'var(--warn)', ok: 'var(--ok)', info: 'var(--info)', off: 'var(--off)', brand: 'var(--brand)' }
 
 export default function Sparkline({ valori = [], livello = 'ok', larghezza = 86, altezza = 26, className = '', dominio = null }) {
   const v = valori.filter((x) => Number.isFinite(x))

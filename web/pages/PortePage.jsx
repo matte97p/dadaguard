@@ -71,7 +71,7 @@ export default function PortePage({ accountFilter = [], concessa = () => true, t
           : { livello: 'ok', forte: t('porte.v.chiuse') }
 
   return (
-    <div className="sp-col">
+    <div className="so-col">
       <Verdetto {...verdetto} dettaglio={t('porte.v.dettaglio')} />
       {errori.length > 0 && <div className="ui-readwarn">{t('soldi.errori', { cosa: errori.map((k) => `${t(`porte.fonte.${k}`)} (${r[k].errore ?? audit?.errore})`).join(', ') })}</div>}
       {voci.length > 0 && (

@@ -36,10 +36,10 @@ export const POSTI = [
     key: 'soldi',
     ops: true,
     viste: [
-      { to: '/soldi', key: 'soldi', surfaces: ['costs', 'waste', 'efficiency'] },
-      { to: '/spesa', key: 'spend', surfaces: ['costs', 'waste'], tabs: { costs: 'costs', waste: 'waste' } },
+      { to: '/soldi', key: 'soldi', surfaces: ['costs', 'waste', 'efficiency', 'quotas', 'freetier'] },
+      { to: '/spesa', key: 'spend', surfaces: ['costs'] },
       { to: '/efficienza', key: 'efficiency', surfaces: ['efficiency'] },
-      { to: '/limiti', key: 'limits', surfaces: ['quotas', 'freetier'], tabs: { quotas: 'quotas', freetier: 'freetier' } },
+      { to: '/limiti', key: 'limits', surfaces: ['costs', 'quotas', 'freetier'] },
     ],
   },
   {
@@ -58,7 +58,6 @@ export const POSTI = [
 ]
 
 export const VISTE = POSTI.flatMap((p) => p.viste.map((v) => ({ ...v, posto: p.key, ops: Boolean(p.ops) })))
-export const vistaDi = (key) => VISTE.find((v) => v.key === key)
 
 // La vista aperta, dall'indirizzo e non da uno stato da tenere in sincrono: e' cosi' che un menu
 // finisce a evidenziare la pagina sbagliata.

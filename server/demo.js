@@ -1685,6 +1685,8 @@ export function demoCostTrend() {
   })
   // I mesi finiscono con quello CORRENTE (l'ultimo parziale): la curva è la stessa, ma le etichette
   // seguono l'oggi invece di restare ferme al giorno in cui sono state scritte.
+  // ⚠️ L'ultima riga e' il lordo di `demoCosts()`: la colonna del mese in corso e il titolo della pagina Spesa dicono lo
+  // stesso numero, e una prova lo controlla.
   const M = demoMonths(13)
   const series = (rows) => rows.map(([usage, ai, credits], i) => mk(M[i], usage, ai, credits, i === rows.length - 1))
   return {
@@ -1694,8 +1696,8 @@ export function demoCostTrend() {
       currency: 'USD',
       months: series([
         [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
-        [12, 0, -12], [48, 4, -46], [96, 22, -88], [410, 180, -370], [1180, 720, -1010],
-        [640, 402, -545],
+        [12, 0, -12], [118, 9, -112], [286, 74, -190], [494, 262, -28], [563, 316, -32],
+        [653.8, 402, -40],
       ]),
     },
     staging: {
@@ -1704,8 +1706,18 @@ export function demoCostTrend() {
       currency: 'USD',
       months: series([
         [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
-        [3, 0, -3], [11, 0, -10], [24, 2, -22], [78, 9, -70], [132, 14, -118],
-        [61, 6, -52],
+        [3, 0, -3], [21, 0, -20], [44, 2, -30], [57, 5, 0], [55, 6, 0],
+        [51.2, 6, 0],
+      ]),
+    },
+    management: {
+      label: 'Management (payer)',
+      color: '#722ed1',
+      currency: 'USD',
+      months: series([
+        [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+        [0, 0, 0], [16, 0, 0], [71, 58, 0], [120, 106, 0], [126, 112, 0],
+        [132.6, 118.4, 0],
       ]),
     },
   }
@@ -2093,6 +2105,50 @@ export function demoMappaAccessi() {
       sso: { ok: true, permissionSets: 3 },
     },
   }
+}
+
+// Un mese chiuso, nelle tre forme della spesa demo (servizi, livelli, componenti). Senza, scegliere novembre mostrava le
+// cifre del mese in corso sotto il titolo «novembre». Ogni servizio si scala di quanto e' cambiato nella spesa giornaliera,
+// che ha la sua storia; dove la giornaliera non arriva vale il rapporto fra i mesi dell'andamento.
+export function demoMeseChiuso(dati, month, now = new Date()) {
+  const corrente = ymd(now).slice(0, 7)
+  if (!/^\d{4}-\d{2}$/.test(month ?? '') || month >= corrente) return dati
+  const giorni = demoCostDaily(90, null, now)
+  const mesi = demoCostTrend()
+  const [a, m] = month.split('-').map(Number)
+  const period = { start: `${month}-01`, end: ymd(new Date(Date.UTC(a, m, 1))) }
+  const out = {}
+  for (const [k, conto] of Object.entries(dati)) {
+    const g = giorni[k]
+    const somma = (v, mese) => (v ?? []).reduce((s, x, i) => (g.giorni[i].startsWith(mese) ? s + x : s), 0)
+    const coperto = g && g.giorni[0] <= period.start
+    const righe = mesi[k]?.months ?? []
+    const intero = (righe.find((x) => x.month === month)?.usage ?? 0) / (righe.at(-1)?.usage || 1)
+    const scala = (servizio) => {
+      const v = coperto ? g.servizi.find((s) => s.servizio === servizio)?.valori : null
+      const adesso = somma(v, corrente)
+      return adesso > 0 ? somma(v, month) / adesso : intero
+    }
+    const voci = (l = []) => l.map((x) => ({ ...x, amount: x.amount * scala(x.service) }))
+    const gruppi = (l) => l.map((c) => { const services = voci(c.services); return { ...c, services, amount: services.reduce((s, x) => s + x.amount, 0) } })
+    const chiuso = { ...conto, period }
+    if (conto.categories) chiuso.categories = gruppi(conto.categories)
+    if (conto.components) chiuso.components = gruppi(conto.components)
+    if (conto.items) {
+      chiuso.items = voci(conto.items)
+      const lordo = (l) => l.reduce((s, x) => s + x.amount, 0)
+      chiuso.gross = lordo(chiuso.items)
+      chiuso.aiGross = lordo(chiuso.items.filter((x) => x.ai))
+      chiuso.infraGross = chiuso.gross - chiuso.aiGross
+      const rapporto = conto.gross ? chiuso.gross / conto.gross : 0
+      chiuso.credits = (conto.credits ?? 0) * rapporto
+      chiuso.tax = (conto.tax ?? 0) * rapporto
+      chiuso.total = chiuso.net = chiuso.gross + chiuso.credits + chiuso.tax
+      delete chiuso.projection
+    }
+    out[k] = chiuso
+  }
+  return out
 }
 
 // La spesa giorno per giorno della scheda Andamento, finta e DETERMINISTICA: tre account, un valore al
