@@ -56,19 +56,17 @@ These define the product. A PR that breaks one of them won't be merged.
   status cache; see `server/statusCache.js` and the generated timestamp in the
   status payload for the actual observation age.
 
-## Adding a new signal
+## Adding a check
 
-1. Create `server/checks/<signal>.js` exporting `key` and
-   `async run(service, ctx)`. Use `ctx.t` for any human-readable summary so it
-   stays translatable. Return `null` only when the check intentionally emits no
-   row; document whether that means not-applicable or no-current-finding. If an
-   applicable check cannot verify its signal, return `unknown` with a reason.
-2. Register it in `server/status.js` (import + add to the `CHECKS` array).
-3. If it introduces new summary strings, add the key to **both** `it` and `en`
-   in `server/i18n.js`. If you add UI strings, add them to both languages in
-   `web/i18n.jsx`. The test suite enforces IT/EN key parity.
-4. The check must only read from AWS (no writes) and must degrade gracefully
-   (return `unknown`/`degraded` with a reason, never throw the whole status).
+[Writing a check](docs/writing-a-check.md) goes through it with a complete example.
+`npm test` names each place that is still missing.
+
+The rules that matter most:
+
+- `unknown` when the check could not establish the result. Never `up`, and never a
+  missing row.
+- Only reads from AWS, and it never throws.
+- Each text in Italian and English.
 
 ## Adding a new connector / account type
 
@@ -82,5 +80,10 @@ secrets are read **by name only**.
 - Run the tests with `npm test` (`node --test`). Add tests for any pure,
   AWS-independent logic you touch — don't write tests that call AWS.
 - PRs must pass **build** (`npm run build`) and **tests** (`npm test`).
+- **The repository is public: no real names.** Accounts, services, hosts, tickets and
+  numbers in code, tests, commits and screenshots must be made up. Use `acme` and
+  `example.com`.
+- `docs/check-contract.md`, `docs/permissions.md` and `deploy/policies/` are generated:
+  run `npm run docs:checks` and `npm run docs:permissions` instead of editing them.
 - Keep the tone of docs and code dry and factual. Match the existing style.
 - For changes to shared contracts, architecture, security/privacy or compatibility, follow the [public RFC process](docs/rfcs/README.md) and use its template. Routine fixes do not need an RFC.

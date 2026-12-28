@@ -179,6 +179,8 @@ How old is the last RDS snapshot?
 
 ## Adding or changing a check
 
+[Writing a check](writing-a-check.md) goes through it with a complete example.
+
 `npm test` fails until the change is described:
 
 1. Add the entry to `server/checks/contract.js`: statuses, reasons for omission, permissions, limits.

@@ -19,7 +19,7 @@ export function livelloDi(status) {
 // Il criterio: chi possiede la LEVA che risolve. Drift, sicurezza, backup, quote e certificati si
 // correggono da Terraform o dalla console, cioe' da DevOps; il codice che gira, i suoi segreti, la
 // versione rilasciata e la risposta HTTP si correggono con un commit, cioe' da chi sviluppa.
-const OWNER_CHECK = { drift: 'ops', security: 'ops', backups: 'ops', quotas: 'ops', runtime: 'dev', secrets: 'dev', version: 'dev', liveness: 'dev', alarms: 'dev' }
+export const OWNER_CHECK = { drift: 'ops', security: 'ops', backups: 'ops', quotas: 'ops', runtime: 'dev', secrets: 'dev', version: 'dev', liveness: 'dev', alarms: 'dev' }
 // Il runtime di una risorsa d'infrastruttura (un certificato, un database, una cache) non e' codice
 // applicativo: se e' giu' la leva sta nella configurazione, non in un commit.
 const TIPI_INFRA = new Set(['acm', 'rds', 'elasticache', 'opensearch', 'ec2', 'asg', 'eks', 'dynamodb', 'kinesis', 's3', 'cloudfront', 'alb'])

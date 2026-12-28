@@ -1,0 +1,46 @@
+name: Propose a check or a resource type
+description: A new question that Dadaguard should answer about a service.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The four answers are those of [Writing a check](https://github.com/matte97p/dadaguard/blob/main/docs/writing-a-check.md). **This repository is public:** use invented names.
+  - type: input
+    id: question
+    attributes:
+      label: Which question does it answer?
+      placeholder: Do the logs of a function ever expire?
+    validations:
+      required: true
+  - type: input
+    id: applies
+    attributes:
+      label: Which services does it concern?
+      placeholder: Lambda functions
+    validations:
+      required: true
+  - type: textarea
+    id: statuses
+    attributes:
+      label: Which status for which fact?
+      description: Say where a threshold comes from.
+      placeholder: |
+        up: the log group has a retention
+        degraded: it has none
+        unknown: the log group was not found, or could not be read
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where does the answer come from?
+      description: The AWS actions, only those that read. If you do not know, say so.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Do you want to write it?
+      options:
+        - label: Yes, I can open a pull request.
