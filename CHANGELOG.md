@@ -15,6 +15,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Una Lambda non risulta più usata da chi non può chiamarla** (28/12/2026). Se condivideva il security group con
+  un'app, chi poteva raggiungere l'app sembrava dipendere anche dalla Lambda. Ma a una Lambda nessuno si collega dalla
+  rete: si invoca dall'API di AWS. Le frecce in partenza dalla Lambda restano.
 - **Due fornitori con un dominio `.co.uk` non sono più lo stesso nodo** (28/12/2026). La topologia raggruppava gli
   indirizzi esterni sulle ultime due parole del nome: `acme.co.uk` e `other.co.uk` diventavano tutti e due `co.uk`, e
   due servizi sembravano dipendere dalla stessa cosa. Vale per ogni suffisso di paese in due pezzi (`com.au`, `gov.it`).

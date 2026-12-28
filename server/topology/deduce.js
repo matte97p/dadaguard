@@ -405,8 +405,9 @@ async function serviceSecurityGroups(service, aws, leggi) {
 // Se l'SG del servizio T ammette come sorgente l'SG del servizio A → A dipende da T.
 // `noti` = i security group già arrivati con la configurazione di Lambda ed ECS: rileggerli voleva dire
 // ripetere una chiamata per servizio per un dato che c'era già.
-// `nonRispondono` = i task schedulati. Aprono connessioni e nessuno le apre verso di loro: con il security group
-// in comune con un'app, chi chiama l'app risulterebbe dipendere anche dal cron.
+// `nonRispondono` = Lambda e task schedulati. Aprono connessioni e nessuno le apre verso di loro (una Lambda si
+// invoca dall'API di AWS, mai dalla sua rete): con il security group in comune con un'app, chi chiama l'app
+// risulterebbe dipendere anche da loro.
 async function deduceBySecurityGroups(services, accounts, push, leggi, noti = new Map(), nota = () => {}, nonRispondono = new Set()) {
   const sgDi = new Map() // chiave servizio -> i suoi security group
   await mapLimit(services, LIMITE, async (s) => {
@@ -747,7 +748,8 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   // rete (security group) — best effort, non blocca se manca il permesso.
   }
 
-  if (deboli) await deduceBySecurityGroups(services, accounts, push, leggi, sgNoti, nota, new Set(schedulati.keys())).catch((err) => segna('security group rules', {}, err))
+  const nonRispondono = new Set([...schedulati.keys(), ...services.filter((s) => s.aws?.type === 'lambda').map(keyOf)])
+  if (deboli) await deduceBySecurityGroups(services, accounts, push, leggi, sgNoti, nota, nonRispondono).catch((err) => segna('security group rules', {}, err))
 
   // `nodes` porta la corrispondenza chiave → servizio: la UI non deve ricostruirsi la convenzione
   // della chiave, che è l'errore da cui nasceva la fusione di due servizi omonimi in un nodo solo.
