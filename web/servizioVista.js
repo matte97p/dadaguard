@@ -163,3 +163,18 @@ export function intervallo(g, a, b) {
   const [i, j] = [k(a), k(b)].sort((x, y) => x - y)
   return { da: g.inizio + i * g.passoMs, a: g.inizio + (j + 1) * g.passoMs }
 }
+
+// Due pezzi della stessa lettura dei log: il secondo e' piu' vecchio e va davanti. La lettura e' finita quando
+// il pezzo non dice piu' da dove riprendere, o quando le righe chieste ci sono tutte.
+export function unisciPezzi(prima, dopo, quante) {
+  const uniti = {
+    ...dopo,
+    events: [...(dopo.events ?? []), ...(prima?.events ?? [])],
+    healthSkipped: (prima?.healthSkipped ?? 0) + (dopo.healthSkipped ?? 0),
+    streams: [...new Set([...(prima?.streams ?? []), ...(dopo.streams ?? [])])].sort(),
+    truncated: Boolean(prima?.truncated || dopo.truncated),
+  }
+  const continua = dopo.finoA != null && !dopo.error && uniti.events.length < quante
+  if (!continua && dopo.finoA != null) uniti.truncated = true
+  return { dati: uniti, riprendi: continua ? dopo.finoA : null }
+}

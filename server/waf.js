@@ -18,7 +18,7 @@ import { truncateItems } from './util/format.js'
 import { cachedCall } from './util/cache.js'
 
 const API = 'https://api.cloudflare.com/client/v4'
-const TTL_MS = 5 * 60 * 1000 // le analytics Cloudflare si aggiornano a minuti: 5 min non perde nulla
+export const WAF_TTL_MS = 5 * 60 * 1000 // le analytics Cloudflare si aggiornano a minuti: 5 min non perde nulla
 const MAX_ZONES = 20
 
 // Azioni che FERMANO la richiesta (l'utente non arriva). Tutto il resto (`log`, `allow`, `skip`) la
@@ -150,7 +150,7 @@ const noDatasetError = (msg) => /does not have access to the path/i.test(String(
 export async function wafOverview({ hours = 24 } = {}) {
   const cred = cloudflareToken()
   if (!cred) return null
-  return cachedCall(`waf:${hours}`, TTL_MS, async () => {
+  return cachedCall(`waf:${hours}`, WAF_TTL_MS, async () => {
     // Due minuti in meno della finestra: la query parte qualche istante DOPO questa riga, e a 24 ore
     // tonde Cloudflare rispondeva «cannot request a time range wider than 1d» (1d e un secondo).
     const since = new Date(Date.now() - hours * 3600_000 + 120_000).toISOString()

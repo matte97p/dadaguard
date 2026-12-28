@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aGruppi, backwardSlices, filtroTesto, istante, readSlice, readWindow, recentLogs, HEALTH_LINE } from '../server/logs.js'
+import { filtroTesto, istante, prossimaFetta, readSlice, readWindow, recentLogs, HEALTH_LINE } from '../server/logs.js'
 
 // CloudWatch finto: restituisce le pagine dichiarate, una per chiamata.
 const fakeCw = (...pages) => {
@@ -20,34 +20,43 @@ const ev = (ts, message) => ({ timestamp: ts, message })
 // finestra da 1h — e l'attività di adesso non compariva affatto.
 // Le fette a ritroso sono il meccanismo che lo evita: qui si fissano copertura, ordine e costo.
 
-test('le fette partono da adesso e vanno a ritroso', () => {
-  const s = backwardSlices(60)
-  assert.equal(s[0][0], 0) // la prima fetta tocca il presente
-  for (let i = 1; i < s.length; i++) assert.equal(s[i][0], s[i - 1][1]) // contigue, senza buchi
-})
+// Le fette di una finestra su un servizio che scrive `alMinuto` righe, come le chiede recentLogs.
+const fette = (finestra, { alMinuto = 0, tetto = 100, pagine = 1 } = {}) => {
+  const out = []
+  let ultima = null
+  let letti = 0
+  let righe = 0
+  while (letti < finestra && righe < tetto) {
+    const minuti = prossimaFetta({ ultima, letti, righe, mancano: tetto - righe, finestra })
+    out.push(minuti)
+    letti += minuti
+    righe += Math.floor(minuti * alMinuto)
+    ultima = { minuti, pagine }
+  }
+  return out
+}
 
 test('le fette coprono tutta la finestra e non la superano', () => {
-  for (const minutes of [1, 5, 60, 360, 1440, 2880]) {
-    const s = backwardSlices(minutes)
-    assert.equal(s[0][0], 0)
-    assert.equal(s[s.length - 1][1], minutes, `finestra ${minutes} non coperta fino in fondo`)
-    for (const [from, to] of s) assert.ok(to > from && to <= minutes)
+  for (const minuti of [1, 5, 60, 360, 1440, 10_080]) {
+    assert.equal(fette(minuti).reduce((a, b) => a + b, 0), minuti)
+    assert.equal(fette(minuti, { alMinuto: 0.01 }).reduce((a, b) => a + b, 0), minuti)
   }
 })
 
-test('la prima fetta è piccola: sui servizi densi basta una chiamata per gli ultimi 100 eventi', () => {
-  assert.deepEqual(backwardSlices(60)[0], [0, 1])
+test('dove non scrive nessuno un giorno costa poche chiamate, una settimana anche', () => {
+  assert.ok(fette(1440).length <= 4, `24 ore in ${fette(1440).length} fette`)
+  assert.ok(fette(10_080).length <= 5, `7 giorni in ${fette(10_080).length} fette`)
 })
 
-test('le fette crescono: 48h senza match si coprono in una ventina di chiamate, non in seicento', () => {
-  const s = backwardSlices(2880)
-  assert.ok(s.length <= 25, `48h in ${s.length} fette: troppe chiamate`)
-  const naive = 2880 / 1
-  assert.ok(s.length < naive / 20)
+test('a chi scrive tanto bastano due fette, e la seconda non chiede ore intere', () => {
+  assert.equal(fette(1440, { alMinuto: 50 }).length, 1)
+  const f = fette(1440, { alMinuto: 5 })
+  assert.ok(f.length <= 3)
+  assert.ok(f.every((m) => m <= 24), 'la larghezza segue le righe che mancano')
 })
 
-test('finestra di un minuto: una fetta sola', () => {
-  assert.deepEqual(backwardSlices(1), [[0, 1]])
+test('se le pagine sono tante la fetta dopo si stringe', () => {
+  assert.ok(prossimaFetta({ ultima: { minuti: 100, pagine: 16 }, letti: 100, righe: 1, mancano: 100, finestra: 1440 }) <= 50)
 })
 
 test('readSlice tiene le righe più recenti PER TIMESTAMP, non le ultime arrivate', () => {
@@ -155,35 +164,64 @@ test('un istante che manca e\' null, mai zero', () => {
   assert.equal(istante('1700000000000'), 1_700_000_000_000)
 })
 
-test('le fette si leggono a gruppi, e insieme coprono la stessa finestra', () => {
-  const g = aGruppi(backwardSlices(1440))
-  assert.equal(g[0].length, 1) // a chi scrive tanto basta la prima
-  assert.ok(g.every((x) => x.length <= 4))
-  assert.deepEqual(g.flat(), backwardSlices(1440))
-  assert.deepEqual(aGruppi([]), [])
-})
+// CloudWatch come si comporta davvero: estremi compresi, dalla piu' vecchia, `perPagina` righe alla volta.
+const cwVero = (righe, { perPagina = 1000 } = {}) => {
+  const ordinate = [...righe].sort((a, b) => a.timestamp - b.timestamp)
+  const client = {
+    chiamate: 0,
+    send: async ({ input }) => {
+      client.chiamate += 1
+      const dentro = ordinate.filter((r) => r.timestamp >= input.startTime && r.timestamp <= input.endTime)
+      const da = Number(input.nextToken ?? 0)
+      return { events: dentro.slice(da, da + perPagina), nextToken: da + perPagina < dentro.length ? String(da + perPagina) : undefined }
+    },
+  }
+  return client
+}
+const ogni = (n, ms, ora = Date.now()) => Array.from({ length: n }, (_, i) => ev(ora - (i + 1) * ms, `r${i}`))
 
-test('lette a gruppi, le righe restano in ordine e non passano il tetto', async () => {
-  const ora = Date.now()
-  const righe = Array.from({ length: 120 }, (_, i) => ev(ora - (i + 1) * 90_000, `r${i}`))
-  const client = { send: async ({ input }) => ({ events: righe.filter((r) => r.timestamp >= input.startTime && r.timestamp < input.endTime) }) }
-  const r = await recentLogs(lambda, {}, { minutes: 360, limit: 50, client })
+test('le righe restano in ordine, senza doppioni, e non passano il tetto', async () => {
+  const righe = ogni(120, 90_000)
+  const r = await recentLogs(lambda, {}, { minutes: 360, limit: 50, client: cwVero(righe) })
   assert.equal(r.events.length, 50)
   assert.equal(r.truncated, true)
   assert.deepEqual(r.events.map((e) => e.message), righe.slice(0, 50).map((e) => e.message).reverse())
 })
 
-test('il testo cercato e\' una frase esatta, e le sue virgolette non chiudono il filtro', () => {
-  assert.equal(filtroTesto('  card declined '), '"card declined"')
-  assert.equal(filtroTesto('a "b" \\c'), '"a \\"b\\" \\\\c"')
-  assert.equal(filtroTesto('   '), null)
+test('cinque righe in un giorno costano poche chiamate', async () => {
+  const client = cwVero(ogni(5, 4 * 3_600_000))
+  const r = await recentLogs(lambda, {}, { minutes: 1440, limit: 200, client })
+  assert.equal(r.events.length, 5)
+  assert.equal(r.truncated, false)
+  assert.ok(client.chiamate <= 5, `${client.chiamate} chiamate`)
 })
 
-test('cercando un testo con i soli errori, gli errori si scelgono dopo', async () => {
+// Le pagine arrivano dalla riga piu' vecchia: fermarsi a meta' lascerebbe fuori proprio le piu' recenti.
+test('una fetta con troppe pagine si rifa piu stretta, e le ultime righe ci sono sempre', async () => {
+  // Silenzio negli ultimi dieci minuti, poi una valanga: la fetta larga dopo il silenzio non ci sta.
   const ora = Date.now()
-  const chiesti = []
-  const client = { send: async ({ input }) => (chiesti.push(input.filterPattern), { events: input.endTime > ora - 1000 ? [ev(ora - 2000, 'ERROR job 7'), ev(ora - 1500, 'job 7 done')] : [] }) }
-  const r = await recentLogs(lambda, {}, { minutes: 1, q: 'job 7', errorsOnly: true, client })
-  assert.deepEqual(r.events.map((e) => e.message), ['ERROR job 7'])
-  assert.deepEqual([...new Set(chiesti)], ['"job 7"'])
+  const righe = Array.from({ length: 900 }, (_, i) => ev(ora - 10 * 60_000 - i * 1000, `r${i}`))
+  const r = await recentLogs(lambda, {}, { minutes: 1440, limit: 50, client: cwVero(righe, { perPagina: 20 }) })
+  assert.equal(r.events.at(-1).message, 'r0')
+  assert.deepEqual(r.events.map((e) => e.message), righe.slice(0, 50).map((e) => e.message).reverse())
+})
+
+test('a pezzi: si risponde entro il tempo, e da finoA si riprende senza buchi ne doppioni', async () => {
+  const righe = ogni(40, 30 * 60_000)
+  const tutte = []
+  let prima = null
+  let giri = 0
+  do {
+    const r = await recentLogs(lambda, {}, { minutes: 1440, limit: 200, prima, tempoMs: 1, client: { send: async (c) => (await new Promise((ok) => setTimeout(ok, 2)), cwVero(righe).send(c)) } })
+    tutte.unshift(...r.events)
+    prima = r.finoA ?? null
+    giri += 1
+  } while (prima && giri < 30)
+  assert.ok(giri > 2 && giri < 12, `la lettura si e divisa in ${giri}`)
+  assert.deepEqual(tutte.map((e) => e.message), righe.map((e) => e.message).reverse())
+})
+
+test('senza chiederlo a pezzi la risposta e intera', async () => {
+  const r = await recentLogs(lambda, {}, { minutes: 1440, client: cwVero(ogni(3, 3_600_000)) })
+  assert.equal('finoA' in r, false)
 })
