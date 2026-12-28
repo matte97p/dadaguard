@@ -31,6 +31,14 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Ogni servizio ha la sua pagina, con tutto sulla stessa linea del tempo** (28/12/2026). Prima era un pannello laterale
+  con delle schede. Ora richieste, errori, tempi, CPU, memoria e volume dei log stanno uno sotto l'altro, con i rilasci e
+  le esecuzioni dei cron segnati sopra: si vede se gli errori sono cominciati dopo un rilascio. Trascinando sul grafico i
+  log diventano quelli di quel momento. Si sceglie da un'ora a sette giorni, ogni numero ha il confronto col periodo
+  prima, e l'indirizzo si può mandare a un collega. Se non ci sono log nel periodo, si vedono gli ultimi scritti.
+- **I log si cercano per testo** (28/12/2026), con `q` anche su `/api/logs`. Nuovo `/api/servizio/metriche`.
+- **«Cosa è cambiato» mostra solo le modifiche** (28/12/2026). Le letture e i ruoli presi in prestito non ci sono più, e
+  le copie aggiunte o tolte dallo scaling non passano per rilasci. Se l'elenco non è completo, lo dice.
 - **La dashboard si apre in un quarto di secondo** (28/12/2026). La prima schermata scarica solo se stessa: le altre
   pagine arrivano a pagina ferma, quindi il primo clic non aspetta, e filtri, log e mappa quando si aprono. Le risposte
   escono compresse, anche i JSON delle API. Sulla demo, a cache vuota: da 1,35 a 0,25 secondi con una rete da ufficio,
@@ -47,6 +55,8 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **I log recenti di un servizio non sono più sempre vuoti** (28/12/2026). Senza un intervallo scelto il server leggeva
+  la finestra del 1970 e scriveva «nessun evento» su ogni servizio. Lo stesso valeva per le esecuzioni ancora in corso.
 - **Un cron che si è ripreso da solo non è più rosso** (28/12/2026). Bastava una corsa fallita nelle ultime 24 ore, anche
   con migliaia di corse riuscite dopo. Ora la home lo segnala solo se dopo il fallimento non ha più girato bene.
 - **Il numero accanto ad «Adesso» è lo stesso in ogni pagina** (28/12/2026). La home leggeva più fonti delle altre pagine,

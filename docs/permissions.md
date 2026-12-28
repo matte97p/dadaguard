@@ -64,7 +64,7 @@ Policy: [`deploy/policies/core.json`](../deploy/policies/core.json)
 | `elasticloadbalancing:DescribeTargetHealth` | healthy targets | no | `server/efficienza/dbSuEc2.js`, `server/runtime/alb.js`, `server/runtime/ecs.js`, `server/taskMetrics.js`, `server/topology/deduce.js` |
 | `ec2:DescribeInstances` | state of an instance, and its network | no | `server/efficienza/dbSuEc2.js`, `server/runtime/ec2.js`, `server/topology/deduce.js`, `server/topology/network.js`, `server/waste.js` |
 | `ec2:DescribeInstanceStatus` | status checks of an instance | no | `server/runtime/ec2.js` |
-| `cloudwatch:GetMetricData` | errors, latency and use of the resources | yes | `server/andamentoServizi.js`, `server/battitoCron.js`, `server/cronStorico.js`, `server/discover.js`, `server/efficienza/serie.js`, `server/notify/allarmi.js`, `server/quotas.js`, `server/runtime/apigateway.js`, `server/runtime/cw.js`, `server/storicoAws.js` |
+| `cloudwatch:GetMetricData` | errors, latency and use of the resources | yes | `server/andamentoServizi.js`, `server/battitoCron.js`, `server/cronStorico.js`, `server/discover.js`, `server/efficienza/serie.js`, `server/metricheServizio.js`, `server/notify/allarmi.js`, `server/quotas.js`, `server/runtime/apigateway.js`, `server/runtime/cw.js`, `server/storicoAws.js` |
 | `cloudwatch:ListMetrics` | find the Bedrock models in use | yes | `server/discover.js` |
 | `cloudwatch:DescribeAlarms` | alarms that are firing | yes | `server/battitoCron.js`, `server/checks/alarms.js`, `server/notify/allarmi.js`, `server/storicoAws.js` |
 | `bedrock:ListInferenceProfiles` | names of the inference profiles | yes | `server/discover.js` |
@@ -77,7 +77,7 @@ Policy: [`deploy/policies/core.json`](../deploy/policies/core.json)
 | `sqs:GetQueueAttributes` | depth of a queue. It does not read messages | yes | `server/runtime/sqs.js` |
 | `dynamodb:DescribeTable` | state of a table. It does not read items | yes | `server/runtime/dynamodb.js` |
 | `elasticache:DescribeCacheClusters` | state and address of a cache | yes | `server/discover.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
-| `elasticache:DescribeReplicationGroups` | state and address of a cache | yes | `server/discover.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
+| `elasticache:DescribeReplicationGroups` | state and address of a cache | yes | `server/discover.js`, `server/metricheServizio.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
 | `states:DescribeStateMachine` | state of a state machine, and what it calls | yes | `server/runtime/sfn.js`, `server/topology/deduce.js` |
 | `states:ListExecutions` | outcome of the last executions | yes | `server/runtime/sfn.js` |
 | `eks:DescribeCluster` | state of a cluster | yes | `server/runtime/eks.js` |
@@ -105,7 +105,7 @@ Policy: [`deploy/policies/topology.json`](../deploy/policies/topology.json)
 | `elasticloadbalancing:DescribeTargetHealth` | healthy targets | no | `server/efficienza/dbSuEc2.js`, `server/runtime/alb.js`, `server/runtime/ecs.js`, `server/taskMetrics.js`, `server/topology/deduce.js` |
 | `ec2:DescribeInstances` | state of an instance, and its network | no | `server/efficienza/dbSuEc2.js`, `server/runtime/ec2.js`, `server/topology/deduce.js`, `server/topology/network.js`, `server/waste.js` |
 | `elasticache:DescribeCacheClusters` | state and address of a cache | yes | `server/discover.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
-| `elasticache:DescribeReplicationGroups` | state and address of a cache | yes | `server/discover.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
+| `elasticache:DescribeReplicationGroups` | state and address of a cache | yes | `server/discover.js`, `server/metricheServizio.js`, `server/runtime/elasticache.js`, `server/topology/deduce.js` |
 | `states:DescribeStateMachine` | state of a state machine, and what it calls | yes | `server/runtime/sfn.js`, `server/topology/deduce.js` |
 | `lambda:ListEventSourceMappings` | queue or stream that starts a function | no | `server/topology/deduce.js` |
 | `elasticloadbalancing:DescribeListeners` | which port leads to which service | no | `server/efficienza/dbSuEc2.js`, `server/topology/deduce.js` |

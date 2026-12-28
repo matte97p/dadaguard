@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { makeT, resolveLang } from './i18n.jsx'
 import Testata from './components/Testata.jsx'
 import { vistaDi, vistaAttiva, postiVisibili } from './posti.js'
+import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
 import { passaFiltri, opzioniTipo, opzioniStato, apriSuProblemi } from './servizi.js'
 import CommandPalette from './components/CommandPalette.jsx'
-import ServiceDetailDrawer from './components/ServiceDetailDrawer.jsx'
-import { displayName, serviceKey } from './serviceName.js'
+import { displayName } from './serviceName.js'
 import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
-import { casoDelServizio } from './casi.js'
 import { casiDellaHome } from './home.js'
 import { useFontiHome } from './useFontiHome.js'
 import NowPage from './pages/NowPage.jsx'
 import { impostaAccessi } from './accesso.js'
 
 // La home sta nel pacchetto che si scarica subito, il resto arriva aprendolo (vedi pigra.jsx).
+const ServizioPage = pigra(() => import('./pages/ServizioPage.jsx'))
 const DashboardPage = pigra(() => import('./pages/DashboardPage.jsx'))
 const RunsPage = pigra(() => import('./pages/RunsPage.jsx'))
 const SpendPage = pigra(() => import('./pages/SpendPage.jsx'))
@@ -118,18 +118,10 @@ export default function App() {
   const driftVisto = useVisto(driftOpen)
   const saluteVista = useVisto(healthOpen)
   const [health, setHealth] = useState(null) // #6 meta-salute (raggiungibilità account)
-  // Una superficie sola per servizio: il nome + QUALE scheda mostrare (panoramica/log/eventi). Le
-  // icone in tabella e nelle card non aprono più un secondo drawer sopra il primo: aprono questo,
-  // già sulla scheda giusta.
-  const [detailTab, setDetailTab] = useState('overview')
   const [paletteOpen, setPaletteOpen] = useState(false) // ⌘K ricerca globale servizi
-  // Servizio aperto nel pannello: identificato da account+nome (serviceKey), non dal nome. `tab`
-  // omesso = lascia la scheda dov'era (aprire una riga non ti riporta in Panoramica).
-  const [detailKey, setDetailKey] = useState(null)
-  const openDetail = (service, tab) => {
-    if (tab) setDetailTab(tab)
-    setDetailKey(service ? serviceKey(service) : null)
-  }
+  // Un servizio ha una pagina sua e un indirizzo suo: si manda a un collega e si apre sulla stessa cosa. Chi
+  // chiede i log arriva sui log, gia' filtrati sugli errori.
+  const openDetail = (service, scheda) => service && navigate(indirizzoServizio(service, { log: scheda === 'logs' ? 'errori' : undefined, tra: services }))
   const [dark, setDark] = useState(temaIniziale)
   // Chi sta guardando: «dev» vede quello che si sistema col codice, «ops» anche infrastruttura e
   // accessi. Ricordato, perche' chi fa un mestiere lo fa anche domani.
@@ -360,7 +352,6 @@ export default function App() {
     // Una volta sola: dopo, il filtro e' di chi guarda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, location.pathname])
-  const detailService = detailKey ? services.find((s) => serviceKey(s) === detailKey) : null
   const isCloud = data?.mode === 'cloud'
   const caps = data?.capabilities ?? { watchlist: !isCloud, discover: !isCloud, fullDrift: !isCloud }
 
@@ -389,12 +380,6 @@ export default function App() {
 
   const typeOptions = useMemo(() => opzioniTipo(services, t), [services, t])
   const statusOptions = useMemo(() => opzioniStato(services, t), [services, t])
-
-  // Default del drawer log per il servizio selezionato: un cron gira di rado → apri con finestra
-  // ampia (48h) e, se è rosso, già filtrato sugli errori → risponde subito a "perché è fallito?".
-  const isCronSvc = Boolean(detailService && (detailService.checks?.runtime?.schedule || detailService.type === 'ecs-scheduled'))
-  const logsDefaultMinutes = isCronSvc ? 2880 : 60
-  const logsDefaultErrorsOnly = isCronSvc && detailService?.overall === 'down'
 
   const filtri = useMemo(
     () => ({ accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly }),
@@ -556,6 +541,14 @@ export default function App() {
   // Le altre pagine si scaricano a pagina ferma, quando la flotta e' gia' a schermo: il primo clic non aspetta.
   const pronta = Boolean(data)
   useEffect(() => (pronta ? aRiposo(() => PAGINE.forEach((p) => p.precarica())) : undefined), [pronta])
+
+  // Una pagina nuova comincia dall'inizio; tornando indietro il browser rimette dov'eri.
+  const mossa = useNavigationType()
+  useEffect(() => {
+    if (mossa !== 'POP') window.scrollTo(0, 0)
+    // Solo quando cambia la pagina: un filtro scritto nell'indirizzo non deve farla saltare.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname])
 
   const activeNav = vistaAttiva(location.pathname)
   const vai = (v) => v && navigate(v.to)
@@ -741,6 +734,24 @@ export default function App() {
                   }
                 />
                 <Route
+                  path="/servizio/:conto/:nome"
+                  element={
+                    <ServizioPage
+                      services={services}
+                      statusReady={Boolean(data)}
+                      statusError={error}
+                      casi={casi}
+                      deploys={deploys}
+                      storico={storico}
+                      refreshKey={refreshKey}
+                      onDrift={caps.fullDrift ? () => setDriftOpen(true) : undefined}
+                      onRemove={caps.watchlist ? (x) => (removeService(x), navigate('/servizi')) : undefined}
+                      t={t}
+                      lang={lang}
+                    />
+                  }
+                />
+                <Route
                   path="/cron"
                   element={<RunsPage t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} />}
                 />
@@ -826,25 +837,6 @@ export default function App() {
           onPick={(svc) => openDetail(svc, 'overview')}
           t={t}
         />
-        <ServiceDetailDrawer
-          service={detailService}
-          tab={detailTab}
-          onTab={setDetailTab}
-          logsDefaultMinutes={logsDefaultMinutes}
-          logsDefaultErrorsOnly={logsDefaultErrorsOnly}
-          onClose={() => setDetailKey(null)}
-          caso={casoDelServizio(casi, detailService)}
-          services={services}
-          deploys={deploys}
-          storico={storico}
-          onServizio={(s) => openDetail(s, 'overview')}
-          onNavigate={navigate}
-          onDrift={caps.fullDrift ? () => (setDetailKey(null), setDriftOpen(true)) : undefined}
-          onRemove={caps.watchlist ? (s) => (removeService(s), setDetailKey(null)) : undefined}
-          t={t}
-          lang={lang}
-        />
-
         <Modale
           aperto={savePresetOpen}
           titolo={t('preset.saveTitle')}

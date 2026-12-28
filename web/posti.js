@@ -62,7 +62,8 @@ export const vistaDi = (key) => VISTE.find((v) => v.key === key)
 
 // La vista aperta, dall'indirizzo e non da uno stato da tenere in sincrono: e' cosi' che un menu
 // finisce a evidenziare la pagina sbagliata.
-export const vistaAttiva = (pathname) => VISTE.find((v) => v.to === pathname) ?? VISTE[0]
+// La pagina di un servizio (`/servizio/<ambiente>/<nome>`) sta dentro l'elenco dei servizi.
+export const vistaAttiva = (pathname) => VISTE.find((v) => v.to === (pathname.startsWith('/servizio/') ? '/servizi' : pathname)) ?? VISTE[0]
 
 // I posti che chi guarda vede: senza le viste negate dal server, e senza i posti di DevOps per chi ha
 // scelto Sviluppo. Non e' un permesso (gli indirizzi restano raggiungibili): e' togliere dal campo
