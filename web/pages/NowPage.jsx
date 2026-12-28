@@ -12,6 +12,7 @@ import { fraseVoce } from '../components/CosaSuccede.jsx'
 import { useDipendenze } from '../components/ChiNeSoffre.jsx'
 import PannelloSegnale from '../components/PannelloSegnale.jsx'
 import SchedaCaso from '../components/SchedaCaso.jsx'
+import { Arriva, pigra } from '../pigra.jsx'
 import { tipoLabel } from '../components/ServicesTable.jsx'
 import '../components/coda.css'
 import './now.css'
@@ -23,6 +24,11 @@ import './now.css'
 //
 // Le cose da sistemare le calcola App (web/home.js), che le usa anche per il menu. Una fonte che manca toglie
 // il suo pezzo e lo dice, senza spegnere le altre.
+
+// I grafici arrivano dopo l'elenco: la prima cosa da leggere non deve aspettare il loro codice.
+const Polso = pigra(() => import('../components/Polso.jsx'))
+// I tipi che possono avere un load balancer davanti: senza nemmeno uno, i grafici non si chiedono.
+const WEB = new Set(['ecs', 'alb'])
 
 // Quante righe prima di «mostra tutte»: oltre, un elenco non si legge, si scorre.
 const QUANTE = 8
@@ -51,6 +57,7 @@ export default function NowPage({
   // La riga scelta. Sullo schermo largo la sua scheda sta accanto; sotto, il pannello.
   const [scelta, setScelta] = useState(null)
   const largo = useSchermoLargo('(min-width: 1101px)')
+  const medio = useSchermoLargo('(min-width: 861px)')
 
   const { gruppi, altrui, tutti } = casi
 
@@ -75,12 +82,20 @@ export default function NowPage({
   const riga = (c) => <Cosa key={c.key} caso={c} scelta={largo && casoAperto?.key === c.key} onApri={() => apri(c)} t={t} />
   const s = casoAperto?.servizio ?? null
 
+  const polso = services.some((x) => WEB.has(x.type)) && (
+    <Arriva t={t} attesa={<div className="po-posto" aria-hidden="true" />}>
+      <Polso accountFilter={accountFilter} cambiamenti={cambiamenti} services={services} onApriServizio={onApriServizio} t={t} lang={lang} />
+    </Arriva>
+  )
+
   return (
     <>
       {cieca ? <NonLetto cosa="servizi" errore={statusError} t={t} /> : <Verdetto {...verdetto} />}
 
       {!cieca && statusError && <div className="ui-readwarn">{statusError}</div>}
       {!cieca && nonLette.length > 0 && <div className="ui-readwarn">{t('now.partial')} {nonLette.join(' · ')}</div>}
+
+      {medio && polso}
 
       <div className={`no ${largo && casoAperto ? 'no-due' : ''}`} data-view="cose">
         <div className="no-elenco">
@@ -148,6 +163,9 @@ export default function NowPage({
           </aside>
         )}
       </div>
+
+      {/* Sul telefono i grafici stanno dopo: uno sotto l'altro spingerebbero l'elenco fuori dal primo schermo. */}
+      {!medio && polso}
 
       <PannelloSegnale caso={largo ? null : casoAperto} onChiudi={() => setScelta(null)} onVai={navigate} t={t} lang={lang} />
     </>

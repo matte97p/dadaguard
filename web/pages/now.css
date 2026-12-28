@@ -15,6 +15,12 @@
     display: none;
   }
 }
+/* Il posto dei grafici mentre arrivano: alto come loro, cosi' l'elenco sotto non salta. */
+.po-posto {
+  height: 222px;
+  border-radius: 14px;
+  background: var(--panel);
+}
 .no-elenco {
   display: flex;
   flex-direction: column;
