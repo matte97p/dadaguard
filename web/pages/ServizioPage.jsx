@@ -325,15 +325,15 @@ const strisciaLog = (l, t, lang) => ({
 })
 
 function Problema({ s, caso, services, deploys, storico, navigate, onLog, t, lang }) {
-  const edges = useDipendenze(true, lang)
+  const dip = useDipendenze(true, lang)
   const cambiamenti = useMemo(() => (caso ? righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: 24 }), storico }) : []), [caso, deploys, storico])
   return (
     <SchedaCaso
       caso={caso}
       servizio={s}
       services={services}
-      edges={edges}
-      prima={cambiatoPrima({ caso, cambiamenti, services, edges: edges || null })}
+      dip={dip}
+      prima={cambiatoPrima({ caso, cambiamenti, services, edges: dip.archi })}
       onVai={navigate}
       onLog={onLog}
       onServizio={(x) => navigate(indirizzoServizio(x, { tra: services }))}
@@ -382,7 +382,7 @@ function Successo({ dati, t, ora }) {
 // Quello che serve di rado: controlli uno per uno, obiettivo, di chi e', link, comandi.
 function Dettagli({ s, link, has, livello, navigate, onDrift, onRemove, services, problema, t, lang }) {
   const [togli, setTogli] = useState(false)
-  const edges = useDipendenze(!problema, lang)
+  const dip = useDipendenze(!problema, lang)
   const controlli = controlliDi(s)
   const slo = sloDi(s)
   const chi = diChi(s)
@@ -424,7 +424,7 @@ function Dettagli({ s, link, has, livello, navigate, onDrift, onRemove, services
           </div>
         )}
         <div>
-          {!problema && <ChiNeSoffre servizio={s} services={services} edges={edges} onServizio={(x) => navigate(indirizzoServizio(x, { tra: services }))} t={t} />}
+          {!problema && <ChiNeSoffre servizio={s} services={services} dip={dip} onServizio={(x) => navigate(indirizzoServizio(x, { tra: services }))} t={t} />}
           {slo && (
             <>
               <h3>{t('svc.disponibilita')}</h3>

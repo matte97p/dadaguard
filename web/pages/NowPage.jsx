@@ -79,7 +79,7 @@ export default function NowPage({
   })()
 
   const casoAperto = tutti.find((c) => c.key === scelta) ?? (largo ? rotti[0] ?? guardare[0] ?? null : null)
-  const edges = useDipendenze(Boolean(largo && casoAperto?.servizio), lang)
+  const dip = useDipendenze(Boolean(largo && casoAperto?.servizio), lang)
   const apri = (c) => (!largo && c.servizio ? onApriServizio?.(c.servizio) : setScelta(c.key))
   const riga = (c) => <Cosa key={c.key} caso={c} scelta={largo && casoAperto?.key === c.key} onApri={() => apri(c)} t={t} />
   const s = casoAperto?.servizio ?? null
@@ -149,8 +149,8 @@ export default function NowPage({
               <SchedaCaso
                 caso={casoAperto}
                 services={services}
-                edges={edges}
-                prima={cambiatoPrima({ caso: casoAperto, cambiamenti, services, edges: edges || null })}
+                dip={dip}
+                prima={cambiatoPrima({ caso: casoAperto, cambiamenti, services, edges: dip.archi })}
                 onVai={navigate}
                 onLog={() => onApriServizio?.(s, 'logs')}
                 onServizio={onApriServizio}
