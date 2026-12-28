@@ -57,7 +57,7 @@ import { mapLimit } from '../util/pool.js'
 import { registroLetture } from './letture.js'
 import { awsFor, perRegione } from './regioni.js'
 import { CAMPI_IDENTITA } from './identita.js'
-import { arnCitati, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
+import { arnCitati, dominio, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
 
 // Tetto alle chiamate in volo. `Promise.all` su tutti i servizi ne apriva 78 insieme, e sopra ~10
 // richieste al secondo per account AWS non risponde più veloce: mette in coda e fa ritentare, quindi il
@@ -251,12 +251,12 @@ function bersaglioEcs(s) {
 
 // I domini di casa: quelli degli `healthUrl`. Servono a leggere `backend.acme.com` come «il nostro backend» e
 // `backend.fornitore.com` no. I domini condivisi delle piattaforme non sono di nessuno. Pura.
-const CONDIVISI_DA_TUTTI = new Set(['amazonaws.com', 'cloudfront.net', 'vercel.app', 'railway.app', 'workers.dev', 'pages.dev', 'herokuapp.com', 'netlify.app', 'supabase.co', 'co.uk'])
+const CONDIVISI_DA_TUTTI = new Set(['amazonaws.com', 'cloudfront.net', 'vercel.app', 'railway.app', 'workers.dev', 'pages.dev', 'herokuapp.com', 'netlify.app', 'supabase.co'])
 export function dominiPropri(services) {
   const out = new Set()
   for (const s of services) {
     try {
-      const d = new URL(s.healthUrl).hostname.toLowerCase().split('.').slice(-2).join('.')
+      const d = dominio(new URL(s.healthUrl).hostname)
       if (d.includes('.') && !CONDIVISI_DA_TUTTI.has(d)) out.add(d)
     } catch {
       /* nessun healthUrl, o non è un indirizzo */
@@ -545,10 +545,9 @@ export function esterniDaHost(hosts = []) {
   const out = new Map()
   for (const h of hosts) {
     if (h.endsWith('.amazonaws.com') || h.endsWith('.internal') || h === 'localhost') continue
-    const pezzi = h.split('.')
-    const dominio = pezzi.slice(-2).join('.')
-    if (!out.has(dominio)) out.set(dominio, { id: `ext:host:${dominio}`, type: 'esterno', label: dominio, hosts: [] })
-    if (!out.get(dominio).hosts.includes(h)) out.get(dominio).hosts.push(h)
+    const d = dominio(h)
+    if (!out.has(d)) out.set(d, { id: `ext:host:${d}`, type: 'esterno', label: d, hosts: [] })
+    if (!out.get(d).hosts.includes(h)) out.get(d).hosts.push(h)
   }
   return [...out.values()]
 }

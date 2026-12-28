@@ -179,6 +179,13 @@ test('gli hostname si riconoscono per il DOMINIO finale, sennò un id di modello
   assert.deepEqual(extractHosts('A=https://API.Esempio.Com/v1 B=https://api.esempio.com/v2'), ['api.esempio.com'])
 })
 
+test('due fornitori sotto lo stesso suffisso di paese sono due nodi', () => {
+  const nodi = (hosts) => esterniDaHost(hosts).map((x) => `${x.label} ${x.hosts.length}`)
+  assert.deepEqual(nodi(['api.acme.co.uk', 'www.acme.co.uk', 'www.other.co.uk', 'x.acme.com.au']), ['acme.co.uk 2', 'other.co.uk 1', 'acme.com.au 1'])
+  // Un suffisso di un pezzo resta com'era, anche quando il nome somiglia a una categoria.
+  assert.deepEqual(nodi(['api.acme.com', 'db.esempio.co', 'co.uk', 'api.net.io', 'api.com.example']), ['acme.com 1', 'esempio.co 1', 'co.uk 1', 'api.net.io 1', 'com.example 1'])
+})
+
 test('i sistemi esterni si raggruppano per dominio, e le risorse AWS non sono «esterne»', () => {
   const out = esterniDaHost([
     'db.progetto.esempio.co',

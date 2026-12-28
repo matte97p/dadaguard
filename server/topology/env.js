@@ -108,7 +108,16 @@ const DSN = /(?:^|[\s;])(?:host|hostname|server)\s*=\s*([a-z0-9][a-z0-9.-]*)/g
 const ARN = /arn:aws[a-z-]*:[^"'\s,}\]]+/g
 // Etichette che AWS mette davanti al nome: `master.<redis>.…`.
 const DAVANTI = new Set(['master', 'replica', 'primary', 'reader', 'clustercfg'])
-const dominio = (h) => h.split('.').slice(-2).join('.')
+// Il dominio REGISTRABILE di un host: `api.acme.co.uk` è di `acme.co.uk`, non di `co.uk`, che è di nessuno. Un suffisso di
+// due pezzi si riconosce dalla forma: un paese di due lettere preceduto da una di queste categorie. L'elenco completo
+// (Public Suffix List) ha migliaia di voci e cambia ogni settimana: qui serve a dare un nodo a ogni fornitore, e una
+// voce che manca dà il risultato di prima. Pura.
+const CATEGORIE = new Set(['ac', 'co', 'com', 'edu', 'go', 'gob', 'gouv', 'gov', 'govt', 'ltd', 'mil', 'ne', 'net', 'nhs', 'or', 'org', 'plc', 'sch'])
+export function dominio(host) {
+  const pezzi = host.toLowerCase().split('.')
+  const [categoria, paese] = pezzi.slice(-2)
+  return pezzi.slice(pezzi.length > 2 && paese.length === 2 && CATEGORIE.has(categoria) ? -3 : -2).join('.')
+}
 
 // Un ARN e un host AWS dicono anche di che TIPO è la risorsa: `…:repository/backend` è un'immagine e
 // `…:log-group:/ecs/backend` un registro, non il servizio che si chiama `backend`.
