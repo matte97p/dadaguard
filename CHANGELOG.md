@@ -103,6 +103,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **«Da chiudere» non è più verde se non ha potuto guardare** (28/12/2026). Con la sessione AWS scaduta o un permesso
+  mancante i controlli di sicurezza fallivano in silenzio, e la pagina diceva «Nessuna porta aperta». Ora dice quali
+  account non si sono letti e perché; `/api/security` li elenca in `unread`. Lo stesso vale per il portale AWS: una
+  sessione scaduta non diventa più «nessuna persona».
 - **«Chi può entrare» dice quando il portale AWS non risponde** (28/12/2026). Se la lettura di Identity Center falliva,
   una risorsa risultava senza nessuno che potesse arrivarci. Ora la scheda dice che la lettura non è riuscita e perché.
 - **Il link di un accesso apre la voce giusta** (28/12/2026). «Da chiudere» guarda 24 ore ma apriva una pagina ferma a

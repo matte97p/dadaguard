@@ -17,7 +17,7 @@ import {
 import { IdentitystoreClient, DescribeUserCommand, DescribeGroupCommand, ListGroupMembershipsCommand } from '@aws-sdk/client-identitystore'
 import { OrganizationsClient, ListAccountsCommand } from '@aws-sdk/client-organizations'
 import { IAMClient } from '@aws-sdk/client-iam'
-import { clientOpts } from './runtime/awsClient.js'
+import { awsReason, clientOpts, isRetryable } from './runtime/awsClient.js'
 import { parseStatements, matchStatements, policyStatements } from './iam.js'
 
 // Statement che un permission set concede: unione di inline + policy AWS-managed agganciate (lette via
@@ -78,6 +78,7 @@ async function findInstance(accounts) {
   // ListPermissionSets, così scegliamo l'account con i permessi SSO admin (management/delegated) e
   // NON falliamo con 403 scegliendo un account che vede solo l'istanza. Zero-config in prod via task role.
   const candidates = [...Object.entries(accounts ?? {}), ['__task__', {}]]
+  let nonLetto = null
   for (const [key, acc] of candidates) {
     try {
       const sso = new SSOAdminClient(clientOpts(credsFor(acc)))
@@ -85,10 +86,13 @@ async function findInstance(accounts) {
       if (!inst?.InstanceArn) continue
       await sso.send(new ListPermissionSetsCommand({ InstanceArn: inst.InstanceArn, MaxResults: 1 }))
       return { acc, key, instanceArn: inst.InstanceArn, identityStoreId: inst.IdentityStoreId }
-    } catch {
-      /* niente istanza o permessi SSO insufficienti su questo account → prova il prossimo */
+    } catch (err) {
+      // Permesso negato: questo account non gestisce il portale, si prova il prossimo. Con la sessione scaduta o AWS che
+      // non risponde invece non si sa, e «nessuno può entrare» sarebbe una risposta inventata.
+      if (key !== '__task__' && (awsReason(err) === 'expired' || isRetryable(err))) nonLetto ??= err
     }
   }
+  if (nonLetto) throw nonLetto
   return null
 }
 

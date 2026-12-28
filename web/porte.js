@@ -121,3 +121,16 @@ export function vociPorte({ findings = [], accessi = [], ore = 24, waf = null, a
 }
 
 export const contaFamiglie = (voci) => Object.fromEntries(FAMIGLIE.map((f) => [f, voci.filter((v) => v.famiglia === f).length]))
+
+// I controlli di sicurezza che AWS non ha lasciato fare, una riga per account e motivo: con la sessione scaduta falliscono
+// tutti insieme, e dieci righe uguali non le legge nessuno.
+export function controlliNonLetti(unread = [], accountFilter = []) {
+  const m = new Map()
+  for (const u of unread ?? []) {
+    if (u.account != null && accountFilter?.length && !accountFilter.includes(u.account)) continue
+    const k = `${u.account}|${u.motivo}`
+    if (!m.has(k)) m.set(k, { account: u.accountLabel ?? u.account, motivo: u.motivo, controlli: [] })
+    if (!m.get(k).controlli.includes(u.what)) m.get(k).controlli.push(u.what)
+  }
+  return [...m.values()]
+}

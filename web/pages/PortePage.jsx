@@ -4,7 +4,7 @@ import { ArrowRightOutlined } from '@ant-design/icons'
 import { Attesa, Tabs, Verdetto } from '../ui/index.js'
 import Coda from '../components/Coda.jsx'
 import { daSistemare, proprietariMacchine } from '../accessi.js'
-import { contaFamiglie, FAMIGLIE, vociPorte, zoneWaf } from '../porte.js'
+import { contaFamiglie, controlliNonLetti, FAMIGLIE, vociPorte, zoneWaf } from '../porte.js'
 import { fmtAgo } from '../format.js'
 import { leggi } from './spesaKit.js'
 
@@ -62,6 +62,7 @@ export default function PortePage({ accountFilter = [], concessa = () => true, t
   const errori = [
     ...['security', 'teleport', 'waf'].map((k) => [t(`porte.fonte.${k}`), r[k]?.errore ?? (k === 'teleport' ? audit?.errore : k === 'waf' ? r.waf?.dati?.error : null)]),
     ...zone.errori.map((z) => [z.zona, z.errore]),
+    ...controlliNonLetti(r.security?.dati?.unread, accountFilter).map((x) => [x.account ?? t('porte.fonte.security'), t('porte.controlliN', { n: x.controlli.length, motivo: x.motivo })]),
   ].filter(([, e]) => e)
   // Le zone senza blocchi e quelle di cui Cloudflare non dice niente: una riga, solo guardando il firewall.
   const noteWaf = [zone.pulite > 0 && t('waf.zonesClean', { n: zone.pulite }), zone.ignote.length > 0 && `${t('waf.zonesNoDataset', { n: zone.ignote.length })} ${zone.ignote.join(' · ')}`].filter(Boolean)
