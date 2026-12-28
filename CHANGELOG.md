@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **GitHub Action** (28/12/2026). Scrive il report di un piano Terraform nel riepilogo del job e, se richiesto, in un
+  commento sulla PR che resta uno solo e si aggiorna. Legge una scansione salvata: niente credenziali AWS. Su un repo
+  pubblico si rifiuta di scrivere, perché il report ha i nomi veri dell'infrastruttura.
 - **I permessi AWS, uno per uno** (28/12/2026). `docs/permissions.md` dice a cosa serve ogni permesso, cosa si perde
   senza e chi lo usa nel codice. In `deploy/policies/` c'è una policy per ogni gruppo di funzioni: si parte da `core` e
   si aggiunge quello che serve. Un test confronta codice, documentazione, policy JSON ed esempio Terraform.

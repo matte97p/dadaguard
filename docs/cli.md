@@ -83,6 +83,7 @@ npm run -s dadaguard -- report --from scan.json --plan plan.json --format md --f
 - It lists the services that are down, degraded or unknown, and those with a check that could not be verified. Those the plan touches come first.
 - In Markdown every name is in a code span, so it cannot add a link or a mention. Long lists are cut to fit in a comment, and say so: `text` and `json` have everything.
 - **Do not post a report on a public repository**: it has the real names of your infrastructure.
+- The [GitHub Action](github-action.md) runs this command on a pull request, and refuses to do it on a public repository.
 
 A destroyed resource can look like nobody monitors it when a part of the fleet was not listed. The report says so, and `--fail-on unknown` turns it into a failure.
 
