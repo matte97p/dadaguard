@@ -67,6 +67,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Il traffico non è più contato due volte** (28/12/2026). Con un bilanciatore monitorato insieme ai servizi che gli
+  stanno dietro, la home e la vista «Andamento» sommavano le stesse richieste e gli stessi errori due volte. Ora conta il
+  bilanciatore, che vede anche i servizi non monitorati, e gli errori portano il nome del servizio che li ha fatti.
 - **Un cron che sta ancora girando non è più segnato come fallito** (28/12/2026). Bastava una riga di errore nel log a
   metà corsa per accendere il rosso, anche su un lavoro che poi finiva bene. Ora si guarda se il task ECS è ancora vivo:
   se lo è, la pagina dice che sta girando e che l'esito si saprà alla fine. Un esito certo di ECS vince sempre.
