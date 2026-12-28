@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **I permessi AWS, uno per uno** (28/12/2026). `docs/permissions.md` dice a cosa serve ogni permesso, cosa si perde
+  senza e chi lo usa nel codice. In `deploy/policies/` c'è una policy per ogni gruppo di funzioni: si parte da `core` e
+  si aggiunge quello che serve. Un test confronta codice, documentazione, policy JSON ed esempio Terraform.
 - **`dadaguard report --from scan.json`** (28/12/2026). Scrive una scansione salvata in testo, Markdown o JSON, e con
   `--plan` ci aggiunge l'impatto di un piano Terraform. Non chiama mai AWS: il job che commenta una PR non ha bisogno di
   credenziali. Con `--fail-on-plan destroy` esce con 1 se il piano distrugge un servizio monitorato.
@@ -26,6 +29,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Gli esempi di ruolo IAM ora hanno tutti i permessi che servono** (28/12/2026). Ne mancavano 10 nell'esempio
+  Terraform e 21 nella policy JSON, fra cui le regole dei load balancer, le build di CodeBuild, i budget e le anomalie
+  di spesa: quelle parti restavano vuote. Tolti due permessi che nessuno usa. Chi ha copiato la policy la deve aggiornare.
 - **Una Lambda non risulta più usata da chi non può chiamarla** (28/12/2026). Se condivideva il security group con
   un'app, chi poteva raggiungere l'app sembrava dipendere anche dalla Lambda. Ma a una Lambda nessuno si collega dalla
   rete: si invoca dall'API di AWS. Le frecce in partenza dalla Lambda restano.

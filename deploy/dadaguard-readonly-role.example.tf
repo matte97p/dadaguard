@@ -19,6 +19,12 @@ variable "tf_state_bucket" {
   default     = ""
 }
 
+variable "alb_logs_bucket" {
+  description = "Bucket S3 con gli access log dei load balancer (latenza per percorso). Vuoto = skip."
+  type        = string
+  default     = ""
+}
+
 # --- chi può assumere il ruolo: solo il task role host, e solo con l'ExternalId ---
 data "aws_iam_policy_document" "trust" {
   statement {
@@ -37,6 +43,8 @@ data "aws_iam_policy_document" "trust" {
 }
 
 # --- cosa può fare: SOLO lettura, esattamente le API che Dadaguard chiama ---
+# Le stesse azioni di dadaguard-readonly-policy.json: lo controlla un test. A cosa serve ognuna, e cosa si perde
+# togliendola: docs/permissions.md.
 data "aws_iam_policy_document" "readonly" {
   statement {
     sid    = "RuntimeReadOnly"
@@ -58,7 +66,9 @@ data "aws_iam_policy_document" "readonly" {
       "elasticloadbalancing:DescribeLoadBalancers",
       "elasticloadbalancing:DescribeTargetGroups",
       "elasticloadbalancing:DescribeTargetHealth",
-      "elasticloadbalancing:DescribeListeners", # Efficienza: le porte di un DB su EC2 (writer e replica)
+      "elasticloadbalancing:DescribeListeners",              # topologia: quale porta porta a quale servizio
+      "elasticloadbalancing:DescribeRules",                  # topologia: quale percorso porta a quale servizio
+      "elasticloadbalancing:DescribeLoadBalancerAttributes", # dove stanno gli access log (latenza per percorso)
       "ec2:DescribeInstances", "ec2:DescribeInstanceStatus",
       "cloudwatch:GetMetricData",
       "cloudwatch:ListMetrics",          # discovery Bedrock: i ModelId invocati (metriche AWS/Bedrock)
@@ -111,7 +121,7 @@ data "aws_iam_policy_document" "readonly" {
     # DescribeLogStreams: le corse dei job ECS e il loro storico (pagina Cron), senza leggere righe.
     # DescribeMetricFilters e le query Logs Insights: le righe di log nel thread di un allarme acceso
     # (server/notify/allarmi.js). Il metric filter dice da quale log group nasce la metrica di un allarme.
-    actions = ["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogGroups", "logs:DescribeLogStreams",
+    actions = ["logs:FilterLogEvents", "logs:DescribeLogGroups", "logs:DescribeLogStreams",
     "logs:DescribeMetricFilters", "logs:StartQuery", "logs:GetQueryResults", "logs:StopQuery"]
     resources = ["*"]
   }
@@ -132,6 +142,8 @@ data "aws_iam_policy_document" "readonly" {
       "iam:ListUsers",
       "iam:ListAccessKeys",
       "iam:ListMFADevices",
+      "iam:SimulatePrincipalPolicy",   # autodiagnosi: quali di questi permessi ha davvero il ruolo
+      "s3:GetBucketPublicAccessBlock", # accesso pubblico al bucket bloccato o no
       "acm:ListCertificates",
       "acm:DescribeCertificate",
       "secretsmanager:ListSecrets",
@@ -159,9 +171,14 @@ data "aws_iam_policy_document" "readonly" {
   }
 
   statement {
-    sid       = "CostExplorer" # sezione costi (Cost Explorer, endpoint us-east-1)
-    effect    = "Allow"
-    actions   = ["ce:GetCostAndUsage", "ce:GetCostCategories", "ce:GetCostForecast", "ce:GetSavingsPlansCoverage"]
+    sid    = "CostExplorer" # sezione costi (Cost Explorer, endpoint us-east-1)
+    effect = "Allow"
+    actions = [
+      "ce:GetCostAndUsage", "ce:GetCostCategories", "ce:GetSavingsPlansCoverage",
+      "ce:GetAnomalies",           # anomalie di spesa (solo dal payer)
+      "budgets:ViewBudget",        # AWS Budgets: DescribeBudgets è autorizzata da questa
+      "freetier:GetFreeTierUsage", # uso del Free Tier
+    ]
     resources = ["*"]
   }
 
@@ -178,9 +195,12 @@ data "aws_iam_policy_document" "readonly" {
   }
 
   statement {
-    sid       = "ChangesReadOnly" # #7 causalità: chi/cosa/quando ha cambiato la risorsa (CloudTrail)
-    effect    = "Allow"
-    actions   = ["cloudtrail:LookupEvents"]
+    sid    = "ChangesReadOnly" # #7 causalità: chi/cosa/quando ha cambiato la risorsa (CloudTrail)
+    effect = "Allow"
+    actions = [
+      "cloudtrail:LookupEvents",
+      "codebuild:ListProjects", "codebuild:ListBuildsForProject", "codebuild:BatchGetBuilds", # pagina Deploy
+    ]
     resources = ["*"]
   }
 
@@ -202,6 +222,16 @@ data "aws_iam_policy_document" "tf_state" {
   }
 }
 
+# --- access log dei load balancer (opzionale): sola lettura del bucket dichiarato ---
+data "aws_iam_policy_document" "alb_logs" {
+  count = var.alb_logs_bucket == "" ? 0 : 1
+  statement {
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:ListBucket"]
+    resources = ["arn:aws:s3:::${var.alb_logs_bucket}", "arn:aws:s3:::${var.alb_logs_bucket}/*"]
+  }
+}
+
 resource "aws_iam_role" "dadaguard_readonly" {
   name                 = "dadaguard-readonly"
   assume_role_policy   = data.aws_iam_policy_document.trust.json
@@ -219,6 +249,13 @@ resource "aws_iam_role_policy" "tf_state" {
   name   = "dadaguard-tf-state"
   role   = aws_iam_role.dadaguard_readonly.id
   policy = data.aws_iam_policy_document.tf_state[0].json
+}
+
+resource "aws_iam_role_policy" "alb_logs" {
+  count  = var.alb_logs_bucket == "" ? 0 : 1
+  name   = "dadaguard-alb-logs"
+  role   = aws_iam_role.dadaguard_readonly.id
+  policy = data.aws_iam_policy_document.alb_logs[0].json
 }
 
 output "role_arn" {

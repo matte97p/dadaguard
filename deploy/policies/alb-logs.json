@@ -1,0 +1,25 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AlbLogsReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DescribeLoadBalancerAttributes"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AlbLogsBucketReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::REPLACE_WITH_YOUR_ALB_LOGS_BUCKET",
+        "arn:aws:s3:::REPLACE_WITH_YOUR_ALB_LOGS_BUCKET/*"
+      ]
+    }
+  ]
+}
