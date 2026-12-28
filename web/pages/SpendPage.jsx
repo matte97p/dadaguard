@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Verdetto, Tabs } from '../ui/index.js'
+import { Verdetto, NonLetto, Tabs } from '../ui/index.js'
 import CostsPage from './CostsPage.jsx'
 import WastePage, { contaSprechi } from './WastePage.jsx'
 import BudgetsPanel, { budgetDaGuardare } from '../components/BudgetsPanel.jsx'
@@ -89,7 +89,8 @@ export default function SpendPage({ accountLabels, tabs = ['costs', 'waste'], t 
     <Verdetto resto={t('spend.title')} dettaglio={t('spend.v.soloSprechi')} />
   ) : conti.length ? (
     <Verdetto
-      livello={livelloBudget === 'crit' || livelloBudget === 'warn' ? livelloBudget : undefined}
+      // Un budget sforato si guarda oggi, non stanotte: ambra, mai il rosso di un servizio giu'.
+      livello={livelloBudget === 'crit' || livelloBudget === 'warn' ? 'warn' : undefined}
       forte={soldi(netto, lang)}
       resto={` ${t('spend.v.finora')}`}
       dettaglio={
@@ -98,8 +99,10 @@ export default function SpendPage({ accountLabels, tabs = ['costs', 'waste'], t 
           : t('spend.v.dettaglio', { prev: soldi(previsione, lang) })
       }
     />
+  ) : mese?.errore ? (
+    <NonLetto cosa="spesa" errore={mese.errore} t={t} />
   ) : (
-    <Verdetto resto={t('spend.title')} dettaglio={mese?.errore ?? (mese ? t('costs.noAccounts') : t('spend.v.carico'))} />
+    <Verdetto resto={t('spend.title')} dettaglio={mese ? t('costs.noAccounts') : t('spend.v.carico')} />
   )
 
   return (

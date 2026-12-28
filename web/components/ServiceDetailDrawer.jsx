@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Drawer, Tabs, Pill, Lista, Sezione, Rimedio, ListaLink, Meter } from '../ui/index.js'
 import { detailTabs } from '../format.js'
 import { livelloServizio, ownerServizio, comandoServizio } from '../adattatori.js'
-import { controlliDi, cosaSuccede, altriProblemi, linkAltrove, sloDi, pct, diChi, risorsaLeggibile } from '../servizi.js'
+import { controlliDi, cosaSuccede, altriProblemi, linkAltrove, sloDi, pct, diChi, risorsaLeggibile, rigaLeggibile } from '../servizi.js'
 import { etichettaServizio, tipoLabel, latenzaTesto } from './ServicesTable.jsx'
 import LogsPanel from './LogsPanel.jsx'
 import EventsPanel from './EventsPanel.jsx'
@@ -291,7 +291,7 @@ function Slo({ slo, t, lang }) {
 // Le ultime righe di errore dell'ultima ora: la domanda «cosa dice?» ha quasi sempre risposta li'.
 // Si chiedono solo per un servizio con un problema: su uno sano sarebbe una lettura dei log a ogni
 // apertura del pannello per non mostrare niente.
-function UltimeRighe({ s, onTutte, t, lang }) {
+export function UltimeRighe({ s, onTutte, t, lang }) {
   const [righe, setRighe] = useState(null)
   useEffect(() => {
     let vivo = true
@@ -325,7 +325,7 @@ function UltimeRighe({ s, onTutte, t, lang }) {
         </button>
       }
     >
-      <pre className="sv-logs">{righe.map((e) => `${ora(e.ts)} ${String(e.message ?? '').trim()}`).join('\n')}</pre>
+      <pre className="sv-logs">{righe.map((e) => `${ora(e.ts)} ${rigaLeggibile(e.message)}`).join('\n')}</pre>
     </Sezione>
   )
 }

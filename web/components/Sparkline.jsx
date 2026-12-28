@@ -11,7 +11,7 @@ import { sparkStats } from '../format.js'
 //     Con la scala min-max qualunque rumore riempiva l'altezza e sembrava un problema.
 // De-emphasis di proposito (linea sottile, colore muto): è contesto, non il dato principale.
 // `title`: min/max/ultimo per chi passa sopra — il grafico non è mai l'unico modo di leggere il dato.
-export default function Sparkline({ data, width = 66, height = 14, color = '#8c8c8c', label, fmt = (v) => String(v) }) {
+export default function Sparkline({ data, width = 66, height = 14, color = 'var(--off)', label, fmt = (v) => String(v) }) {
   const { show, vals, min, max, last } = sparkStats(data)
   if (!show) return null
   const step = width / (vals.length - 1)

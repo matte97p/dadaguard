@@ -2064,7 +2064,7 @@ export function demoStoricoDeploy(giorni = 30, ora = Date.now()) {
   const SERVIZI = [
     { s: 'backend', build: 260, deploy: 150, ci: 540 },
     { s: 'frontend', build: 140, deploy: 70, ci: 300 },
-    { s: 'agentic-chat', build: 200, deploy: 120, ci: 420 },
+    { s: 'assistant-api', build: 200, deploy: 120, ci: 420 },
     { s: 'search-api', build: 110, deploy: 90, ci: 240 },
     { s: 'billing-worker', build: 80, deploy: 60, ci: 180 },
   ]

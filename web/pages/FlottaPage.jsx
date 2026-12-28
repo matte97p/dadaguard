@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Verdetto, Sezione, Dot, Drawer, Modale, useSchermoLargo, ListaLink, ComandoInline, Tessere, Tessera, GraficoMemoria, PiccoliMultipli, Legenda } from '../ui/index.js'
+import { Verdetto, NonLetto, seTuttoLetto, Sezione, Dot, Drawer, Modale, useSchermoLargo, ListaLink, ComandoInline, Tessere, Tessera, GraficoMemoria, PiccoliMultipli, Legenda } from '../ui/index.js'
 import { usePoll } from '../usePoll.js'
 import PollStatus from '../components/PollStatus.jsx'
 import Loading from '../components/Loading.jsx'
@@ -62,8 +62,13 @@ export default function FlottaPage({ t, lang }) {
   const azioni = useMemo(() => azioniFlotta(data?.macchine ?? []), [data])
   const largo = useSchermoLargo()
 
-  if (error && !data) return <div className="ui-readwarn">{String(error)}</div>
-  if (loading || !data) return <Loading text={t('flotta.caricamento')} />
+  if (!data)
+    return (
+      <div className="ui-pagina">
+        {error ? <NonLetto cosa="flotta" errore={error} t={t} /> : <Verdetto resto={t('flotta.title')} dettaglio={t('flotta.desc')} />}
+        {loading && !error && <Loading text={t('flotta.caricamento')} />}
+      </div>
+    )
   if (!data.configurato) {
     return (
       <div className="ui-pagina">
@@ -83,16 +88,16 @@ export default function FlottaPage({ t, lang }) {
   const Dettaglio = largo ? Modale : Drawer
   const rif = data.riferimento ?? {}
 
+  const verdetto = !macchine.length
+    ? { resto: t('flotta.title') }
+    : daSistemare.length
+      ? { livello: peggiore, forte: t('flotta.v.daSistemare', { n: daSistemare.length }), resto: ` ${t('flotta.v.mac', { n: data.totale ?? macchine.length })}` }
+      : seTuttoLetto({ livello: 'ok', forte: t('flotta.v.tuttiInOrdine') }, error || (data.errori ?? []).length || !data.saluteConfigurata, t)
+
   return (
     <div className="ui-pagina fl-pagina">
       <Verdetto
-        resto={
-          <>
-            {t('flotta.v.mac', { n: data.totale ?? macchine.length })}
-            {' · '}
-            <b className={`ui-t-${peggiore}`}>{daSistemare.length ? t('flotta.v.daSistemare', { n: daSistemare.length }) : t('flotta.v.tuttiInOrdine')}</b>
-          </>
-        }
+        {...verdetto}
         dettaglio={[rif.data ? t('flotta.v.golden', { data: dataCorta(rif.data, lang), quando: fmtAgo(rif.data, t) }) : null, t('flotta.v.fonti')].filter(Boolean).join(' · ')}
         extra={<PollStatus lastUpdated={lastUpdated} refreshing={refreshing} t={t} />}
       />
@@ -145,7 +150,7 @@ export default function FlottaPage({ t, lang }) {
         </details>
       )}
 
-      {data.andamento && <GraficoFlotta andamento={data.andamento} t={t} lang={lang} />}
+      {macchine.length + nonViste.length > 0 && data.andamento && <GraficoFlotta andamento={data.andamento} t={t} lang={lang} />}
 
       <Dettaglio
         aperto={Boolean(selezionata)}

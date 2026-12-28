@@ -104,7 +104,7 @@ function TabellaCron({ righe, t, d, lang, passoMs, etichettaConto, onApri }) {
   )
 }
 
-export default function CronAndamento({ t = (k) => k, lang, refreshKey, accountFilter = [], onApriCron }) {
+export default function CronAndamento({ t = (k) => k, lang, refreshKey, accountFilter = [], extra, onApriCron }) {
   const [giorni, setGiorni] = useState(7)
   const [scelto, setScelto] = useState('')
   useSchermoPieno()
@@ -164,8 +164,8 @@ export default function CronAndamento({ t = (k) => k, lang, refreshKey, accountF
   const qualcosa = kpi.corse > 0 || kpi.saltate > 0
 
   return (
-    <div className="rl-pagina tp-pagina">
-      <Verdetto livello={null} forte={forte} resto={resto} dettaglio={dettaglio} />
+    <div className="rl-pagina">
+      <Verdetto livello={null} forte={forte} resto={resto} dettaglio={dettaglio} extra={extra} />
 
       {error && <div className="ui-readwarn">{error}</div>}
       {Object.entries(data?.account ?? {})

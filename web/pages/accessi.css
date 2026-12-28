@@ -186,11 +186,10 @@
   border-top: 0;
   padding-top: 8px;
   padding-bottom: 8px;
-  font-size: 11px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--mute);
+  background: var(--brand-soft);
+  font-weight: 600;
 }
 .fm-testa > span {
   white-space: nowrap;
@@ -697,5 +696,12 @@
   .fl-uso div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+}
+@media (max-width: 860px) {
+  .acc-filtri > :last-child,
+  .acc-filtri .ui-campo {
+    width: 100%;
+    margin-inline-start: 0;
   }
 }

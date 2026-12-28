@@ -131,7 +131,7 @@ function deploySignals(deploys = {}, opts, t) {
         // Un riavvio respinto non è «una build fallita»: non c'era nessuna build. La parola sbagliata
         // qui manda a cercare un errore di compilazione che non esiste.
         level = 'bad'
-        detail = [t('now.restartDenied', { who: b.forcedBy ?? '—' }), compactBuildReason(b.failReason)].filter(Boolean).join(': ')
+        detail = [t('now.restartDenied', { who: b.forcedBy ?? '?' }), compactBuildReason(b.failReason)].filter(Boolean).join(': ')
       } else if (failed) {
         level = 'bad'
         detail = [b.failPhase ? t('now.deployFailedIn', { phase: b.failPhase }) : t('now.deployFailed'), compactBuildReason(b.failReason)]
@@ -139,14 +139,14 @@ function deploySignals(deploys = {}, opts, t) {
           .join(': ')
       } else if (hotfix) {
         level = 'warn'
-        detail = t('now.hotfix', { who: b.forcedBy ?? '—' })
+        detail = t('now.hotfix', { who: b.forcedBy ?? '?' })
       } else if (restart) {
         // Solo i riavvii di una PERSONA sono una notizia. Nei dati veri quasi tutti li fa CodeBuild (è il
         // deploy che chiama `update-service`) o la lambda che sincronizza i segreti: metterli qui è
         // raccontare due volte lo stesso rilascio, e spingere giù i fatti veri.
         if (b.actorKind != null && b.actorKind !== 'human') continue
         level = 'info'
-        detail = t('now.restart', { who: b.forcedBy ?? '—' })
+        detail = t('now.restart', { who: b.forcedBy ?? '?' })
       } else if (b.inProgress) {
         level = 'info'
         detail = t('now.deployRunning')
@@ -156,7 +156,7 @@ function deploySignals(deploys = {}, opts, t) {
         id: `dep:${b.id ?? `${key}:${b.service}:${b.startedAt}`}`,
         level,
         kind: restart ? 'restart' : 'deploy',
-        title: b.service ?? '—',
+        title: b.service ?? '?',
         detail,
         when: b.startedAt ?? null,
         // Il messaggio integrale non si butta: sta nel `title` della riga (e nella pagina Deploy). Chi
@@ -187,7 +187,7 @@ function wafSignals(waf, t) {
       level: 'warn',
       kind: 'waf',
       title: z.zone,
-      detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(' — '),
+      detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(': '),
       when: null, // aggregato sulla finestra: non c'è un istante da mostrare
       to: '/sicurezza',
       accountKey: 'cloudflare',

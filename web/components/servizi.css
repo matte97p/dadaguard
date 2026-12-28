@@ -1,17 +1,15 @@
 /* Pagina Servizi e pannello del servizio: solo i pezzi che web/ui non ha ancora (campo di ricerca,
    barretta dei controlli, coppie etichetta/valore, righe di log). Tutto a token, cosi' segue il tema. */
-
-.sv-tools {
+.sv-barra {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
-  margin: 4px 0 12px;
 }
 .sv-search {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 200px;
-  max-width: 360px;
+  max-width: 340px;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 6px;
@@ -19,16 +17,12 @@
   color: var(--ink);
   font: inherit;
 }
-/* Le tendine dei filtri (FilterBar): su Servizi sotto i chip, su Spesa e Limiti in cima alla pagina. */
+/* Le tendine dei filtri (FilterBar), accanto alla ricerca. */
 .sv-filtri {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin: 0 0 14px;
-}
-.ui-tabs + .sv-filtri {
-  margin-top: 12px;
 }
 /* Il bottone che apre le tendine esiste solo sul telefono: sopra i 720px sono sempre aperte. */
 .sv-filtri-btn {
@@ -43,9 +37,7 @@
     border-color: var(--brand);
     color: var(--brand);
   }
-  /* Solo quelle di Servizi si chiudono (le riconosce `data-view`): su Spesa e Limiti sono una o due
-     e non c'e' un bottone per riaprirle. */
-  .sv-filtri[data-view='filtri-servizi']:not(.sv-filtri-aperti) {
+  .sv-filtri:not(.sv-filtri-aperti) {
     display: none;
   }
   /* Due per riga: con la larghezza minima di ognuna, sette tendine su un telefono andavano a capo a
@@ -151,4 +143,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.sv-kv dt::first-letter,
+.rl-kv dt::first-letter {
+  text-transform: uppercase;
 }

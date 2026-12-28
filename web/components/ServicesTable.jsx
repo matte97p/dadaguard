@@ -1,4 +1,5 @@
-import { Lista, Pill, NomeLungo } from '../ui/index.js'
+import { RightOutlined } from '@ant-design/icons'
+import { IconaTipo, Lista, Pill, NomeLungo } from '../ui/index.js'
 import { fmtMs, fmtSchedule } from '../format.js'
 import {
   prettyBedrock,
@@ -11,7 +12,7 @@ import {
   distintivo,
 } from '../serviceName.js'
 import { livelloServizio, ownerServizio, teamServizio, rangoLivello } from '../adattatori.js'
-import { SIGLA, controlliDi, cosaSuccede, altriProblemi } from '../servizi.js'
+import { controlliDi, cosaSuccede, altriProblemi } from '../servizi.js'
 import { latencyOf } from './signals.jsx'
 import './servizi.css'
 
@@ -129,7 +130,7 @@ export default function ServicesTable({ services, onOpen, t }) {
             >
               <Pill livello={livello}>{etichettaServizio(s, t)}</Pill>
               <span className="ui-nm">
-                <span className="ui-kicon">{SIGLA[s.type] ?? '·'}</span>
+                <IconaTipo tipo={s.type} />
                 <span className="ui-name">
                   <NomeServizio s={s} famiglie={famiglie.get(s.account?.key ?? '-')} t={t} />
                   {sotto && <small>{sotto}</small>}
@@ -153,7 +154,7 @@ export default function ServicesTable({ services, onOpen, t }) {
               <span className="ui-mono ui-mute sv-lat">
                 {livello === 'off' && !lat ? <span className="ui-faint">{t('home.liv.off').toLowerCase()}</span> : (lat ?? '')}
               </span>
-              <span className="ui-go">›</span>
+              <RightOutlined className="ui-go" aria-hidden="true" />
             </button>
           )
         })}

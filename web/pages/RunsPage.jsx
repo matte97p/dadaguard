@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Verdetto, Lista, Sezione, Pill, Tabs, Meter } from '../ui/index.js'
+import { CloseOutlined, RightOutlined } from '@ant-design/icons'
+import { IconaTipo, Verdetto, NonLetto, seTuttoLetto, Vista, Lista, Sezione, Pill, Tabs, Meter } from '../ui/index.js'
 import { usePoll } from '../usePoll.js'
 import { fmtAgo, fmtMs, fmtSchedule } from '../format.js'
 import { matchesAny, isFiltering, queryCerca } from '../filters.js'
@@ -29,8 +30,8 @@ import './rilasci.css'
 const WINDOWS = [
   { key: 360, label: '6h' },
   { key: 1440, label: '24h' },
-  { key: 10_080, label: '7g' },
-  { key: 43_200, label: '30g' },
+  { key: 10_080, label: 'deploys.period.7d' },
+  { key: 43_200, label: 'deploys.period.30d' },
 ]
 const COLONNE_CRON = 'minmax(0,1.1fr) 96px minmax(0,1.6fr) 150px 24px'
 const COLONNE_CORSE = '96px minmax(0,1.1fr) minmax(0,1.6fr) 90px 24px'
@@ -72,7 +73,7 @@ export function prefectAsCrons(prefect = null, t = (k) => k) {
     key: `prefect/${nome}`,
     name: nome,
     type: 'prefect',
-    accountLabel: t('runs.type.prefect'),
+    accountLabel: null,
     enabled: true,
     // L'orchestratore non dichiara una cadenza leggibile qui: meglio niente che un numero inventato.
     scheduleMinutes: null,
@@ -137,26 +138,22 @@ export default function RunsPage({ t = (k) => k, lang, refreshKey, accountFilter
       /* preferenza non salvata: la vista funziona lo stesso */
     }
   }
-  return (
-    <div className={vista === 'andamento' ? 'rl-pagina tp-pagina' : 'rl-pagina'}>
-      <Tabs
-        voci={[
-          { key: 'elenco', label: t('cronStorico.vista.elenco') },
-          { key: 'andamento', label: t('cronStorico.vista.andamento') },
-        ]}
-        attiva={vista}
-        onCambia={scegli}
-      />
-      {vista === 'andamento' ? (
-        <CronAndamento t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} onApriCron={(k) => (setCronIniziale(k), scegli('elenco'))} />
-      ) : (
-        <ElencoCorse key={cronIniziale ?? ''} t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} cronIniziale={cronIniziale} />
-      )}
-    </div>
+  const extra = (
+    <Vista
+      nome={t('svc.vista')}
+      voci={['elenco', 'andamento'].map((k) => ({ key: k, label: t(`cronStorico.vista.${k}`) }))}
+      attiva={vista}
+      onCambia={scegli}
+    />
+  )
+  return vista === 'andamento' ? (
+    <CronAndamento t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} extra={extra} onApriCron={(k) => (setCronIniziale(k), scegli('elenco'))} />
+  ) : (
+    <ElencoCorse key={cronIniziale ?? ''} t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} extra={extra} cronIniziale={cronIniziale} />
   )
 }
 
-function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronIniziale = null }) {
+function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronIniziale = null, extra }) {
   const [minutes, setMinutes] = useState(1440)
   // La vista scelta persiste: e' una preferenza di chi guarda. Letta con la guardia perche' il
   // modulo puo' essere reso fuori dal browser, e `localStorage` puo' lanciare (finestra privata).
@@ -276,8 +273,13 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
   const cronOf = (riga) =>
     tutti.find((c) => c.key === riga.cronKey) ??
     tutti.find((c) => c.reaper?.key === riga.cronKey)?.reaper ?? { key: riga.cronKey, name: riga.cronName, runs: [riga] }
-  const finestra = WINDOWS.find((w) => w.key === minutes)?.label ?? ''
+  // «7g» in italiano e «7d» in inglese: le ore si scrivono uguale, i giorni no.
+  const etichettaFinestra = (w) => (w?.label.includes('.') ? t(w.label) : w?.label ?? '')
+  const finestra = etichettaFinestra(WINDOWS.find((w) => w.key === minutes))
 
+  // Un account che non risponde, l'orchestratore muto o la lista tagliata: il verde varrebbe solo per i
+  // cron letti, e la fascia lo dice.
+  const manca = Boolean(error || (data?.problems ?? []).length || data?.prefect?.error || data?.truncated)
   const v = verdettoCron({ falliti, nonPartiti, inCorso: inCorso.length })
 
   const rigaCron = ({ c, stato }) => {
@@ -294,7 +296,7 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
         onClick={() => setAperta({ cron: c, run: ultima })}
       >
         <span className="ui-nm">
-          <span className="ui-kicon">⏱</span>
+          <IconaTipo tipo="cron" />
           <span className="ui-name" title={nomeCron(c)}>
             {accorciaDalCentro(nomeCron(c))}
             <small>
@@ -314,20 +316,24 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
           {hint && <span className="ui-hint">{hint}</span>}
         </span>
         <RunTimeline runs={c.runs ?? []} t={t} now={now} />
-        <span className="ui-go">›</span>
+        <RightOutlined className="ui-go" aria-hidden="true" />
       </button>
     )
   }
   const colonneCron = [t('rilasci.cron.col.cron'), t('rilasci.cron.col.ultima'), t('rilasci.cron.col.cosa'), t('rilasci.cron.col.corse'), '']
-  const verdetto = { livello: v.livello, forte: t(...v.forte), resto: v.resto ? t(...v.resto) : '' }
+  const verdetto = !data
+    ? { resto: t('rilasci.cron.v.attesa') }
+    : !tutti.length && !manca
+      ? { forte: t('rilasci.cron.v.nessuno') }
+      : seTuttoLetto({ livello: v.livello, forte: t(...v.forte), resto: v.resto ? t(...v.resto) : '' }, manca, t)
+  if (error && !data) return <div className="rl-pagina"><NonLetto cosa="cron" errore={error} extra={extra} t={t} /></div>
 
   return (
     <div className="rl-pagina">
       <Verdetto
-        livello={loading && !data ? null : verdetto.livello}
-        forte={loading && !data ? null : verdetto.forte}
-        resto={loading && !data ? t('rilasci.cron.v.attesa') : verdetto.resto}
-        dettaglio={t('rilasci.cron.v.dettaglio', { n: tutti.length, finestra, f: corseFallite })}
+        {...verdetto}
+        dettaglio={tutti.length ? t('rilasci.cron.v.dettaglio', { n: tutti.length, finestra, f: corseFallite }) : null}
+        extra={extra}
       />
 
       {error && <div className="ui-readwarn">{error}</div>}
@@ -348,7 +354,7 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
         <div className="ui-seg" role="group" aria-label={t('rilasci.finestra')}>
           {WINDOWS.map((w) => (
             <button key={w.key} type="button" aria-pressed={minutes === w.key} onClick={() => setMinutes(w.key)}>
-              {w.label}
+              {etichettaFinestra(w)}
             </button>
           ))}
         </div>
@@ -374,12 +380,12 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
           .filter((f) => !Object.keys(data?.filtriTag ?? {}).some((k) => k.toLowerCase() === chiaveDi(f)))
           .map((f) => (
             <button key={f} type="button" className="rl-chip" aria-pressed="true" onClick={() => setFiltriTag((prima) => prima.filter((x) => x !== f))} title={t('rilasci.togliFiltro')}>
-              {f} ✕
+              {f} <CloseOutlined aria-hidden="true" />
             </button>
           ))}
         {soloCron && (
           <button type="button" className="rl-chip" aria-pressed="true" onClick={() => setSoloCron(null)} title={t('rilasci.togliFiltro')}>
-            {t('runs.onlyCron', { cron: soloCron.split('/').slice(1).join('/') })} ✕
+            {t('runs.onlyCron', { cron: soloCron.split('/').slice(1).join('/') })} <CloseOutlined aria-hidden="true" />
           </button>
         )}
         {prossima && (
@@ -407,10 +413,10 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
                   onClick={() => setAperta({ cron: c, run: viva })}
                 >
                   <span className="ui-nm">
-                    <span className="ui-kicon">⏱</span>
+                    <IconaTipo tipo="cron" />
                     <span className="ui-name" title={nomeCron(c)}>
                       {accorciaDalCentro(nomeCron(c))}
-                      <small>{c.accountLabel}</small>
+                      <small>{c.accountLabel ?? t('runs.type.prefect')}</small>
                     </span>
                   </span>
                   <span className="ui-what">
@@ -420,7 +426,7 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
                     </span>
                   </span>
                   {pct != null ? <Meter valore={pct} livello={pct > 100 ? 'warn' : 'info'} title={`${Math.round(pct)}%`} /> : <span />}
-                  <span className="ui-go">›</span>
+                  <RightOutlined className="ui-go" aria-hidden="true" />
                 </button>
               )
             })}
@@ -476,7 +482,7 @@ function ElencoCorse({ t = (k) => k, lang, refreshKey, accountFilter = [], cronI
                   {motivoCorsa(r, t) && <span className="ui-hint">{motivoCorsa(r, t)}</span>}
                 </span>
                 <span className="ui-when ui-mono">{d != null ? fmtMs(d) : '?'}</span>
-                <span className="ui-go">›</span>
+                <RightOutlined className="ui-go" aria-hidden="true" />
               </button>
             )
           })}

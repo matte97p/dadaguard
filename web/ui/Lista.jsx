@@ -13,11 +13,12 @@ export function stileGriglia(desktop, mobile) {
 // `compatta`: righe su due linee, coi nomi lunghi tagliati dai puntini (vedi «vista compatta» in
 // ui.css). Si accende lista per lista, solo dove le colonne del nome sono `fr`: in una colonna `auto`
 // un nome che non va più a capo non ha larghezza minima, e la colonna si stringe fino a sparire.
-export default function Lista({ colonne, griglia, grigliaMobile, vuoto, compatta = false, children }) {
+// `nuda`: senza bordo ne' fondo, per una lista che sta gia' dentro una card.
+export default function Lista({ colonne, griglia, grigliaMobile, vuoto, compatta = false, nuda = false, children }) {
   const righe = Array.isArray(children) ? children.filter(Boolean) : children
   const vuota = righe == null || (Array.isArray(righe) && righe.length === 0)
   return (
-    <div className={compatta ? 'ui-lista ui-lista-compatta' : 'ui-lista'} style={stileGriglia(griglia, grigliaMobile)}>
+    <div className={['ui-lista', compatta && 'ui-lista-compatta', nuda && 'ui-lista-nuda'].filter(Boolean).join(' ')} style={stileGriglia(griglia, grigliaMobile)}>
       {colonne && !vuota && (
         <div className="ui-thead">
           {colonne.map((c, i) => (

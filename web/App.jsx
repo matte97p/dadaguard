@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ConfigProvider, theme, Space, Modal, Input, message, Skeleton } from 'antd'
+import { ConfigProvider, theme, Modal, Input, message } from 'antd'
 import { makeT, resolveLang } from './i18n.jsx'
-import FilterBar, { FILTER_FIELDS_ACCOUNT } from './components/FilterBar.jsx'
-import SideNav from './components/SideNav.jsx'
-import TopBar from './components/TopBar.jsx'
+import Testata from './components/Testata.jsx'
+import { vistaDi, vistaAttiva, postiVisibili } from './posti.js'
 import { antdTheme } from './theme.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
 import { passaFiltri, opzioniTipo, opzioniStato, apriSuProblemi } from './servizi.js'
@@ -28,6 +27,9 @@ import AccessiPage from './pages/AccessiPage.jsx'
 import FlottaPage from './pages/FlottaPage.jsx'
 import EfficienzaPage from './pages/EfficienzaPage.jsx'
 import SecurityPage from './pages/SecurityPage.jsx'
+import TempoPage from './pages/TempoPage.jsx'
+import SoldiPage from './pages/SoldiPage.jsx'
+import PortePage from './pages/PortePage.jsx'
 import { impostaAccessi } from './accesso.js'
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
@@ -38,60 +40,6 @@ const QUICK_PRESETS = [
   { key: 'idle', labelKey: 'preset.quick.idle', filters: { statusFilter: ['idle'] } },
   { key: 'untracked', labelKey: 'filter.tf.unmanaged', filters: { managedFilter: 'unmanaged' } },
 ]
-
-// Navigazione in due blocchi: le cinque pagine di tutti i giorni, e le cinque che servono solo a chi
-// tiene l'infrastruttura (che chi sceglie «Sviluppo» non vede nel menu). Ogni voce dichiara anche:
-//  · `fields`  → quali filtri hanno senso su quella pagina (valore, o funzione della query string
-//                quando dipende dalla scheda aperta: sui Costi la regione non filtra niente, sugli
-//                Sprechi si', e una barra con filtri inerti insegna a diffidare di tutti gli altri).
-//                L'account non compare mai qui: lo sceglie il selettore d'ambiente nella barra in alto,
-//                che vale per tutte le pagine;
-//  · `surfaces`→ le superfici lato server che servono per mostrarla. Vuoto = sempre visibile; piu' di
-//                una (le pagine fuse) = basta che UNA sia concessa, con le schede negate nascoste.
-const NAV = [
-  { to: '/', key: 'now', fields: [], surfaces: [] },
-  // Servizi disegna le sue tendine dentro la pagina (sotto la ricerca e i chip di stato), non nella
-  // barra generica: per questo qui non ne dichiara.
-  { to: '/servizi', key: 'services', fields: [], surfaces: ['dashboard'] },
-  { to: '/deploy', key: 'deploys', fields: [], surfaces: ['deploys'] },
-  // Cron: la pagina delle esecuzioni. Il nome nuovo e' quello con cui la gente le chiama; il percorso
-  // vecchio resta come redirect.
-  { to: '/cron', key: 'cron', fields: [], surfaces: [] },
-  // Topologia: nessun filtro. Tipo, stato o nome su una MAPPA fanno danno: nascondono membri di un
-  // gruppo senza dirlo, e il conteggio del box diventa una mezza verita'.
-  { to: '/topologia', key: 'topology', fields: [], surfaces: ['topology'] },
-]
-const NAV_OPS = [
-  // Costi: Cost Explorer e' globale e la nostra query non raggruppa per regione, quindi quel filtro
-  // non filtrava i costi: faceva sparire l'account. Sugli Sprechi la regione filtra davvero.
-  {
-    to: '/spesa',
-    key: 'spend',
-    fields: (search) => (new URLSearchParams(search).get('tab') === 'sprechi' ? FILTER_FIELDS_ACCOUNT : []),
-    surfaces: ['costs', 'waste'],
-    tabs: { costs: 'costs', waste: 'waste' },
-  },
-  // Efficienza: quanto della spesa si usa davvero e quali leve la riducono. Accanto a Spesa perché
-  // risponde alla domanda che viene subito dopo la fattura. I suoi filtri stanno nella pagina.
-  { to: '/efficienza', key: 'efficiency', fields: [], surfaces: ['efficiency'] },
-  {
-    to: '/limiti',
-    key: 'limits',
-    fields: (search) => (new URLSearchParams(search).get('tab') === 'freetier' ? [] : FILTER_FIELDS_ACCOUNT),
-    surfaces: ['quotas', 'freetier'],
-    tabs: { quotas: 'quotas', freetier: 'freetier' },
-  },
-  { to: '/sicurezza', key: 'security', fields: [], surfaces: ['security'] },
-  // Accessi: sempre visibile. La pagina stessa dice se manca la sezione `teleport:` della config, che
-  // e' un'informazione utile: nascondere la voce farebbe sembrare che non esista.
-  { to: '/accessi', key: 'accessi', fields: [], surfaces: [] },
-  // Flotta dev-env: i Mac di chi sviluppa, una card per Mac con il problema e l'azione. Stava dentro
-  // Accessi (07/10/2026) ed e' un altro mestiere: sempre visibile per la stessa ragione di Accessi.
-  { to: '/flotta', key: 'flotta', fields: [], surfaces: [] },
-  { to: '/iam', key: 'iam', fields: [], surfaces: ['iam'] },
-]
-
-const NAV_ITEMS = [...NAV, ...NAV_OPS]
 
 // I percorsi di prima continuano a funzionare: link salvati, segnalibri e i deep-link che le pagine
 // si scambiano. Una riorganizzazione che rompe gli URL fa sembrare rotta l'applicazione.
@@ -177,6 +125,7 @@ export default function App() {
   // Deploy e storico letti qui e non nelle pagine: servono anche ai badge del menu, e due letture
   // dello stesso endpoint a pochi millisecondi sono solo carico in piu' sul server.
   const [deploys, setDeploys] = useState(null)
+  const [deploysErrore, setDeploysErrore] = useState(null)
   const [storico, setStorico] = useState(null)
   // Solo per chi guarda da DevOps: spesa del giorno e login falliti, per il riquadro «Oggi».
   const [metaOps, setMetaOps] = useState(null)
@@ -256,7 +205,6 @@ export default function App() {
   const load = useCallback(
     async (signal, { fresh = false } = {}) => {
       setLoading(true)
-      setError(null)
       try {
         const res = await fetch(`/api/status?lang=${lang}${fresh ? '&fresh=1' : ''}`, { signal })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -264,6 +212,8 @@ export default function App() {
         // Prima del render: i pannelli che compongono comandi e link la leggono gia' al primo giro.
         impostaAccessi(stato?.accounts)
         setData(stato)
+        // Solo adesso, non all'inizio del giro: azzerarlo prima faceva lampeggiare l'avviso ogni 30 secondi.
+        setError(null)
         setAggiornato(Date.now())
       } catch (err) {
         if (err.name === 'AbortError') return // risposta stale (lingua cambiata): scartala
@@ -295,9 +245,12 @@ export default function App() {
   const loadDeploys = useCallback(
     ({ fresh = false } = {}) =>
       fetch(`/api/deploys?lang=${lang}${fresh ? '&fresh=1' : ''}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => j && setDeploys(j))
-        .catch(() => {}),
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((j) => {
+          setDeploys(j)
+          setDeploysErrore(null)
+        })
+        .catch((e) => setDeploysErrore(e.message)),
     [lang],
   )
   useEffect(() => {
@@ -601,12 +554,19 @@ export default function App() {
 
   const themeConfig = antdTheme(dark ? theme.darkAlgorithm : theme.defaultAlgorithm, dark)
 
-  const activeNav = NAV_ITEMS.find((n) => n.to === location.pathname) ?? NAV_ITEMS[0]
-  // `fields` può dipendere dalla scheda aperta (Spesa: Costi vs Sprechi) → può essere una funzione.
-  // L'account si toglie sempre: lo sceglie il selettore d'ambiente in alto, e due controlli per la
-  // stessa cosa finiscono a dire due cose diverse.
-  const activeFields = (typeof activeNav.fields === 'function' ? activeNav.fields(location.search) : activeNav.fields).filter((f) => f !== 'account')
-
+  // La home ha due viste sullo stesso indirizzo: il muro e l'elenco. `?vista=` vince, poi l'ultima
+  // scelta (la chiave e' quella di «Solo da sistemare», che era lo stesso elenco).
+  const [homeVista, setHomeVista] = useState(() => (leggi('dadaguard-home-solo') === '1' ? 'lista' : 'muro'))
+  const vistaUrl = location.pathname === '/' ? new URLSearchParams(location.search).get('vista') : null
+  const activeNav = vistaAttiva(location.pathname, vistaUrl ?? homeVista)
+  const vai = (v) => {
+    if (!v) return
+    if (v.vista) {
+      setHomeVista(v.vista)
+      scrivi('dadaguard-home-solo', v.vista === 'lista' ? '1' : '0')
+    }
+    navigate(v.to)
+  }
   // La navigazione nasconde le superfici a cui il ruolo assunto non ha accesso (deciso lato server via
   // SimulatePrincipalPolicy → health.surfaces): 'denied' = negato in tutti gli account → via.
   // 'allowed'/'unknown'/assente (selfcheck non ancora arrivato) → mostra: default sicuro, mai una
@@ -650,36 +610,37 @@ export default function App() {
     // Un deploy fallito conta solo se dopo non ne e' passato uno riuscito per lo stesso servizio:
     // e' la stessa regola di «Adesso», un guasto superato non morde piu'.
     const ok = lastSuccessBySvc(deploys ?? {})
-    let falliti = 0
+    const conFallito = new Set()
     for (const [key, acc] of Object.entries(deploys ?? {})) {
       if (!matchesAny(key, accountFilter)) continue
       for (const b of acc?.builds ?? []) {
         if (!['FAILED', 'FAULT', 'TIMED_OUT'].includes(b.status)) continue
         const at = new Date(b.endedAt ?? b.startedAt ?? 0).getTime()
         if ((ok.get(`${key}/${b.service ?? ''}`) ?? -Infinity) > at) continue
-        if (Date.now() - at <= 24 * 3600_000) falliti++
+        if (Date.now() - at <= 24 * 3600_000) conFallito.add(`${key}/${b.service ?? ''}`)
       }
     }
+    const falliti = conFallito.size
+    const cronRotti = cron.filter((s) => livelloServizio(s) === 'crit').length
     return {
       now: { n: problemi.length + falliti, livello: rotti || falliti ? 'crit' : 'warn' },
-      deploys: { n: falliti, livello: 'crit' },
-      cron: { n: cron.length, livello: cron.some((s) => livelloServizio(s) === 'crit') ? 'crit' : 'warn' },
+      tempo: { n: falliti + cronRotti, livello: 'crit' },
     }
   }, [services, deploys, accountFilter, ruolo])
 
-  const conBadge = (v) => ({ ...v, n: badge[v.key]?.n ?? 0, livello: badge[v.key]?.livello })
-  const vociNav = useMemo(() => NAV.filter((i) => allowed(i.surfaces)).map(conBadge), [allowed, badge])
-  const vociOps = useMemo(() => NAV_OPS.filter((i) => allowed(i.surfaces)).map(conBadge), [allowed, badge])
+  const posti = useMemo(
+    () => postiVisibili({ ruolo, concessa: allowed, aperto: activeNav.posto }).map((p) => ({ ...p, ...(badge[p.key] ?? {}) })),
+    [ruolo, allowed, badge, activeNav.posto],
+  )
 
   // Passando a «Sviluppo» da una pagina solo DevOps si torna alla home: restare su una pagina che il
   // menu non mostra piu' lascia senza sapere dove si e'. Solo al cambio: un link diretto funziona.
   const cambiaRuolo = (r) => {
     setRuolo(r)
-    if (r === 'dev' && NAV_OPS.some((v) => v.to === location.pathname)) navigate('/')
+    if (r === 'dev' && activeNav.ops) navigate('/')
   }
 
   const filterProps = {
-    fields: activeFields,
     nameQuery,
     setNameQuery,
     accountFilter,
@@ -719,13 +680,18 @@ export default function App() {
   return (
     <ConfigProvider theme={themeConfig}>
       <div className="ui-shell">
-        <TopBar
+        {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
+            con mezzo schermo su ogni pagina. */}
+        {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
+        <Testata
+          posti={posti}
+          posto={activeNav.posto}
+          vista={activeNav.key}
+          onVai={vai}
           ambienti={listaAmbienti}
           ambiente={ambienteAttivo}
           parziale={ambienteParziale && ambienteAttivo == null}
           onAmbiente={scegliAmbiente}
-          ruolo={ruolo}
-          onRuolo={cambiaRuolo}
           onCerca={() => setPaletteOpen(true)}
           aggiornato={aggiornato}
           inCorso={loading}
@@ -735,6 +701,8 @@ export default function App() {
             loadDeploys({ fresh: true })
             setRefreshKey((k) => k + 1)
           }}
+          ruolo={ruolo}
+          onRuolo={cambiaRuolo}
           dark={dark}
           onDark={() => setDark((d) => !d)}
           lang={lang}
@@ -742,23 +710,10 @@ export default function App() {
           salute={health?.status}
           onSalute={() => setHealthOpen(true)}
           azioni={azioni}
-          onHome={() => navigate('/')}
           t={t}
         />
-        {/* Una riga sottile e non un riquadro: chi guarda la demo deve saperlo, ma non deve pagarlo
-            con mezzo schermo su ogni pagina. */}
-        {data?.mode === 'demo' && <div className="ui-demo">{t('shell.demo')}</div>}
-
         <div className="ui-body">
-          <SideNav voci={vociNav} vociOps={vociOps} attiva={activeNav.to} onScegli={(to) => navigate(to)} mostraOps={ruolo === 'ops'} t={t} />
-
-          <main className={`ui-main ${home ? '' : 'ui-main-largo'}`}>
-            {/* La barra dei filtri ha bisogno dei dati (le opzioni vengono dagli account e dai servizi),
-                ma il suo SPAZIO no: senza riservarlo, quando lo stato della flotta arriva la barra
-                compare e spinge giu' l'intera pagina, facendo perdere il punto in cui si stava leggendo. */}
-            {activeFields.length > 0 &&
-              (data ? <FilterBar {...filterProps} /> : <FilterBarPlaceholder fields={activeFields} />)}
-
+          <main className={`ui-main ${home ? 'ui-main-muro' : ''}`}>
             <Routes>
               <Route
                 path="/"
@@ -775,13 +730,15 @@ export default function App() {
                     refreshKey={refreshKey}
                     accountFilter={accountFilter}
                     deploys={deploys}
+                    deploysErrore={deploysErrore}
+                    scopertaParziale={(data?.discoveryProblems ?? []).length > 0}
                     storico={storico}
                     metaOps={metaOps}
                     ruolo={ruolo}
+                    vista={activeNav.key}
                     ambienti={listaAmbienti}
-                    ambiente={ambienteAttivo}
                     onAmbiente={scegliAmbiente}
-                    onApriServizio={(svc) => openDetail(svc, 'overview')}
+                    onApriServizio={(svc, tab) => openDetail(svc, tab ?? 'overview')}
                     t={t}
                     lang={lang}
                   />
@@ -814,11 +771,11 @@ export default function App() {
               <Route path="/deploy" element={<DeploysPage t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} />} />
               <Route
                 path="/spesa"
-                element={<SpendPage accountLabels={aggregateLabels} tabs={tabsOf(NAV_ITEMS.find((n) => n.key === 'spend'))} t={t} lang={lang} />}
+                element={<SpendPage accountLabels={aggregateLabels} tabs={tabsOf(vistaDi('spend'))} t={t} lang={lang} />}
               />
               <Route
                 path="/limiti"
-                element={<LimitsPage accountLabels={aggregateLabels} tabs={tabsOf(NAV_ITEMS.find((n) => n.key === 'limits'))} t={t} lang={lang} />}
+                element={<LimitsPage accountLabels={aggregateLabels} tabs={tabsOf(vistaDi('limits'))} t={t} lang={lang} />}
               />
               <Route
                 path="/topologia"
@@ -836,6 +793,7 @@ export default function App() {
                     // «Nessun servizio» mentre i check sono ancora in volo: è una bugia, e su questa
                     // pagina si legge come «la topologia è vuota».
                     statusReady={Boolean(data)}
+                    statusErrore={error}
                     // Dalla mappa al servizio: la topologia dice DOVE guardare, e il passo dopo è
                     // guardarci. Senza questo salto si finiva a ricopiare il nome nella pagina Servizi.
                     onApriServizio={(s) => openDetail(s)}
@@ -843,6 +801,9 @@ export default function App() {
                   />
                 }
               />
+              <Route path="/tempo" element={<TempoPage deploys={deploys} deploysErrore={deploysErrore} storico={storico} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+              <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
+              <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
               <Route path="/efficienza" element={<EfficienzaPage t={t} lang={lang} accountFilter={accountFilter} />} />
               <Route path="/iam" element={<IamPage services={services} t={t} lang={lang} />} />
               <Route path="/accessi" element={<AccessiPage t={t} lang={lang} />} />
@@ -877,8 +838,8 @@ export default function App() {
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           services={flatServices}
-          pagine={ruolo === 'ops' ? [...vociNav, ...vociOps] : vociNav}
-          onPagina={(to) => navigate(to)}
+          pagine={posti.flatMap((p) => p.viste)}
+          onPagina={vai}
           onPick={(svc) => openDetail(svc, 'overview')}
           t={t}
         />
@@ -913,18 +874,5 @@ export default function App() {
         </Modal>
       </div>
     </ConfigProvider>
-  )
-}
-
-// Sagoma della barra dei filtri: stessa altezza e stesso numero di controlli, in grigio. Serve solo a
-// tenere il posto — i valori arrivano coi dati.
-function FilterBarPlaceholder({ fields = [] }) {
-  const widths = { name: 210, account: 150, type: 120, status: 120, region: 130, schedule: 170, managed: 140, problems: 40, presets: 96 }
-  return (
-    <Space style={{ marginBottom: 16 }} wrap size={8}>
-      {fields.map((f) => (
-        <Skeleton.Button key={f} active size="small" style={{ width: widths[f] ?? 120, height: 32 }} />
-      ))}
-    </Space>
   )
 }

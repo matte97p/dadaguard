@@ -31,10 +31,20 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Interfaccia ripensata: cinque posti invece di dodici pagine** (28/12/2026). Adesso, Mappa, Tempo, Soldi e Accessi: ogni
+  posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un muro con tutta la flotta, una casella
+  per servizio, e accanto il problema più grave già aperto: cosa succede, chi ne soffre, cosa è cambiato prima, cosa
+  fare. Indirizzi, parametri e API non cambiano, quindi i link già mandati funzionano.
+- **Tre pagine nuove** (28/12/2026). `/tempo` mette rilasci e cron sulla stessa riga di 24 ore. `/soldi` mette in fila
+  quello che si può smettere di pagare, dalla voce più grande. `/porte` unisce sicurezza, login e firewall in una coda
+  divisa per urgenza.
 - **Le letture AWS riusano le connessioni** (27/12/2026). Ogni lettura ne apriva una nuova, con DNS e TLS da capo.
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Una pagina che non riesce a leggere non è più verde** (28/12/2026). Col server in errore la pagina Cron diceva «tutti i
+  cron sono a posto», e una flotta senza servizi «tutto a posto». Ora la fascia è ambra e dice cosa non si è letto,
+  oppure che non c'è niente da controllare.
 - **Un bucket non letto non è più un bucket pubblico** (28/12/2026). Se la lettura del Public Access Block era negata, la
   pagina Sicurezza segnalava il bucket come senza blocco, con gravità alta. Ora dice che non l'ha letto e perché.
 - **L'header non nasconde più pagine che funzionano** (28/12/2026). Se l'organizzazione vieta alcune region,

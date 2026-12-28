@@ -1,3 +1,4 @@
+import { ExportOutlined } from '@ant-design/icons'
 import { useEffect, useState } from 'react'
 import { Drawer, Rimedio, ListaLink, Lista, Sezione, Pill } from '../ui/index.js'
 import { LogLines } from '../logline.jsx'
@@ -111,7 +112,7 @@ export default function RunLogsDrawer({ open, onClose, cron, run, t = (k) => k, 
             <dd className="ui-mono">
               {cron.codiceUrl ? (
                 <a href={cron.codiceUrl} target="_blank" rel="noreferrer">
-                  {etichettaCodice(cron.codice)} ↗
+                  {etichettaCodice(cron.codice)} <ExportOutlined aria-hidden="true" />
                 </a>
               ) : (
                 etichettaCodice(cron.codice)
@@ -219,7 +220,7 @@ export default function RunLogsDrawer({ open, onClose, cron, run, t = (k) => k, 
           ) : eventi.length > 0 ? (
             <>
               <p className="ui-faint" style={{ margin: '0 0 4px', fontSize: 12 }}>
-                {eventi.length}
+                {t('logs.righe', { n: eventi.length })}
                 {data?.truncated ? ` · ${t('runs.logs.truncated')}` : ''}
               </p>
               <LogLines events={eventi} maxHeight="56vh" />

@@ -44,17 +44,20 @@ export const STATUS_COLOR = {
 // quel servizio); le altre sono deduzioni da nomi che compaiono in una configurazione o in una policy.
 // La differenza si DISEGNA (piena vs tratteggiata) invece di essere spiegata in una legenda.
 export const VIA = {
-  lb: { color: '#fa8c16', forte: true },
+  lb: { forte: true },
   // L'indirizzo di un load balancer citato in una configurazione, risolto sull'ascoltatore di quella
   // porta: chi chiama lo dice, chi risponde lo dice AWS. È un puntatore, non una somiglianza di nomi.
-  route: { color: '#fa8c16', forte: true },
-  net: { color: '#13c2c2', forte: true },
-  event: { color: '#7c3aed', forte: true },
-  flow: { color: '#eb2f96', forte: true },
-  declared: { color: '#8c8c8c', forte: true },
-  env: { color: '#1677ff', forte: false },
-  iam: { color: '#08979c', forte: false },
+  route: { forte: true },
+  net: { forte: true },
+  event: { forte: true },
+  flow: { forte: true },
+  declared: { forte: true },
+  env: { forte: false },
+  iam: { forte: false },
 }
+// I due colori delle frecce, dai token del tema: il blu del marchio per un puntatore vero, il grigio per
+// una deduzione. Niente ambra ne' rosso, che sulla mappa vogliono dire «problema».
+const ARCO = { forte: 'var(--brand)', debole: 'var(--faint)' }
 export const isViaForte = (vias = []) => vias.some((v) => VIA[v]?.forte)
 
 // I GRUPPI del primo livello, in ordine di lettura: come entra una richiesta, chi la serve, dove stanno
@@ -228,9 +231,9 @@ export function unisciReciproci(archi = []) {
       ...a,
       data: { ...a.data, vias, forte, doppio: true },
       label: n ? String(n) : a.label,
-      style: { ...a.style, strokeDasharray: forte ? undefined : '6 5', stroke: forte ? '#fa8c16' : '#8c8c8c' },
-      markerStart: { type: 'arrowclosed', width: 12, height: 12, color: forte ? '#fa8c16' : '#8c8c8c' },
-      markerEnd: { type: 'arrowclosed', width: 12, height: 12, color: forte ? '#fa8c16' : '#8c8c8c' },
+      style: { ...a.style, strokeDasharray: forte ? undefined : '6 5', stroke: forte ? ARCO.forte : ARCO.debole },
+      markerStart: { type: 'arrowclosed', width: 12, height: 12, color: forte ? ARCO.forte : ARCO.debole },
+      markerEnd: { type: 'arrowclosed', width: 12, height: 12, color: forte ? ARCO.forte : ARCO.debole },
     })
   }
   return out
@@ -386,8 +389,8 @@ export function buildMap(services = [], topo = {}, t = (k) => k, { now = Date.no
     // Piena = c'è un puntatore vero (un target group registra quel servizio, o l'indirizzo del load
     // balancer sta nella configurazione di chi chiama). Tratteggiata = dedotta da un nome trovato in una
     // configurazione o in una policy: vera, ma non è un flusso.
-    style: { strokeDasharray: a.forte ? undefined : '6 5', stroke: a.forte ? '#fa8c16' : '#8c8c8c' },
-    markerEnd: { type: 'arrowclosed', width: 14, height: 14, color: a.forte ? '#fa8c16' : '#8c8c8c' },
+    style: { strokeDasharray: a.forte ? undefined : '6 5', stroke: a.forte ? ARCO.forte : ARCO.debole },
+    markerEnd: { type: 'arrowclosed', width: 14, height: 14, color: a.forte ? ARCO.forte : ARCO.debole },
   })))
 
   return { nodes, edges: archi, perGruppo, vuoto: nodes.length === 0 }
@@ -519,7 +522,7 @@ export function buildGroup(groupKey, services = [], topo = {}, t = (k) => k, { n
 
 function arco(source, target, vias = [], pos = new Map()) {
   const forte = isViaForte(vias)
-  const colore = forte ? '#fa8c16' : '#8c8c8c'
+  const colore = forte ? ARCO.forte : ARCO.debole
   return {
     id: `${source}->${target}`,
     source,

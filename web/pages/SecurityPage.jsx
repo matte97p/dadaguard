@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Verdetto, Tabs, Lista, Sezione, RigaProblema } from '../ui/index.js'
+import { Verdetto, NonLetto, Tabs, Lista, Sezione, RigaProblema } from '../ui/index.js'
 import WafPanel from '../components/WafPanel.jsx'
 import Loading from '../components/Loading.jsx'
 import './ops.css'
@@ -11,7 +11,6 @@ const LIVELLO = { high: 'crit', medium: 'warn', low: 'info', info: 'info' }
 const RANGO = { crit: 0, warn: 1, info: 2 }
 
 // La casellina accanto al nome: dice DA DOVE arriva la riga prima di leggerla, come nella home.
-const SIGLA = { public: 'NET', expiring: 'TLS', secret: 'KEY', iam: 'IAM', database: 'DB', compute: 'CPU', deploy: 'CI', llms: 'AI' }
 
 // Pagina Sicurezza: findings di sicurezza/governance aggregati (superficie pubblica, scadenze,
 // secret stantii, igiene IAM…), filtrabili per categoria e ordinati per severità, e sopra il
@@ -65,7 +64,9 @@ export default function SecurityPage({ t = (k) => k, lang }) {
 
   // Il verdetto: «quante cose di sicurezza sono aperte». Zero e' una risposta e va detta come tale,
   // non come uno stato vuoto: la pagina che non dice niente si legge come «non lo so».
-  const verdetto = !data ? (
+  const verdetto = !data && error ? (
+    <NonLetto cosa="sicurezza" errore={error} t={t} />
+  ) : !data ? (
     <Verdetto resto={t('sec.title')} dettaglio={t('sec.desc')} />
   ) : findings.length === 0 ? (
     <Verdetto livello="ok" forte={t('sec.v.okTitolo')} dettaglio={t('sec.none')} />
@@ -87,7 +88,7 @@ export default function SecurityPage({ t = (k) => k, lang }) {
           traffico che in questo momento non arriva ai servizi. */}
       <WafPanel t={t} />
       {loading && <Loading text={t('sec.loading')} />}
-      {error && <div className="ui-readwarn">{error}</div>}
+      {data && error && <div className="ui-readwarn">{error}</div>}
       {data && findings.length > 0 && (
         <Sezione titolo={t('sec.daSistemare')} sotto={t('sec.dalPiuGrave')}>
           {categories.length > 1 && <Tabs voci={voci} attiva={cat} onCambia={setCat} />}
@@ -97,7 +98,7 @@ export default function SecurityPage({ t = (k) => k, lang }) {
                 key={`${f.category}:${f.resource}:${i}`}
                 livello={LIVELLO[f.severity] ?? 'info'}
                 etichetta={t(`sec.sev.${f.severity}`)}
-                icona={SIGLA[f.category] ?? '!'}
+                icona={f.category}
                 nome={f.resource}
                 sotto={[t(`sec.cat.${f.category}`), f.accountLabel].filter(Boolean).join(' · ')}
                 cosa={f.detail}

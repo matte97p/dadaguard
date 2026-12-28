@@ -78,12 +78,12 @@ export function colonne(elementi = [], { gapX = 44, gapY = 28 } = {}) {
   return out
 }
 
-// ALTEZZA di un riquadro di gruppo, dal suo contenuto. I numeri seguono il CSS (`.dg-topo-box`): 12+12 di
-// padding, la riga del titolo, il blocco dei nomi a 14px di passo, le righe di riassunto a 17. Se questi
+// ALTEZZA di un riquadro di gruppo, dal suo contenuto. I numeri seguono il CSS (`.dg-topo-box`): la testata
+// tinta (40), il margine in fondo (10), il blocco dei nomi a 14px di passo, le righe di riassunto a 17. Se questi
 // due si scollano, il riquadro torna a essere più piccolo di quello che ci scrivi dentro. Pura.
 export function altezzaBox({ nomi = 0, testa = false, altri = 0, righeBody = 1 } = {}) {
   const blocco = nomi > 0 ? (testa ? 14 : 0) + nomi * 14 + (altri > 0 ? 13 : 0) : 0
-  return 24 + 20 + (blocco ? 6 + blocco : 0) + 6 + Math.max(1, righeBody) * 17
+  return 40 + 10 + (blocco ? 6 + blocco : 0) + 6 + Math.max(1, righeBody) * 17
 }
 
 // ALTEZZA di una card di risorsa: due righe di testo, e il nome può andare a capo. Pura.

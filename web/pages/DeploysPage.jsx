@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Verdetto, Card, Lista, Pill, Dot, Tabs, Drawer, Rimedio, ListaLink, Sezione } from '../ui/index.js'
+import { Verdetto, NonLetto, seTuttoLetto, Vista, Card, Legenda, Lista, Pill, Dot, Tabs, Drawer, Rimedio, ListaLink, Sezione } from '../ui/index.js'
+import { CloseOutlined } from '@ant-design/icons'
 import { shortActor, fmtAgo, fmtMs, awsErrorText } from '../format.js'
 import { groupByService, isServiceRow, vistaInizialeDeploy } from '../deployRows.js'
 import TempiPage from './TempiPage.jsx'
@@ -118,13 +119,13 @@ function Ultimi({ builds, t }) {
 
 // L'istogramma per fascia di tempo. Ogni colonna e' una pila di quadratini, uno per deploy: con i
 // numeri piccoli che abbiamo (qualche rilascio all'ora) contarli a occhio funziona meglio di un'asse.
-function Istogramma({ builds, ore, t, lang }) {
+function Istogramma({ builds, ore, conta, t, lang }) {
   const now = Date.now()
   const fasce = useMemo(() => fasceDeploy(builds, { now, ore, n: 24 }), [builds, ore])
   const max = Math.max(1, ...fasce.map((f) => f.ok + f.crit + f.info + f.off))
   const alt = (n) => `${Math.max(0, (n / max) * 100)}%`
   return (
-    <Card titolo={t('rilasci.dep.isto.titolo', { finestra: t(`deploys.period.${ore === 24 ? '24h' : ore === 168 ? '7d' : '30d'}`) })} nota={t('rilasci.dep.isto.legenda')}>
+    <Card titolo={t('rilasci.dep.isto.titolo', { finestra: t(`deploys.period.${ore === 24 ? '24h' : ore === 168 ? '7d' : '30d'}`) })}>
       <div className="rl-bars" role="img" aria-label={t('rilasci.dep.isto.titolo', { finestra: '' })}>
         {fasce.map((f) => {
           const tot = f.ok + f.crit + f.info + f.off
@@ -148,6 +149,14 @@ function Istogramma({ builds, ore, t, lang }) {
           <span key={i}>{e}</span>
         ))}
       </div>
+      <Legenda
+        voci={[
+          { etichetta: t('rilasci.dep.stat.ok'), valore: conta.ok, colore: 'var(--ok)' },
+          { etichetta: t('rilasci.dep.stat.ko'), valore: conta.crit, colore: 'var(--crit)' },
+          { etichetta: t('rilasci.dep.stat.inCorso'), valore: conta.info, colore: 'var(--info)' },
+          { etichetta: t('rilasci.dep.stat.mano'), valore: conta.aMano, colore: 'var(--warn-pieno)' },
+        ]}
+      />
     </Card>
   )
 }
@@ -258,22 +267,26 @@ export default function DeploysPage({ t = (k) => k, lang, refreshKey, accountFil
       /* preferenza non salvata: la vista funziona lo stesso */
     }
   }
+  const Contenuto = vista === 'andamento' ? TempiPage : ElencoDeploy
   return (
-    <div className="rl-pagina tp-pagina">
-      <Tabs
-        voci={[
-          { key: 'elenco', label: t('deploys.vista.elenco') },
-          { key: 'andamento', label: t('deploys.vista.andamento') },
-        ]}
-        attiva={vista}
-        onCambia={scegli}
-      />
-      {vista === 'andamento' ? <TempiPage t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} /> : <ElencoDeploy t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} />}
-    </div>
+    <Contenuto
+      t={t}
+      lang={lang}
+      refreshKey={refreshKey}
+      accountFilter={accountFilter}
+      extra={
+        <Vista
+          nome={t('svc.vista')}
+          voci={['elenco', 'andamento'].map((k) => ({ key: k, label: t(`deploys.vista.${k}`) }))}
+          attiva={vista}
+          onCambia={scegli}
+        />
+      }
+    />
   )
 }
 
-function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
+function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [], extra }) {
   // ⚠️ La finestra la porta anche il SERVER, non solo il filtro qui: il periodo scelto viaggia in
   // `?ore=` e il server taglia alla fonte. Prima tornavano sempre le ultime 15 build per progetto, e
   // scegliere «30g» non mostrava niente di piu'. Auto-refresh ogni 15s: una build dura un minuto.
@@ -355,13 +368,14 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
   // ignorare il rosso.
   // Le azioni a mano si dicono (un numero in coda), ma non cambiano il colore.
   const daMano = conta.aMano ? t('rilasci.dep.v.eAMano', { n: conta.aMano }) : ''
-  const verdetto = conta.crit
+  const giudizio = conta.crit
     ? { livello: 'crit', forte: t('rilasci.dep.v.falliti', { n: conta.crit }), resto: (conta.info ? t('rilasci.dep.v.eInCorso', { n: conta.info }) : '') + daMano }
     : conta.info
       ? { livello: 'info', forte: t('rilasci.dep.v.inCorso', { n: conta.info }), resto: t('rilasci.dep.v.nessunFallito') + daMano }
       : nellaFinestra.length
         ? { livello: 'ok', forte: t('rilasci.dep.v.ok', { n: conta.ok }), resto: daMano }
         : { livello: null, forte: null, resto: t('rilasci.dep.v.nessuno') }
+  const verdetto = data ? seTuttoLetto(giudizio, error || erroriConti.length, t) : { resto: t('rilasci.dep.v.attesa') }
 
   const schede = [
     { key: 'all', label: t('deploys.filter.all'), n: nellaFinestra.length },
@@ -371,13 +385,19 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
     { key: 'byhand', label: t('deploys.filter.byhand'), n: conta.aMano },
   ]
 
+  if (error && !data)
+    return (
+      <div className="rl-pagina">
+        <NonLetto cosa="deploy" errore={error} extra={extra} t={t} />
+      </div>
+    )
+
   return (
     <div className="rl-pagina">
       <Verdetto
-        livello={loading && !data ? null : verdetto.livello}
-        forte={loading && !data ? null : verdetto.forte}
-        resto={loading && !data ? t('rilasci.dep.v.attesa') : verdetto.resto}
+        {...verdetto}
         dettaglio={t('rilasci.dep.v.dettaglio', { finestra })}
+        extra={extra}
       />
 
       {error && <div className="ui-readwarn">{error}</div>}
@@ -388,27 +408,7 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
       ))}
 
       {data && (
-        <>
-          <Istogramma builds={nellaFinestra} ore={ore} t={t} lang={lang} />
-          <div className="ui-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
-            <div className="ui-stat">
-              <b className={conta.ok ? 'ui-t-ok' : undefined}>{conta.ok}</b>
-              <span>{t('rilasci.dep.stat.ok')}</span>
-            </div>
-            <div className="ui-stat">
-              <b className={conta.crit ? 'ui-t-crit' : undefined}>{conta.crit}</b>
-              <span>{t('rilasci.dep.stat.ko')}</span>
-            </div>
-            <div className="ui-stat">
-              <b className={conta.info ? 'ui-t-info' : undefined}>{conta.info}</b>
-              <span>{t('rilasci.dep.stat.inCorso')}</span>
-            </div>
-            <div className="ui-stat" title={t('deploys.manualTip')}>
-              <b className={conta.aMano ? 'ui-t-warn' : undefined}>{conta.aMano}</b>
-              <span>{t('rilasci.dep.stat.mano')}</span>
-            </div>
-          </div>
-        </>
+        <Istogramma builds={nellaFinestra} ore={ore} conta={conta} t={t} lang={lang} />
       )}
 
       <div className="rl-tools">
@@ -424,23 +424,19 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
         </div>
         {asList(serviceFilter).map((s) => (
           <button key={s} type="button" className="rl-chip" aria-pressed="true" onClick={() => togliServizio(s)} title={t('rilasci.togliFiltro')}>
-            {s} ✕
+            {s} <CloseOutlined aria-hidden="true" />
           </button>
         ))}
+        <div className="ui-seg rl-destra" role="group" aria-label={t('svc.vista')}>
+          {['servizi', 'build'].map((v) => (
+            <button key={v} type="button" data-tab={v} aria-pressed={vista === v} onClick={() => setVista(v)}>
+              {t(v === 'servizi' ? 'rilasci.dep.vistaServizi' : 'rilasci.dep.vistaBuild')}
+            </button>
+          ))}
+        </div>
       </div>
 
       <Tabs voci={schede} attiva={statusFilter} onCambia={setStatusFilter} />
-
-      <div className="rl-tools">
-        <Tabs
-          voci={[
-            { key: 'servizi', label: t('rilasci.dep.vistaServizi'), n: gruppi.length },
-            { key: 'build', label: t('rilasci.dep.vistaBuild'), n: visibili.length },
-          ]}
-          attiva={vista}
-          onCambia={setVista}
-        />
-      </div>
 
       {loading && !data ? (
         <p className="ui-mute">{t('rilasci.dep.v.attesa')}</p>
@@ -459,7 +455,7 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
                 key={`${g.accountKey}/${g.service}`}
                 type="button"
                 className="ui-row ui-row-btn"
-                // data-build: ancora per il video demo, vedi pageKit.jsx.
+                // data-build: ancora per il video demo (demowright.story.js), che si aggancia solo al CSS.
                 data-build={b.service}
                 title={t('deploys.openDetail')}
                 onClick={() => apri(b, g.accountLabel, g.recenti)}

@@ -1,6 +1,6 @@
-import { Card, Pill } from '../ui/index.js'
+import { Card, IconaTipo, Pill } from '../ui/index.js'
 import { livelloServizio, ownerServizio, teamServizio } from '../adattatori.js'
-import { SIGLA, controlliDi, cosaSuccede } from '../servizi.js'
+import { controlliDi, cosaSuccede } from '../servizi.js'
 import { etichettaServizio, NomeServizio, tipoLabel, latenzaTesto } from './ServicesTable.jsx'
 import './servizi.css'
 
@@ -16,7 +16,7 @@ export default function ServiceCard({ service: s, famiglie, onOpen, t }) {
     <Card onClick={onOpen ? () => onOpen(s) : undefined} data-service={s.name}>
       <span className="sv-card-h">
         <Pill livello={livello}>{etichettaServizio(s, t)}</Pill>
-        <span className="ui-kicon">{SIGLA[s.type] ?? '·'}</span>
+        <IconaTipo tipo={s.type} />
       </span>
       <span className="ui-name">
         <NomeServizio s={s} famiglie={famiglie} t={t} />

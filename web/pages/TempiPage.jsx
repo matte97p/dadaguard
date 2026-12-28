@@ -88,7 +88,7 @@ function TabellaTempi({ righe, t, d }) {
   )
 }
 
-export default function TempiPage({ t = (k) => k, lang, refreshKey, accountFilter = [] }) {
+export default function TempiPage({ t = (k) => k, lang, refreshKey, accountFilter = [], extra }) {
   // Sette giorni e non trenta: la vista apre su quello che c'e' da sapere adesso, e a cache fredda un giro
   // a 30 giorni dura minuti (158 secondi misurati il 20/10/2026), uno a 7 una frazione.
   const [giorni, setGiorni] = useState(7)
@@ -134,12 +134,13 @@ export default function TempiPage({ t = (k) => k, lang, refreshKey, accountFilte
   const riuscite = (i) => [{ etichetta: t('tempi.riuscite'), valore: String(serie.riusciti[i] ?? 0) }]
 
   return (
-    <div className="rl-pagina tp-pagina">
+    <div className="rl-pagina">
       <Verdetto
         livello={null}
         forte={loading && !data ? null : testa ? t('tempi.v.forte', { d: d(testa.p50) }) : null}
         resto={loading && !data ? t('rilasci.dep.v.attesa') : testa ? t(`tempi.v.resto.${campo}`, { lenti: d(testa.p90) }) : t('tempi.v.vuoto', { finestra })}
         dettaglio={testa ? t('tempi.v.dettaglio', { finestra, n: testa.n }) : null}
+        extra={extra}
       />
 
       {error && <div className="ui-readwarn">{error}</div>}

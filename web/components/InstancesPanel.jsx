@@ -11,7 +11,7 @@ const { Text, Link } = Typography
 function Usage({ pct, t }) {
   if (pct == null) return <Text type="secondary">—</Text>
   const status = pct >= 90 ? 'exception' : pct >= 75 ? 'normal' : 'normal'
-  const stroke = pct >= 90 ? '#ff4d4f' : pct >= 75 ? '#faad14' : '#52c41a'
+  const stroke = pct >= 90 ? 'var(--crit)' : pct >= 75 ? 'var(--warn)' : 'var(--ok)'
   return (
     <Space size={6} title={t('instances.ofReserved', { pct })}>
       <Progress percent={pct} showInfo={false} size={[54, 6]} status={status} strokeColor={stroke} />

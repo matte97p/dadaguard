@@ -1,34 +1,24 @@
-import { Input, Select, Tooltip, Button, Dropdown } from 'antd'
+import { Select, Tooltip, Button, Dropdown } from 'antd'
 import {
-  TeamOutlined,
   AppstoreOutlined,
   AlertOutlined,
   GlobalOutlined,
   ClockCircleOutlined,
   DeploymentUnitOutlined,
-  WarningOutlined,
   SaveOutlined,
   DeleteOutlined,
 } from '@ant-design/icons'
 import { Tabs } from '../ui/index.js'
 import './servizi.css'
 
-// Set di campi per contesto: la Dashboard e la Topologia filtrano SINGOLI servizi (barra piena);
-// i pannelli aggregati (Costi/Sprechi/Quote) sono per-account, quindi solo Account + Regione.
-export const FILTER_FIELDS_FULL = ['name', 'account', 'type', 'status', 'region', 'schedule', 'managed', 'problems', 'presets']
-export const FILTER_FIELDS_ACCOUNT = ['account', 'region']
 // Servizi: le tendine di prima, senza ricerca e senza il bottone «solo problemi», che sulla pagina
 // sono il campo e il chip sopra la lista. Due controlli per la stessa cosa si contraddicono.
-export const FILTER_FIELDS_SERVIZI = ['type', 'status', 'account', 'region', 'schedule', 'managed', 'presets']
+export const FILTER_FIELDS_SERVIZI = ['type', 'status', 'region', 'schedule', 'managed', 'presets']
 
 // Barra filtri condivisa da tutte le pagine. Lo stato vive in App (persiste tra le pagine); qui
 // mostriamo solo i controlli richiesti da `fields`, così ogni pagina espone solo i filtri sensati.
 export default function FilterBar({
   fields,
-  nameQuery,
-  setNameQuery,
-  accountFilter,
-  setAccountFilter,
   typeFilter,
   setTypeFilter,
   statusFilter,
@@ -39,9 +29,6 @@ export default function FilterBar({
   setScheduleFilter,
   managedFilter,
   setManagedFilter,
-  problemsOnly,
-  setProblemsOnly,
-  accountOptions,
   typeOptions,
   statusOptions,
   regionOptions,
@@ -60,36 +47,8 @@ export default function FilterBar({
   const has = (f) => fields.includes(f)
   return (
     <div className={`sv-filtri ${className}`.trim()} data-view={vista}>
-      {has('name') && (
-        <Input.Search
-          allowClear
-          size="small"
-          placeholder={t('filter.searchName')}
-          value={nameQuery}
-          onChange={(e) => setNameQuery(e.target.value)}
-          style={{ width: 180 }}
-        />
-      )}
-      {has('account') && (
-        <Select
-          size="small"
-          mode="multiple"
-          allowClear
-          maxTagCount="responsive"
-          placeholder={t('filter.allAccounts')}
-          value={accountFilter}
-          onChange={setAccountFilter}
-          options={accountOptions}
-          // La tendina si allarga sul contenuto: le etichette degli account sono scritte da chi
-          // configura («Management (payer)»), quindi non c'è una larghezza giusta da indovinare.
-          popupMatchSelectWidth={false}
-          style={{ minWidth: 150 }}
-          suffixIcon={<TeamOutlined />}
-        />
-      )}
       {has('type') && (
         <Select
-          size="small"
           mode="multiple"
           allowClear
           maxTagCount="responsive"
@@ -103,7 +62,6 @@ export default function FilterBar({
       )}
       {has('status') && (
         <Select
-          size="small"
           mode="multiple"
           allowClear
           maxTagCount="responsive"
@@ -117,7 +75,6 @@ export default function FilterBar({
       )}
       {has('region') && (
         <Select
-          size="small"
           mode="multiple"
           allowClear
           maxTagCount="responsive"
@@ -132,8 +89,7 @@ export default function FilterBar({
       {has('schedule') && (
         <Tooltip title={t('filter.scheduleTip')}>
           <Select
-            size="small"
-            value={scheduleFilter}
+              value={scheduleFilter}
             onChange={setScheduleFilter}
             style={{ minWidth: 130 }}
             suffixIcon={<ClockCircleOutlined />}
@@ -148,8 +104,7 @@ export default function FilterBar({
       {has('managed') && (
         <Tooltip title={t('filter.tfTip')}>
           <Select
-            size="small"
-            value={managedFilter}
+              value={managedFilter}
             onChange={setManagedFilter}
             style={{ minWidth: 130 }}
             suffixIcon={<DeploymentUnitOutlined />}
@@ -161,19 +116,8 @@ export default function FilterBar({
           />
         </Tooltip>
       )}
-      {has('problems') && (
-        <Tooltip title={t('filter.problemsOnly')}>
-          <Button
-            size="small"
-            type={problemsOnly ? 'primary' : 'default'}
-            danger={problemsOnly}
-            icon={<WarningOutlined />}
-            onClick={() => setProblemsOnly((v) => !v)}
-          />
-        </Tooltip>
-      )}
       {filtersActive && (
-        <Button type="link" size="small" onClick={resetFilters}>
+        <Button type="link" onClick={resetFilters}>
           {t('filter.reset')}
         </Button>
       )}
@@ -212,7 +156,7 @@ export default function FilterBar({
                             e.stopPropagation()
                             deletePreset(p.name)
                           }}
-                          style={{ color: '#bfbfbf' }}
+                          style={{ color: 'var(--faint)' }}
                         />
                       </span>
                     ),
@@ -223,7 +167,7 @@ export default function FilterBar({
             ],
           }}
         >
-          <Button size="small" icon={<SaveOutlined />}>
+          <Button icon={<SaveOutlined />}>
             {t('preset.label')}
           </Button>
         </Dropdown>
@@ -232,14 +176,14 @@ export default function FilterBar({
   )
 }
 
-// La riga sopra la lista di Servizi: la ricerca, i chip di stato col conteggio e, sul telefono, il
-// bottone che apre le tendine. I chip sono scorciatoie dei filtri di App (vedi `vociChip` in
-// web/servizi.js), non uno stato della pagina: quello che premi qui lo ritrovi scelto nella tendina
-// Stato, e viceversa.
-export function FiltroServizi({ query, onQuery, voci, attiva, onChip, nTendine = 0, aperti, onApri, t }) {
+// La riga sopra la lista di Servizi: la ricerca, le tendine (`children`, chiuse dietro un bottone sul
+// telefono) e, attaccati alla lista, i chip di stato col conteggio. I chip sono scorciatoie dei filtri
+// di App (vedi `vociChip` in web/servizi.js), non uno stato della pagina: quello che premi qui lo
+// ritrovi scelto nella tendina Stato, e viceversa.
+export function FiltroServizi({ query, onQuery, voci, attiva, onChip, nTendine = 0, aperti, onApri, children, t }) {
   return (
     <>
-      <div className="sv-tools">
+      <div className="sv-barra">
         <input
           className="sv-search"
           type="search"
@@ -253,6 +197,7 @@ export function FiltroServizi({ query, onQuery, voci, attiva, onChip, nTendine =
         <button type="button" className="ui-kbd sv-filtri-btn" aria-expanded={Boolean(aperti)} onClick={onApri}>
           {nTendine ? t('svc.filtri.n', { n: nTendine }) : t('svc.filtri')}
         </button>
+        {children}
       </div>
       <Tabs voci={voci} attiva={attiva} onCambia={onChip} />
     </>

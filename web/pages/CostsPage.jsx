@@ -1,3 +1,4 @@
+import { DownOutlined, RightOutlined } from '@ant-design/icons'
 import { Fragment, useEffect, useState } from 'react'
 import { Card, Lista, Sezione, Meter, Rimedio } from '../ui/index.js'
 import CostTrend from '../components/CostTrend.jsx'
@@ -80,7 +81,7 @@ function ListaRipartizione({ rows, headLabel, t, empty, lang }) {
               aria-expanded={apribile ? aperta : undefined}
             >
               <span className={`ui-name ${r.muted ? 'ui-mute' : ''}`}>
-                {apribile ? (aperta ? '▾ ' : '▸ ') : ''}
+                {apribile && (aperta ? <DownOutlined aria-hidden="true" className="sp-freccia" /> : <RightOutlined aria-hidden="true" className="sp-freccia" />)}
                 {r.label}
               </span>
               <Meter valore={(Math.abs(r.amount) / max) * 100} />
@@ -393,7 +394,9 @@ function Aggiorna({ attivo, t, children }) {
           {t('spend.aggiorno')}
         </p>
       )}
-      <div style={attivo ? { opacity: 0.45, pointerEvents: 'none', transition: 'opacity .15s' } : undefined}>{children}</div>
+      <div className="sp-col" style={attivo ? { opacity: 0.45, pointerEvents: 'none', transition: 'opacity .15s' } : undefined}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -430,6 +433,34 @@ function Riepilogo({ accounts, giorni, accountLabels, t, lang }) {
 
   return (
     <>
+      {/* Il numero grande del verdetto è il netto; qui la riga che lo spiega con i segni scritti
+          (lordo − crediti + tasse) e, a parte, l'AI: con i modelli che valgono buona parte del conto,
+          un totale unico nasconde l'andamento dell'infrastruttura. */}
+      <Card titolo={t('costs.h.thisMonth')} nota={hasCred || hasTax ? `${t('costs.h.gross')} ${soldi(gross, lang)}${hasCred ? ` − ${t('costs.h.credits')} ${soldi(Math.abs(credits), lang)}` : ''}${hasTax ? ` + ${t('costs.h.tax')} ${soldi(tax, lang)}` : ''}` : null}>
+        <div className="ui-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+          <div className="ui-stat">
+            <b>{soldi(hasCred || hasTax ? net : gross, lang)}</b>
+            <span>{hasCred || hasTax ? t('costs.h.net') : t('costs.h.gross')}</span>
+          </div>
+          {hasAi && (
+            <div className="ui-stat">
+              <b>{soldi(ai, lang)}</b>
+              <span>{t('costs.h.ai')}</span>
+            </div>
+          )}
+          {hasAi && (
+            <div className="ui-stat">
+              <b>{soldi(gross - ai, lang)}</b>
+              <span>{t('costs.h.infra')}</span>
+            </div>
+          )}
+          <div className="ui-stat">
+            <b className="ui-mute">{soldi(proj, lang)}</b>
+            <span>{t('costs.h.proj')}</span>
+          </div>
+        </div>
+      </Card>
+
       <div className="ui-hero">
         <Card titolo={t('spend.giorni.titolo')} nota={media != null ? t('spend.giorni.media', { v: soldi(media, lang) }) : null}>
           {!giorni ? (
@@ -474,49 +505,28 @@ function Riepilogo({ accounts, giorni, accountLabels, t, lang }) {
         </Card>
       </div>
 
-      {/* Il numero grande del verdetto è il netto; qui la riga che lo spiega con i segni scritti
-          (lordo − crediti + tasse) e, a parte, l'AI: con i modelli che valgono buona parte del conto,
-          un totale unico nasconde l'andamento dell'infrastruttura. */}
-      <Card titolo={t('costs.h.thisMonth')} nota={hasCred || hasTax ? `${t('costs.h.gross')} ${soldi(gross, lang)}${hasCred ? ` − ${t('costs.h.credits')} ${soldi(Math.abs(credits), lang)}` : ''}${hasTax ? ` + ${t('costs.h.tax')} ${soldi(tax, lang)}` : ''}` : null}>
-        <div className="ui-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
-          <div className="ui-stat">
-            <b>{soldi(hasCred || hasTax ? net : gross, lang)}</b>
-            <span>{hasCred || hasTax ? t('costs.h.net') : t('costs.h.gross')}</span>
-          </div>
-          {hasAi && (
-            <div className="ui-stat">
-              <b>{soldi(ai, lang)}</b>
-              <span>{t('costs.h.ai')}</span>
-            </div>
-          )}
-          {hasAi && (
-            <div className="ui-stat">
-              <b>{soldi(gross - ai, lang)}</b>
-              <span>{t('costs.h.infra')}</span>
-            </div>
-          )}
-          <div className="ui-stat">
-            <b className="ui-mute">{soldi(proj, lang)}</b>
-            <span>{t('costs.h.proj')}</span>
-          </div>
-        </div>
-      </Card>
-
-      {/* Un riquadro per account: quanto pesa ognuno, e i suoi errori senza spegnere gli altri. */}
-      <div className="ui-envgrid">
-        {accounts.map(([key, a]) => (
-          <Card key={key} titolo={a.label} nota={a.error ? null : `${soldi(a.gross, lang)} ${t('costs.h.gross')}`}>
-            {a.error ? (
-              <span className="ui-t-warn">{a.error}</span>
-            ) : (
-              <span className="ui-mute">
-                {a.projection ? t('spend.conto.previsione', { v: soldi(a.projection.gross, lang) }) : t('costs.gross')}
-                {Math.abs(a.credits ?? 0) > 0.005 ? ` · ${t('costs.credits', { v: soldi(a.credits, lang) })}` : ''}
-              </span>
-            )}
-          </Card>
-        ))}
-      </div>
+      {/* Una riga per account: quanto pesa ognuno, e i suoi errori senza spegnere gli altri. */}
+      <Sezione titolo={t('spend.conti.titolo')}>
+        <Lista griglia="minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.6fr) 110px" grigliaMobile="minmax(0,1fr) auto" vuoto={t('costs.noAccounts')}>
+          {[...accounts]
+            .sort(([, a], [, b]) => (b.gross ?? 0) - (a.gross ?? 0))
+            .map(([key, a]) => (
+              <div key={key} className="ui-row">
+                <span className="ui-name">{a.label}</span>
+                {a.error ? <span /> : <Meter valore={gross > 0 ? (Math.max(0, a.gross ?? 0) / gross) * 100 : 0} />}
+                <span className={a.error ? 'ui-what ui-t-warn' : 'ui-what ui-mute'}>
+                  {a.error ?? (
+                    <>
+                      {a.projection ? t('spend.conto.previsione', { v: soldi(a.projection.gross, lang) }) : t('costs.gross')}
+                      {Math.abs(a.credits ?? 0) > 0.005 ? ` · ${t('costs.credits', { v: soldi(a.credits, lang) })}` : ''}
+                    </>
+                  )}
+                </span>
+                <b className="sp-num">{a.error ? '?' : soldi(a.gross, lang)}</b>
+              </div>
+            ))}
+        </Lista>
+      </Sezione>
     </>
   )
 }
@@ -531,7 +541,7 @@ function Andamento({ trend, visibile, metric, setMetric, t, lang }) {
     <Card
       titolo={t('costs.trend.title')}
       nota={
-        <span className="ui-seg" role="group" style={{ textTransform: 'none', letterSpacing: 0 }}>
+        <span className="ui-seg" role="group">
           {[
             ['usage', t('costs.trend.all')],
             ['infra', t('costs.trend.noAi')],

@@ -1,11 +1,11 @@
-import { Verdetto } from '../ui/index.js'
+import { Verdetto, seTuttoLetto } from '../ui/index.js'
 import { contaLivelli, livelloServizio } from '../adattatori.js'
 
 // Il verdetto in cima a Servizi: quanti ne guardi e, se qualcosa non va, quanti sono rotti e quanti
 // da guardare, nella parte colorata. I conteggi sono sulla flotta dell'ambiente scelto e non sul
 // filtrato: il numero grande deve dire la verita' anche con una ricerca dimenticata nel campo, e per
 // questo con un filtro attivo il dettaglio dice «N di M».
-export default function StatusSummary({ services = [], all = null, ambiente, extra, t = (k) => k }) {
+export default function StatusSummary({ services = [], all = null, ambiente, manca = false, extra, t = (k) => k }) {
   const flotta = all ?? services
   const c = contaLivelli(flotta)
   const filtrato = services.length !== flotta.length
@@ -40,10 +40,8 @@ export default function StatusSummary({ services = [], all = null, ambiente, ext
     )
   return (
     <Verdetto
-      livello={flotta.length ? 'ok' : undefined}
-      forte={flotta.length ? t('svc.v.tuttiOk') : null}
-      resto={flotta.length ? '' : t('svc.titolo')}
-      dettaglio={dettaglio}
+      {...(flotta.length ? seTuttoLetto({ livello: 'ok', forte: t('svc.v.tuttiOk') }, manca, t) : { forte: t('home.v.nessuno') })}
+      dettaglio={flotta.length ? dettaglio : t('home.v.nessunoSotto')}
       extra={extra}
     />
   )

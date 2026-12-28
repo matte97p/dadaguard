@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Lista } from '../ui/index.js'
+import { Lista, NonLetto, Verdetto, Vista } from '../ui/index.js'
 import ServiceCard from '../components/ServiceCard.jsx'
 import ServicesTable, { famigliePerAccount, perGravita } from '../components/ServicesTable.jsx'
 import StatusSummary from '../components/StatusSummary.jsx'
@@ -66,21 +66,13 @@ export default function DashboardPage({
   const famiglie = useMemo(() => famigliePerAccount(visibili), [visibili])
 
   const vista = (
-    <div className="sv-tools">
-      <div className="ui-seg" role="group" aria-label={t('svc.vista')} data-view="view-switch">
-        {['table', 'cards', 'andamento'].map((v) => (
-          <button key={v} type="button" aria-pressed={view === v} onClick={() => pickView(v)}>
-            {t(`svc.vista.${v}`)}
-          </button>
-        ))}
-      </div>
-      {/* L'ora dello stato non vale per l'andamento, che ha i suoi dati e la sua cache. */}
-      {view !== 'andamento' && data?.generatedAt && (
-        <span className="ui-faint">
-          {t('content.lastFetch')} {new Date(data.generatedAt).toLocaleTimeString()}
-        </span>
-      )}
-    </div>
+    <Vista
+      nome={t('svc.vista')}
+      ancora="view-switch"
+      voci={['table', 'cards', 'andamento'].map((k) => ({ key: k, label: t(`svc.vista.${k}`) }))}
+      attiva={view}
+      onCambia={pickView}
+    />
   )
 
   // L'andamento ha il suo verdetto e i suoi filtri (finestra e servizio): i chip e le tendine della
@@ -93,7 +85,13 @@ export default function DashboardPage({
   return (
     <>
       <div data-view="summary">
-        <StatusSummary services={visibili} all={ambiente} ambiente={ambienteLabel} extra={data ? vista : null} t={t} />
+        {data ? (
+          <StatusSummary services={visibili} all={ambiente} ambiente={ambienteLabel} manca={Boolean(error || data.discoveryProblems?.length)} extra={vista} t={t} />
+        ) : error ? (
+          <NonLetto cosa="servizi" errore={error} t={t} />
+        ) : (
+          <Verdetto resto={t('home.v.attesa')} />
+        )}
       </div>
 
       {/* Account in cui una lettura e' FALLITA. In pagina quell'account sembrava semplicemente vuoto,
@@ -121,7 +119,7 @@ export default function DashboardPage({
         </div>
       )}
       {data?.discovered && <p className="ui-note">{t('discover.autoDesc', { n: data.discovered.count })}</p>}
-      {error && <div className="ui-readwarn">{`${t('content.errorPrefix')} ${error}`}</div>}
+      {data && error && <div className="ui-readwarn">{`${t('content.errorPrefix')} ${error}`}</div>}
 
       {data && (
         <>
@@ -139,12 +137,13 @@ export default function DashboardPage({
             aperti={tendine}
             onApri={() => setTendine((v) => !v)}
             t={t}
-          />
-          <FilterBar {...filtri} fields={FILTER_FIELDS_SERVIZI} vista="filtri-servizi" className={tendine ? 'sv-filtri-aperti' : ''} />
+          >
+            <FilterBar {...filtri} fields={FILTER_FIELDS_SERVIZI} vista="filtri-servizi" className={tendine ? 'sv-filtri-aperti' : ''} />
+          </FiltroServizi>
         </>
       )}
 
-      {loading && !data && <Lista vuoto={t('home.inLettura')} />}
+      {!error && !data && <Lista vuoto={t('home.inLettura')} />}
       {data && view === 'table' && <ServicesTable services={visibili} onOpen={onOpen} t={t} />}
       {data &&
         view === 'cards' &&

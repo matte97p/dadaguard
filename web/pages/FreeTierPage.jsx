@@ -21,9 +21,6 @@ export default function FreeTierPage({ t = (k) => k, risposta }) {
 
   return (
     <>
-      <p className="ui-mute" style={{ margin: 0 }}>
-        {t('freetier.desc')}
-      </p>
       <Lista colonne={[t('spend.col.stato'), t('lim.col.offerta'), t('lim.col.uso'), '']} griglia={GRIGLIA} grigliaMobile={GRIGLIA_M} vuoto={t('freetier.none')}>
         {items.map((it, i) => {
           const livello = livelloTetto(it.pct, 100, 85)

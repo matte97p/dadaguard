@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ReactFlow, Background, Controls } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { EmptyState } from './pageKit.jsx'
-import { Verdetto, Pill, Dot } from '../ui/index.js'
+import { Verdetto, NonLetto, Vista, Pill, Dot } from '../ui/index.js'
 import { livelloServizio } from '../adattatori.js'
 import './ops.css'
 import { TIPI_NODO } from '../components/TopoNode.jsx'
-import { SyncOutlined } from '@ant-design/icons'
+import { SyncOutlined, RightOutlined, LeftOutlined } from '@ant-design/icons'
 import { FONT, SPACE, MONO } from '../theme.js'
 import { buildMap, buildGroup, rollup, repliche, topologyNodeId, chiaveDi, acctKey, acctLabel, STATUS_COLOR, VIA } from '../topoGraph.js'
 import { familyPrefixes, serviceKey } from '../serviceName.js'
@@ -21,7 +20,7 @@ import { raggruppaLetture, serviziNonLetti } from '../../shared/letture.js'
 // (Rete). Ma il linguaggio visivo deve essere uno: prima questa vista disegnava i servizi come div con
 // stili scritti a mano, senza icona, senza tipo e senza stato, quindi la stessa risorsa aveva due facce
 // nella stessa pagina. Ora sono le card del secondo livello, e il colore è quello dei check.
-function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
+function buildNetworkGraph(net, t, statoDi = new Map()) {
   const gruppi = []
   for (const acc of net.accounts ?? []) {
     for (const v of acc.vpcs ?? []) {
@@ -40,8 +39,8 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
         id: `vpc:${acc.account}:${v.id}`,
         account: acc.account,
         titolo: v.name || v.id,
-        sotto: [acc.label, v.cidr, egress ? `→ ${egress}` : null].filter(Boolean).join(' · '),
-        colore: acc.color || '#8c8c8c',
+        sotto: [acc.label, v.cidr, egress ? t('topo.esceDa', { egress }) : null].filter(Boolean).join(' · '),
+        colore: acc.color || 'var(--off)',
         risorse,
       })
     }
@@ -56,7 +55,7 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
         account: acc.account,
         titolo: t(chiave),
         sotto: `${acc.label} · ${t(`${chiave}Sub`)}`,
-        colore: acc.color || '#8c8c8c',
+        colore: acc.color || 'var(--off)',
         tratteggiato: true,
         risorse: elenco.map((x) => ({
           nome: typeof x === 'string' ? x : x.name,
@@ -88,7 +87,7 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
         height: TESTA + Math.max(1, g.risorse.length) * RIGA + CODA,
         borderRadius: 12,
         border: `1.5px ${g.tratteggiato ? 'dashed' : 'solid'} ${g.colore}`,
-        background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+        background: 'var(--panel)',
       },
     })
     nodes.push({
@@ -100,7 +99,7 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
       position: { x: 12, y: 10 },
       data: {
         label: (
-          <div style={{ textAlign: 'left', width: GW - 34 }}>
+          <div className="dg-topo-rete" title={g.sotto} style={{ width: GW - 34 }}>
             <div style={{ fontWeight: 650, fontSize: FONT.small }}>{g.titolo}</div>
             <div style={{ fontSize: FONT.micro, opacity: 0.7 }}>{g.sotto}</div>
           </div>
@@ -134,9 +133,15 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
     })
     x += GW + GAPX
   }
-  return { nodes, hasData: gruppi.length > 0 }
+  return {
+    nodes,
+    hasData: gruppi.length > 0,
+    reti: gruppi.filter((g) => g.id.startsWith('vpc:')).length,
+    fuori: gruppi.filter((g) => g.id.startsWith('novpc:')).reduce((n, g) => n + g.risorse.length, 0),
+  }
 }
 
+const STRETTO = () => window.matchMedia?.('(max-width: 860px)').matches ?? false
 const CANVAS = {
   // Alta quanto basta: a `calc(100vh - 300px)` su uno schermo grande erano 1200px per un disegno alto
   // 300, e la mappa galleggiava in mezzo al vuoto con i box piccoli in un angolo.
@@ -174,7 +179,7 @@ function Pannello({ scelto, servizi, topo, rischi, t, onApri, onApriServizio }) 
           </span>
         )}
         <button type="button" className="ui-azione" onClick={() => onApri(scelto.key)}>
-          {t('topo.panel.open')} →
+          {t('topo.panel.open')} <RightOutlined aria-hidden="true" />
         </button>
         <div className="dg-topo-panel-list">
           {/* La chiave è l'identità della RISORSA, non quella del nodo: sotto un nodo `account::nome`
@@ -217,11 +222,11 @@ function Pannello({ scelto, servizi, topo, rischi, t, onApri, onApriServizio }) 
         <span className="ui-mono" style={{ fontSize: 12.5 }}>
           {nomeDi.get(altro) ?? altro.split('::').pop()}
         </span>
-        {/* La provenienza come pillola: arancio quando e' un puntatore vero, neutra quando e' dedotta. */}
+        {/* La provenienza come pillola: blu quando e' un puntatore vero, neutra quando e' dedotta. */}
         <span className="ui-who">
           {(e.vias ?? []).map((v) =>
             VIA[v]?.forte ? (
-              <Pill key={v} livello="warn">
+              <Pill key={v} livello="info">
                 {t(`topo.legend.${v}`)}
               </Pill>
             ) : (
@@ -245,11 +250,11 @@ function Pannello({ scelto, servizi, topo, rischi, t, onApri, onApriServizio }) 
           dopo è guardarci. Di un sistema fuori da AWS non abbiamo un dettaglio, quindi lì non si offre. */}
       {!s.esterno && onApriServizio && s.overall !== 'unknown' && (
         <button type="button" className="ui-azione" onClick={() => onApriServizio(s)}>
-          {t('topo.panel.openService')} →
+          {t('topo.panel.openService')} <RightOutlined aria-hidden="true" />
         </button>
       )}
       {/* LE DUE RISPOSTE per cui questa pagina esiste (vedi web/topoImpact.js): chi ne soffre se si
-          ferma (in viola, come nel disegno), e da cosa dipende lui, che è dove si guarda quando è lui a
+          ferma (nella tinta del marchio, come nel disegno), e da cosa dipende lui, che è dove si guarda quando è lui a
           non funzionare. Contano anche i rimbalzi: la dipendenza indiretta è proprio quella che a mente
           non si ricostruisce. */}
       <div className="dg-topo-panel-impact">
@@ -277,7 +282,7 @@ function Pannello({ scelto, servizi, topo, rischi, t, onApri, onApriServizio }) 
 // Pagina Topologia: due lenti. «Architettura» = la mappa a gruppi, con dentro le risorse.
 // «Rete» = dove vive ogni servizio (VPC → subnet) + egress. Entrambe read-only, on-demand.
 // `services` arriva GIÀ filtrato dai filtri globali; la vista Rete si restringe agli stessi account.
-export default function TopologyPage({ services = [], accountLabels, dark, statusReady = true, filtriAttivi = false, onApriServizio, t = (k) => k }) {
+export default function TopologyPage({ services = [], accountLabels, dark, statusReady = true, statusErrore = null, filtriAttivi = false, onApriServizio, t = (k) => k }) {
   const [view, setView] = useState('deps')
   // UN AMBIENTE PER VOLTA: due ambienti insieme sono due architetture identiche sovrapposte.
   const [conto, setConto] = useState(null)
@@ -332,7 +337,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
   // con un ReferenceError, cioè schermo bianco.
   // Lo stato per la vista di rete, indicizzato come lo nomina il payload della rete (`account::nome`).
   const statoDiRete = useMemo(() => new Map(services.map((s) => [`${acctKey(s)}::${s.name}`, s])), [services])
-  const netGraph = useMemo(() => buildNetworkGraph(shownNet ?? {}, dark, t, statoDiRete), [shownNet, dark, t, statoDiRete])
+  const netGraph = useMemo(() => buildNetworkGraph(shownNet ?? {}, t, statoDiRete), [shownNet, t, statoDiRete])
 
   // I SERVIZI della mappa vengono dal grafo, non dallo stato della flotta. È la correzione che cambia
   // l'attesa vera: `/api/status` fa gli otto check su tutti i servizi di tutti gli account e ci mette
@@ -452,19 +457,64 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
   )
   // Quanti nodi dell'ambiente hanno un problema: e' la frase del verdetto, «la mappa e' verde?», prima
   // di cominciare a cercare il rosso nel disegno.
-  const conProblemi = serviziAmbiente.filter((s) => ['crit', 'warn'].includes(livelloServizio(s))).length
+  const livelli = serviziAmbiente.map((s) => livelloServizio(s))
+  const conProblemi = livelli.filter((l) => l === 'crit' || l === 'warn').length
+
+  const vista = (
+    <Vista
+      nome={t('topo.title')}
+      voci={['deps', 'net'].map((k) => ({ key: k, label: t(`topo.tab.${k}`) }))}
+      attiva={view}
+      onCambia={setView}
+    />
+  )
+  // Nessun riquadro da disegnare perche' le letture sono cadute: non e' «nessun servizio».
+  const rotta = view === 'net' ? !net && netError : !serviziAmbiente.length && (error || (!statusReady && statusErrore))
+  if (rotta)
+    return (
+      <div className="ui-pagina">
+        <NonLetto cosa={view === 'net' ? 'reti' : 'mappa'} errore={rotta} extra={vista} t={t} />
+      </div>
+    )
+  if (view === 'deps' && statusReady && !loading && !serviziAmbiente.length)
+    return (
+      <div className="ui-pagina">
+        <Verdetto forte={t('topo.v.vuota')} dettaglio={t('home.v.nessunoSotto')} extra={vista} />
+      </div>
+    )
 
   return (
     <div className="ui-pagina">
       <Verdetto
-        livello={conProblemi ? 'crit' : undefined}
-        forte={view === 'deps' && statusReady && conProblemi ? t('topo.v.problemi', { n: conProblemi }) : null}
-        resto={view === 'deps' && statusReady && conProblemi ? ` ${t('topo.v.suMappa')}` : t('topo.title')}
+        livello={view !== 'deps' || !statusReady ? undefined : livelli.includes('crit') ? 'crit' : conProblemi ? 'warn' : 'ok'}
+        forte={
+          view === 'deps'
+            ? statusReady && (conProblemi ? t('topo.v.problemi', { n: conProblemi }) : t('topo.v.nessuno'))
+            : netGraph.hasData && t('topo.v.reti', { n: netGraph.reti })
+        }
+        resto={
+          view === 'deps'
+            ? statusReady
+              ? ` ${t('topo.v.suMappa')}`
+              : t('topo.title')
+            : netGraph.hasData
+              ? netGraph.fuori > 0 && t('topo.v.fuori', { n: netGraph.fuori })
+              : t('topo.title')
+        }
         dettaglio={view === 'deps' ? t('topo.v.dettaglio') : t('topo.netDesc')}
-        extra={
+        extra={vista}
+      />
+
+      {view === 'deps' ? (
+        <>
+          {(error || (!statusReady && statusErrore)) && (
+            <div className="ui-readwarn">
+              {t(error ? 'topo.senzaFrecce' : 'nonLetto.servizi')}: {error || statusErrore}
+            </div>
+          )}
           <div className="ui-filtri">
-            {view === 'deps' &&
-              conti.length > 1 &&
+            {/* La mappa disegna un ambiente per volta: con «Tutti» scelto in alto si dice quale. */}
+            {conti.length > 1 &&
               seg(
                 conti.map((c) => ({ value: c.key, label: `${c.label} · ${c.n}` })),
                 contoAttivo,
@@ -474,27 +524,10 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
                 },
                 t('topo.ambiente'),
               )}
-            {seg(
-              [
-                { label: t('topo.tab.deps'), value: 'deps' },
-                { label: t('topo.tab.net'), value: 'net' },
-              ],
-              view,
-              setView,
-              t('topo.title'),
-            )}
-          </div>
-        }
-      />
-
-      {view === 'deps' ? (
-        <>
-          {error && <div className="ui-readwarn">{error}</div>}
-          <div className="ui-filtri">
             {gruppoAperto ? (
               <>
                 <button type="button" className="ui-azione" onClick={risali}>
-                  ← {t('topo.crumb.back')}
+                  <LeftOutlined aria-hidden="true" /> {t('topo.crumb.back')}
                 </button>
                 <span>
                   {t('topo.crumb.map')} / <b style={{ color: 'var(--ink)' }}>{t(`topo.g.${gruppoAperto}`)}</b>
@@ -509,7 +542,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
             {filtriAttivi && <span className="ui-faint">{t('topo.filtersIgnored')}</span>}
             {/* Una freccia che manca perché AWS non ha risposto è uguale a una freccia che non esiste. */}
             {topo.unread.length > 0 && (
-              <span className="ui-faint" role="status" title={raggruppaLetture(topo.unread).map((g) => `${g.what} · ${g.account ?? '—'} · ${g.reason} · ${g.services.length || '*'}`).join('\n')}>
+              <span className="ui-faint" role="status" title={raggruppaLetture(topo.unread).map((g) => `${g.what} · ${g.account ?? '?'} · ${g.reason} · ${g.services.length || '*'}`).join('\n')}>
                 {serviziNonLetti(topo.unread) ? t('topo.unread', { n: serviziNonLetti(topo.unread) }) : t('topo.unreadShared')}
               </span>
             )}
@@ -529,7 +562,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
               {loading || !statusReady ? (
                 <Loading text={t('topo.loading')} />
               ) : (
-                <EmptyState description={t('topo.noServices')} />
+                <div className="ui-vuoto">{t('topo.noServices')}</div>
               )}
             </div>
           ) : (
@@ -538,7 +571,7 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
                 {/* Due attese diverse, e si dice quale: le frecce arrivano da /api/topology, lo stato dei
                     servizi da /api/status (decine di secondi sulla flotta vera). Senza dirlo, una mappa
                     grigia con «stato non letto» su ogni riquadro si legge come un guasto del disegno. */}
-                {(loading || !statusReady) && (
+                {(loading || (!statusReady && !statusErrore)) && (
                   <div className="dg-topo-loading" role="status">
                     <SyncOutlined spin style={{ marginInlineEnd: 6 }} />
                     {loading ? t(deboli ? 'topo.loadingWeak' : 'topo.loadingEdges') : t('topo.loadingState')}
@@ -549,7 +582,10 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
                   nodes={nodes}
                   edges={edges}
                   nodeTypes={TIPI_NODO}
-                  fitView
+                  // Sul telefono si parte leggibili dal primo gruppo e si trascina: inquadrare tutto
+                  // rendeva il testo di quattro pixel.
+                  fitView={!STRETTO()}
+                  defaultViewport={{ x: 14, y: 14, zoom: 0.95 }}
                   // Può ingrandire fino a 1,6: con `maxZoom: 1` un disegno da 1028px in una tela da 1900
                   // restava piccolo in mezzo al vuoto invece di riempirla.
                   fitViewOptions={{ padding: 0.12, maxZoom: 1.6 }}
@@ -593,13 +629,14 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
                 <Loading text={t('topo.netLoading')} />
               </div>
             ) : !netGraph.hasData ? (
-              <EmptyState description={t('topo.netEmpty')} />
+              <div className="ui-vuoto">{t('topo.netEmpty')}</div>
             ) : (
               <ReactFlow
                 nodes={netGraph.nodes}
                 edges={[]}
                 nodeTypes={TIPI_NODO}
-                fitView
+                fitView={!STRETTO()}
+                defaultViewport={{ x: 14, y: 14, zoom: 0.95 }}
                 fitViewOptions={{ padding: 0.12, maxZoom: 1.4 }}
                 nodesDraggable={false}
                 nodesConnectable={false}

@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Dadaguard in azione: la home Adesso con cosa sistemare, e un servizio che risponde 200 ma non è coerente" width="700"><br>
-  <sub>I primi 30 secondi · <a href="assets/demo.mp4">▶ tour completo (93s)</a> · girato con <a href="https://github.com/matte97p/demowright">demowright</a> da <a href="demowright.story.js">uno script che vive qui</a>: cambia la UI, si ri-registra</sub>
+  <img src="assets/demo.gif" alt="Dadaguard in azione: il muro con tutta la flotta e il caso aperto accanto, e un servizio che risponde 200 ma non è coerente" width="700"><br>
+  <sub>I primi 30 secondi · <a href="assets/demo.mp4">▶ tour completo (74s)</a> · girato con <a href="https://github.com/matte97p/demowright">demowright</a> da <a href="demowright.story.js">uno script che vive qui</a>: cambia la UI, si ri-registra</sub>
 </p>
 
 **Provalo in 10 secondi, senza AWS** — immagine pubblica, dati finti, zero config:
@@ -29,6 +29,14 @@ docker run -p 3001:3001 -e DADAGUARD_DEMO=1 ghcr.io/matte97p/dadaguard:latest
 ```
 
 Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la versione deployata è quella attesa? il runtime reale (task *running* vs *desired*) è a posto? i secret che il servizio usa esistono? lo stato combacia con Terraform? Un servizio "verde" altrove qui può diventare **giallo**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/muro-dark.jpeg">
+    <img src="assets/muro-light.jpeg" alt="Adesso: il verdetto in una riga, il muro con una piastrella per servizio divise per ambiente, e accanto il caso aperto con cosa succede, chi ne soffre e cosa fare" width="820">
+  </picture><br>
+  <sub><b>Adesso</b> · una piastrella per servizio, e chi è rotto si allarga. Accanto il caso aperto: <b>cosa succede</b>, <b>chi ne soffre</b>, <b>cosa fare adesso</b>.</sub>
+</p>
 
 <p align="center">
   <picture>
@@ -83,17 +91,21 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 - **No persistent result storage** — niente database o storico durevole; cache temporanee in memoria (stato, discovery, Terraform) con TTL limitati. La config (`services.yaml`) viene riletta quando lo stato è ricalcolato, non per ogni risposta servita dalla cache.
 
 ## Interfaccia
-La home (**Adesso**) è un semaforo: una frase dice cosa è rotto e cosa è da guardare, poi lo stato dei
-servizi con la disponibilità delle ultime 24 ore a fasce di mezz'ora (`GET /api/history`, dedotta dalla
-storia degli allarmi CloudWatch, dagli eventi ECS e dalle build), il riquadro di oggi, una card per
-ambiente e l'elenco **Da sistemare** dal più grave. Ogni problema dice di chi è (sviluppo o DevOps),
-cosa fare con un comando **di sola lettura** da copiare, e porta ad **Apri altrove** (CloudWatch,
-GitHub, CodeBuild, PostHog se configurato).
+Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subito se preoccuparsi.
 
-In alto si sceglie l'ambiente e il punto di vista, **Sviluppo** o **DevOps**: il primo vede Adesso,
-Servizi, Deploy, Cron e Topologia; il secondo anche Spesa, Limiti, Sicurezza, Accessi, Flotta dev-env e Permessi, e
-nel riquadro di oggi la spesa del giorno e i login falliti. `⌘K` apre la palette per saltare a un
-servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese.
+| Posto | La domanda | Cosa c'è dentro |
+|---|---|---|
+| **Adesso** | Cosa c'è da sistemare? | Il **muro**: tutta la flotta in una schermata, una casella per servizio. Quelle rotte sono grandi, col nome e la causa. Accanto il caso aperto: cosa succede, chi ne soffre, cosa è cambiato prima e un comando **di sola lettura** da copiare. Sotto, le ultime 24 ore |
+| **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
+| **Tempo** | Cosa è successo, e quando? | Rilasci e cron sulla stessa riga di 24 ore, poi le pagine Deploy e Cron |
+| **Soldi** | Quanto costa, e cosa si recupera? | Una coda di cose da fare, dalla voce più grande, poi Spesa, Efficienza e Limiti |
+| **Accessi** | Quali porte sono aperte? | Una coda sola fra sicurezza, login e permessi, divisa per urgenza, poi le pagine di dettaglio |
+
+In alto si sceglie l'ambiente e il punto di vista: **Sviluppo** vede i primi tre posti, **DevOps** tutti e cinque. `⌘K`
+salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
+anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
+
+Quello che non si riesce a leggere si vede: la fascia diventa ambra e dice cosa manca, non resta verde.
 
 Livello, owner, comando e link li calcola il server (`server/meta/`), dai dati che AWS già restituisce:
 nessuna mappa scritta a mano per nome di risorsa.
