@@ -860,6 +860,9 @@ function interpolate(s, vars) {
   return s
 }
 
+// Le lingue che esistono: chi le riceve da fuori deve poterne rifiutare una sbagliata.
+export const LANGS = Object.keys(S)
+
 export function makeT(lang) {
   const L = S[lang] ? lang : 'it'
   return (key, vars) => interpolate(S[L][key] ?? S.it[key] ?? key, vars)

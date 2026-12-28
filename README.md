@@ -187,6 +187,7 @@ npm run -s check -- --json       # output machine-readable
 npm run check -- --fail-on degraded   # soglia più severa (gating di pipeline)
 npm run check -- --fail-on unknown    # la più severa: fallisce anche se un check non è verificabile
 ```
+- **`dadaguard scan`** (`npm run -s dadaguard -- scan`): gli stessi controlli da un comando solo, che funziona anche dall'immagine Docker. Dice cosa non è riuscito a leggere, e con `--out` salva tutto in un file per chi non ha credenziali: [guida](docs/cli.md).
 - **Terraform plan JSON** (`npm run plan:json -- plan.json`) — analisi locale e senza valori di un `terraform show -json`: [guida](docs/terraform-plan-json.md).
 - **Impatto di un piano Terraform** (`npm run plan:impact -- plan.json`) — quali servizi tocca il piano e chi ne dipende, con la provenienza di ogni dipendenza; anche offline e senza credenziali: [guida](docs/terraform-plan-impact.md).
 - **`/metrics`** — formato Prometheus (severità per servizio/check + latenza + running/desired): aggancialo a Grafana/Alertmanager per dashboard, alert e storico, senza che Dadaguard diventi un servizio stateful.
