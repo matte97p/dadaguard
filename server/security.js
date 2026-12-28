@@ -67,7 +67,7 @@ export async function publicSurface(accounts, services, t = makeT()) {
                 account: key,
                 accountLabel: acc.label ?? key,
                 resource: `${g.GroupId}${g.GroupName ? ` (${g.GroupName})` : ''}`,
-                detail: t('sec.sgOpen', { proto, ports }),
+                detail: t('sec.sgOpen', { proto, ports }), codice: 'sgOpen', dati: { proto, ports },
               })
             }
           }
@@ -88,7 +88,7 @@ export async function publicSurface(accounts, services, t = makeT()) {
           const rds = new RDSClient(clientOpts(awsFor(s, accounts)))
           const o = await rds.send(new DescribeDBInstancesCommand({ DBInstanceIdentifier: s.aws.instance }))
           if (o.DBInstances?.[0]?.PubliclyAccessible)
-            findings.push({ category: 'public', severity: 'high', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.rdsPublic'), link: { view: 'resource', account: s.account?.key, needle: s.name } })
+            findings.push({ category: 'public', severity: 'high', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.rdsPublic'), codice: 'rdsPublic', link: { view: 'resource', account: s.account?.key, needle: s.name } })
         } catch {
           /* best effort */
         }
@@ -106,7 +106,7 @@ export async function publicSurface(accounts, services, t = makeT()) {
             new DescribeLoadBalancersCommand(s.aws.arn ? { LoadBalancerArns: [s.aws.arn] } : { Names: [s.aws.name] }),
           )
           if (o.LoadBalancers?.[0]?.Scheme === 'internet-facing')
-            findings.push({ category: 'public', severity: 'info', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.albPublic'), link: { view: 'resource', account: s.account?.key, needle: s.name } })
+            findings.push({ category: 'public', severity: 'info', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.albPublic'), codice: 'albPublic', link: { view: 'resource', account: s.account?.key, needle: s.name } })
         } catch {
           /* best effort */
         }
@@ -142,9 +142,9 @@ export async function publicSurface(accounts, services, t = makeT()) {
             }
           }
           if (nonLetto)
-            findings.push({ category: 'public', severity: 'info', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3PabUnread', { reason: nonLetto }), link: { view: 'resource', account: s.account?.key, needle: s.name } })
+            findings.push({ category: 'public', severity: 'info', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3PabUnread', { reason: nonLetto }), codice: 's3PabUnread', dati: { reason: nonLetto }, link: { view: 'resource', account: s.account?.key, needle: s.name } })
           if (pub)
-            findings.push({ category: 'public', severity: 'high', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3NoPab'), link: { view: 'resource', account: s.account?.key, needle: s.name } })
+            findings.push({ category: 'public', severity: 'high', account: s.account?.key, accountLabel: s.account?.label, resource: s.name, detail: t('sec.s3NoPab'), codice: 's3NoPab', link: { view: 'resource', account: s.account?.key, needle: s.name } })
         } catch {
           /* best effort */
         }
@@ -184,6 +184,8 @@ export async function expiring(accounts, t = makeT()) {
               accountLabel: acc.label ?? key,
               resource: c.DomainName || c.CertificateArn,
               detail: days < 0 ? t('sec.certExpired', { n: -days }) : t('sec.certExpiring', { n: days }),
+              codice: days < 0 ? 'certExpired' : 'certExpiring',
+              dati: { n: Math.abs(days) },
             })
           }
           token = o.NextToken
@@ -217,9 +219,9 @@ export async function iamHygiene(accounts, t = makeT()) {
               const wildAction = stmts.some((s) => s.actions.includes('*'))
               const wildBoth = stmts.some((s) => s.actions.includes('*') && s.resources.includes('*'))
               if (wildBoth)
-                findings.push({ category: 'iam', severity: 'high', account: key, accountLabel: label, resource: p.PolicyName, detail: t('sec.policyAdmin'), link: { view: 'policy', account: key, arn: p.Arn } })
+                findings.push({ category: 'iam', severity: 'high', account: key, accountLabel: label, resource: p.PolicyName, detail: t('sec.policyAdmin'), codice: 'policyAdmin', link: { view: 'policy', account: key, arn: p.Arn } })
               else if (wildAction)
-                findings.push({ category: 'iam', severity: 'medium', account: key, accountLabel: label, resource: p.PolicyName, detail: t('sec.policyWildAction'), link: { view: 'policy', account: key, arn: p.Arn } })
+                findings.push({ category: 'iam', severity: 'medium', account: key, accountLabel: label, resource: p.PolicyName, detail: t('sec.policyWildAction'), codice: 'policyWildAction', link: { view: 'policy', account: key, arn: p.Arn } })
             } catch {
               /* documento non parsabile */
             }
@@ -239,7 +241,7 @@ export async function iamHygiene(accounts, t = makeT()) {
               try {
                 const mfa = await iam.send(new ListMFADevicesCommand({ UserName: u.UserName }))
                 if ((mfa.MFADevices ?? []).length === 0)
-                  findings.push({ category: 'iam', severity: 'medium', account: key, accountLabel: label, resource: u.UserName, detail: t('sec.userNoMfa') })
+                  findings.push({ category: 'iam', severity: 'medium', account: key, accountLabel: label, resource: u.UserName, detail: t('sec.userNoMfa'), codice: 'userNoMfa' })
               } catch {
                 /* non leggibile */
               }
@@ -249,7 +251,7 @@ export async function iamHygiene(accounts, t = makeT()) {
                   if (k.Status !== 'Active' || !k.CreateDate) continue
                   const days = Math.round((now - new Date(k.CreateDate).getTime()) / DAY)
                   if (days >= 90)
-                    findings.push({ category: 'iam', severity: days >= 180 ? 'high' : 'medium', account: key, accountLabel: label, resource: u.UserName, detail: t('sec.keyOld', { n: days }) })
+                    findings.push({ category: 'iam', severity: days >= 180 ? 'high' : 'medium', account: key, accountLabel: label, resource: u.UserName, detail: t('sec.keyOld', { n: days }), codice: 'keyOld', dati: { n: days } })
                 }
               } catch {
                 /* non leggibile */
@@ -289,6 +291,8 @@ export async function staleSecrets(accounts, t = makeT()) {
               accountLabel: acc.label ?? key,
               resource: s.Name,
               detail: s.RotationEnabled ? t('sec.secretStale', { n: days }) : t('sec.secretStaleNoRotation', { n: days }),
+              codice: s.RotationEnabled ? 'secretStale' : 'secretStaleNoRotation',
+              dati: { n: days },
               link: { view: 'resource', account: key, needle: s.Name },
             })
           }

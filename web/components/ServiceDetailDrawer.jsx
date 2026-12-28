@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Drawer, Tabs, Pill, Lista, Sezione, Rimedio, ListaLink, Meter } from '../ui/index.js'
-import { cambiatoPrima, righeCambiamenti, vociDi } from '../casi.js'
+import { BloccoComando, Drawer, Tabs, Pill, Lista, Sezione, Rimedio, ListaLink, Meter } from '../ui/index.js'
+import { cambiatoPrima, righeCambiamenti } from '../casi.js'
 import { detailTabs } from '../format.js'
-import { buildRecenti, livelloServizio, ownerServizio, comandoServizio, rangoLivello } from '../adattatori.js'
-import { controlliDi, cosaSuccede, linkAltrove, sloDi, pct, diChi, risorsaLeggibile, rigaLeggibile } from '../servizi.js'
+import { buildRecenti, livelloServizio, ownerServizio, teamServizio, comandoServizio, rangoLivello } from '../adattatori.js'
+import { controlliDi, cosaSuccede, linkAltrove, sloDi, pct, diChi, risorsaLeggibile } from '../servizi.js'
 import { tipoLabel, latenzaTesto } from './ServicesTable.jsx'
-import CosaSuccede from './CosaSuccede.jsx'
+import SchedaCaso from './SchedaCaso.jsx'
 import ChiNeSoffre, { useDipendenze } from './ChiNeSoffre.jsx'
-import { CosaFare } from './PannelloSegnale.jsx'
 import LogsPanel from './LogsPanel.jsx'
 import EventsPanel from './EventsPanel.jsx'
 import InstancesPanel from './InstancesPanel.jsx'
@@ -72,11 +71,12 @@ export default function ServiceDetailDrawer({
       sopra={service && <Pill livello={livello}>{t(`home.liv.${livello}`)}</Pill>}
       sotto={
         service &&
-        [service.account?.label, tipoLabel(service.type, t), service.region, t(`home.tocca.${ownerServizio(service)}`)]
+        [service.account?.label, tipoLabel(service.type, t), service.region, teamServizio(service) ? t('home.team', { team: teamServizio(service) }) : t(`home.owner.${ownerServizio(service)}`)]
           .filter(Boolean)
           .join(' · ')
       }
       etichettaChiudi={t('ui.chiudi')}
+      livello={livello}
     >
       {service && (
         <>
@@ -137,12 +137,9 @@ export default function ServiceDetailDrawer({
 function Panoramica({ s, caso, services, edges, prima, onServizio, livello, has, onNavigate, onDrift, onRemove, onTab, t, lang }) {
   const problema = livello === 'crit' || livello === 'warn'
   const cosa = cosaSuccede(s)
-  const voci = problema ? vociDi(caso, s) : []
-  // Il comando: quello del controllo colpevole, se il server l'ha messo li', poi quello del servizio. Se la
-  // cosa rotta e' un deploy o un cron il comando sui log del servizio manderebbe nel posto sbagliato: li' c'e'
-  // il bottone che apre la build o la corsa.
-  const segnale = caso?.righe[0]?.kind !== 'service' && voci[0]?.kind !== 'service' ? caso?.righe : null
-  const comando = segnale ? null : (s.cause && s.checks?.[s.cause]?.comando) || comandoServizio(s)
+  // Il comando da terminale, per chi lo usa: quello del controllo colpevole, poi quello del servizio. Sta fra i
+  // dettagli: in cima chi non usa la riga di comando si trovava davanti una cosa che non sapeva fare.
+  const comando = problema ? (s.cause && s.checks?.[s.cause]?.comando) || comandoServizio(s) : null
   const controlli = controlliDi(s)
   const slo = sloDi(s)
   const link = linkAltrove(s, t)
@@ -152,43 +149,19 @@ function Panoramica({ s, caso, services, edges, prima, onServizio, livello, has,
 
   return (
     <>
-      {voci.length > 0 ? (
-        <CosaSuccede voci={voci} t={t} />
-      ) : (
-        cosa && (
-          <div className="sv-cosa">
-            <span className="ui-faint">{t('svc.cosaSucede')}</span>
-            <b>{cosa}</b>
-          </div>
-        )
-      )}
-
       {problema ? (
-        <CosaFare righe={segnale} livello={livello} testo={segnale ? null : t(`svc.rimedio.${ownerServizio(s)}`)} comando={comando} onVai={onNavigate} onLog={!segnale && has.logs ? () => onTab?.('logs') : null} t={t} />
+        <SchedaCaso caso={caso} servizio={s} services={services} edges={edges} prima={prima} onVai={onNavigate} onLog={() => onTab?.('logs')} onServizio={onServizio} t={t} lang={lang} />
       ) : (
-        <Rimedio titolo={t('svc.nienteDaFare')} testo={livello === 'off' ? t('svc.spentoSpiega') : t('svc.tuttoVerde')} t={t} />
-      )}
-
-      {has.logs && problema && !segnale && <UltimeRighe s={s} onTutte={() => onTab?.('logs')} t={t} lang={lang} />}
-
-      <ChiNeSoffre key={s.resourceId ?? s.name} servizio={s} services={services} edges={edges} problema={problema} onServizio={onServizio} t={t} />
-
-      {problema && prima.length > 0 && (
-        <section className="cs">
-          <h4>{t('caso.prima')}</h4>
-          <ul className="cs-prima">
-            {prima.map((e) => (
-              <li key={e.key}>
-                <time>{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time>
-                <span>
-                  <b className={`ui-t-${e.livello}`}>{t(`home.ev.${e.etichetta}`)}</b> {e.servizio}
-                  {!e.suo && <small> {t('caso.daCuiDipende')}</small>}
-                  {(e.chi || e.commit) && <small className="ui-mono"> {[e.chi, e.commit].filter(Boolean).join(' · ')}</small>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <>
+          {cosa && (
+            <div className="sv-cosa">
+              <span className="ui-faint">{t('svc.cosaSucede')}</span>
+              <b>{cosa}</b>
+            </div>
+          )}
+          <Rimedio titolo={t('svc.nienteDaFare')} testo={livello === 'off' ? t('svc.spentoSpiega') : t('svc.tuttoVerde')} t={t} />
+          <ChiNeSoffre key={s.resourceId ?? s.name} servizio={s} services={services} edges={edges} onServizio={onServizio} t={t} />
+        </>
       )}
 
       <details className="sv-altro" open={!problema} data-view="dettagli">
@@ -240,6 +213,12 @@ function Panoramica({ s, caso, services, edges, prima, onServizio, livello, has,
       <Sezione titolo={t('svc.disponibilita')}>
         <Slo slo={slo} t={t} lang={lang} />
       </Sezione>
+
+      {comando && (
+        <Sezione titolo={t('svc.comando')} sotto={t('svc.comandoSotto')}>
+          <BloccoComando comando={comando} t={t} />
+        </Sezione>
+      )}
 
       {link.length > 0 && (
         <Sezione titolo={t('svc.altrove')} sotto={t('svc.altroveSotto')}>
@@ -304,7 +283,6 @@ function Panoramica({ s, caso, services, edges, prima, onServizio, livello, has,
         )}
       </div>
       </details>
-      <p className="ui-note">{t('home.soloLettura')}</p>
     </>
   )
 }
@@ -328,45 +306,5 @@ function Slo({ slo, t, lang }) {
         {slo.sforato ? ` ${t('svc.slo.sforatoSpiega')}` : ''}
       </span>
     </div>
-  )
-}
-
-// Le ultime righe di errore dell'ultima ora: la domanda «cosa dice?» ha quasi sempre risposta li'.
-// Si chiedono solo per un servizio con un problema: su uno sano sarebbe una lettura dei log a ogni
-// apertura del pannello per non mostrare niente.
-function UltimeRighe({ s, onTutte, t, lang }) {
-  const [righe, setRighe] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    setRighe(null)
-    const q = new URLSearchParams({
-      service: s.name,
-      errorsOnly: 'true',
-      skipHealth: 'true',
-      minutes: '60',
-      lang: lang ?? '',
-    })
-    if (s.account?.key) q.set('account', s.account.key)
-    if (s.resourceId) q.set('resourceId', s.resourceId)
-    fetch(`/api/logs?${q}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => vivo && setRighe(d?.notApplicable || d?.error ? [] : (d?.events ?? []).slice(-5)))
-      .catch(() => vivo && setRighe([]))
-    return () => {
-      vivo = false
-    }
-  }, [s.name, s.account?.key, s.resourceId, lang])
-  if (righe == null || righe.length === 0) return null
-  const ora = (ts) => (ts ? new Date(ts).toLocaleTimeString() : '')
-  return (
-    <section className="cs">
-      <h4>
-        {t('svc.log')} <small>{t('svc.logSotto')}</small>
-        <button type="button" className="ui-kbd" onClick={onTutte}>
-          {t('svc.logTutti')}
-        </button>
-      </h4>
-      <pre className="sv-logs">{righe.map((e) => `${ora(e.ts)} ${rigaLeggibile(e.message)}`).join('\n')}</pre>
-    </section>
   )
 }

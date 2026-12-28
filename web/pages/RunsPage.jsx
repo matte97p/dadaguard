@@ -98,8 +98,8 @@ function cosaCron(c, stato, t, now) {
   if (viva) {
     const da = durataCorsa(viva, now)
     return {
-      cosa: t('rilasci.cron.inCorsoDa', { d: fmtMs(da ?? 0) }),
-      hint: tipica ? t('rilasci.cron.diSolito', { d: fmtMs(tipica) }) : ultima?.outcome === 'failed' ? motivoCorsa(ultima, t) : null,
+      cosa: t(ultima?.outcome === 'failed' ? 'rilasci.cron.inCorsoDopoFallita' : 'rilasci.cron.inCorsoDa', { d: fmtMs(da ?? 0) }),
+      hint: ultima?.outcome === 'failed' ? motivoCorsa(ultima, t) : tipica ? t('rilasci.cron.diSolito', { d: fmtMs(tipica) }) : null,
     }
   }
   if (!runs.length) {

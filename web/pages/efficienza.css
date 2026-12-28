@@ -23,7 +23,7 @@
 .eff-voce { display: grid; grid-template-columns: 96px minmax(0, 1fr) 120px; gap: 14px; align-items: start; padding: 14px 16px; }
 .eff-voce > .ui-pill, .eff-riga-uso > .ui-pill { justify-self: start; }
 .eff-par-cifra { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; }
-.eff-par-cifra small { font-weight: 400; color: var(--mute); font-size: 12.5px; }
+.eff-par-cifra small { font-weight: 400; color: var(--mute); font-size: 13px; }
 
 /* chi spende */
 .eff-due { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
@@ -38,9 +38,9 @@
 .eff-riga-uso { display: grid; grid-template-columns: minmax(0, 1fr) 110px 340px 84px; gap: 16px; align-items: center; padding: 12px 16px; }
 .eff-costo { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 .eff-costo b { font-size: 15px; }
-.eff-costo small { font-size: 12.5px; }
+.eff-costo small { font-size: 13px; }
 .eff-recupero { color: var(--ok); }
-.eff-legenda { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 12.5px; color: var(--mute); }
+.eff-legenda { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 13px; color: var(--mute); }
 .eff-legenda > span { display: inline-flex; align-items: center; gap: 6px; }
 .eff-leg-linea { display: inline-block; width: 18px; height: 3px; border-radius: 2px; }
 .eff-leg-cpu { background: var(--chart-1); }
@@ -51,7 +51,7 @@
 /* il grafico di una riga (GraficoUso) */
 .eff-gr { display: flex; flex-direction: column; gap: 3px; width: 340px; max-width: 100%; }
 .eff-gr svg { display: block; max-width: 100%; height: auto; cursor: crosshair; }
-.eff-gr-leg { display: flex; justify-content: space-between; font-size: 12.5px; }
+.eff-gr-leg { display: flex; justify-content: space-between; font-size: 13px; }
 .eff-gr-leg b { font-variant-numeric: tabular-nums; }
 .eff-gr-cpu { color: var(--chart-1); }
 .eff-gr-mem { color: var(--chart-3); }
@@ -67,8 +67,8 @@
 .eff-gr-area-copie { fill: var(--mute); opacity: .28; }
 .eff-gr-linea-copie { fill: none; stroke: var(--mute); stroke-width: 1.4; }
 .eff-gr-asse { font: 500 11px var(--sans); fill: var(--mute); }
-.eff-gr-vuoto { height: 64px; display: grid; place-items: center; font-size: 12.5px; color: var(--mute); border: 1px dashed var(--line); border-radius: 6px; }
-.eff-gr-piede { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--mute); min-height: 14px; }
+.eff-gr-vuoto { height: 64px; display: grid; place-items: center; font-size: 13px; color: var(--mute); border: 1px dashed var(--line); border-radius: 6px; }
+.eff-gr-piede { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--mute); min-height: 14px; }
 .eff-gr-piede b { color: var(--ink); }
 
 @media (max-width: 1100px) {

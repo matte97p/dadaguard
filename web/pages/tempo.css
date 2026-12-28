@@ -37,7 +37,7 @@
   transform: translateX(-50%);
   border: 0;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
   font-weight: 700;
   text-align: center;
@@ -124,7 +124,7 @@
   position: absolute;
   top: 3px;
   transform: translateX(-50%);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--mute);
   white-space: nowrap;
 }

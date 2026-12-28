@@ -99,7 +99,7 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
         sotto: b.account,
         cifra: `${Math.round(b.level === 'over' ? b.actualPct : (b.forecastPct ?? b.actualPct))}%`,
         cifraSotto: t(b.level === 'over' ? 'soldi.delBudget' : 'soldi.previstoBudget'),
-        quota: b.actualPct,
+        quota: b.level === 'over' ? b.actualPct : (b.forecastPct ?? b.actualPct),
         cosa: t('soldi.budget.cosa', { speso: cifra(b.actual), tetto: cifra(b.limit) }),
         perche: b.forecast != null ? t('soldi.budget.previsto', { v: cifra(b.forecast) }) : null,
         fare: t('soldi.fare.budget'),
@@ -121,6 +121,9 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
       link: { label: t('soldi.vaiBudget'), to: '/spesa?tab=budget' },
     })),
   ]
+  // Le barre su una scala sola: tagliate a 100, 104% e 108% erano lunghe uguali.
+  const cima = Math.max(100, ...fuori.map((v) => v.quota ?? 0))
+  for (const v of fuori) if (Number.isFinite(v.quota)) v.quota = (v.quota / cima) * 100
   const vicini = tetti.map((x) => ({
     key: x.key,
     livello: 'warn',

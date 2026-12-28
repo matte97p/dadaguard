@@ -10,6 +10,22 @@ export const FAMIGLIE = ['internet', 'chiavi', 'persone', 'traffico']
 const FAMIGLIA = { public: 'internet', expiring: 'chiavi', secret: 'chiavi', iam: 'chiavi' }
 const RANGO = { crit: 0, warn: 1, info: 2 }
 
+// Le porte che si chiamano per nome: «SSH (porta 22)» si capisce, «tcp 22» no.
+const NOMI_PORTE = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 1433: 'SQL Server', 3306: 'MySQL', 3389: 'RDP', 5432: 'Postgres', 5601: 'Kibana', 6379: 'Redis', 9200: 'Elasticsearch', 11211: 'Memcached', 27017: 'MongoDB' }
+export function nomePorta(ports, t = (k) => k) {
+  if (!ports || ports === 'all') return t('porte.ogniPorta')
+  const nome = NOMI_PORTE[ports]
+  return nome ? t('porte.portaNome', { nome, p: ports }) : t('porte.porta', { p: ports })
+}
+
+// Cosa c'e' che non va, in parole. Il server manda il codice del controllo accanto al testo tecnico: senza
+// codice (un server piu' vecchio) o senza una frase per quel codice resta il testo del server.
+export function frasePorta(f, t = (k) => k) {
+  const k = `porte.cosa.${f.codice}`
+  const frase = f.codice ? t(k, { ...f.dati, porta: nomePorta(f.dati?.ports, t) }) : null
+  return frase && frase !== k ? frase : f.detail
+}
+
 export const linkIam = (l) => {
   const p = new URLSearchParams({ view: l.view, account: l.account ?? '' })
   if (l.arn) p.set('arn', l.arn)
@@ -29,9 +45,9 @@ export function vociPorte({ findings = [], accessi = [], waf = null, accountFilt
       icona: f.category,
       nome: f.resource,
       dove: [t(`sec.cat.${f.category}`), f.accountLabel].filter(Boolean).join(' · '),
-      sotto: [f.accountLabel, f.detail].filter(Boolean).join(' · '),
-      cosa: f.detail,
-      perche: t(`porte.perche.${f.category}`),
+      sotto: [f.accountLabel, frasePorta(f, t)].filter(Boolean).join(' · '),
+      cosa: frasePorta(f, t),
+      perche: f.codice === 'sgOpen' ? null : t(`porte.perche.${f.category}`),
       fare: f.severity === 'info' ? null : t(`porte.fare.${f.category}`),
       to: f.link ? linkIam(f.link) : '/sicurezza',
       linkIam: Boolean(f.link),

@@ -8,7 +8,7 @@ import { AZIONI_A_MANO, isManualRestart, isByHand, humanActor, FAILED_STATUSES }
 import { usePoll } from '../usePoll.js'
 import { matchesAny, isFiltering, asList, listaDaUrl } from '../filters.js'
 import { esitoBuild, rangoLivello } from '../adattatori.js'
-import { fasceDeploy, ultimiDeploy, contaDeploy, asseDeploy, linkBuild } from '../rilasci.js'
+import { fasceDeploy, ultimiDeploy, contaDeploy, serviziRotti, asseDeploy, linkBuild } from '../rilasci.js'
 import './rilasci.css'
 
 // Pagina DEPLOY: cosa sta uscendo adesso e com'e' andata, servizio per servizio. Le build di deploy di
@@ -368,12 +368,14 @@ function ElencoDeploy({ t = (k) => k, lang, refreshKey, accountFilter = [], extr
   // ignorare il rosso.
   // Le azioni a mano si dicono (un numero in coda), ma non cambiano il colore.
   const daMano = conta.aMano ? t('rilasci.dep.v.eAMano', { n: conta.aMano }) : ''
-  const giudizio = conta.crit
-    ? { livello: 'crit', forte: t('rilasci.dep.v.falliti', { n: conta.crit }), resto: (conta.info ? t('rilasci.dep.v.eInCorso', { n: conta.info }) : '') + daMano }
+  const rotti = serviziRotti(nellaFinestra)
+  const ripresi = conta.crit && !rotti ? t('rilasci.dep.v.ripresi', { n: conta.crit }) : ''
+  const giudizio = rotti
+    ? { livello: 'crit', forte: t('rilasci.dep.v.falliti', { n: rotti }), resto: (conta.info ? t('rilasci.dep.v.eInCorso', { n: conta.info }) : '') + daMano }
     : conta.info
-      ? { livello: 'info', forte: t('rilasci.dep.v.inCorso', { n: conta.info }), resto: t('rilasci.dep.v.nessunFallito') + daMano }
+      ? { livello: 'info', forte: t('rilasci.dep.v.inCorso', { n: conta.info }), resto: (ripresi || t('rilasci.dep.v.nessunFallito')) + daMano }
       : nellaFinestra.length
-        ? { livello: 'ok', forte: t('rilasci.dep.v.ok', { n: conta.ok }), resto: daMano }
+        ? { livello: 'ok', forte: ripresi ? t('rilasci.dep.v.tuttiSu') : t('rilasci.dep.v.ok', { n: conta.ok }), resto: ripresi + daMano }
         : { livello: null, forte: null, resto: t('rilasci.dep.v.nessuno') }
   const verdetto = data ? seTuttoLetto(giudizio, error || erroriConti.length, t) : { resto: t('rilasci.dep.v.attesa') }
 

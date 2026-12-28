@@ -37,3 +37,13 @@ test('un cron di cui si leggono solo le ultime corse dice da quando si sa, e sta
   const { corsie } = corsieDelTempo({ crons, now, perCron: 6 })
   assert.deepEqual(corsie.map((c) => [c.cron, c.lettaDa]), [['raro', null], ['minuto', now - 6 * 60_000]])
 })
+
+test('un cron fallito che adesso gira di nuovo non si e\' ancora ripreso', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z')
+  const crons = [{ key: 'a', name: 'a', account: 'x', runs: [
+    { id: 1, startedAt: '2026-01-02T10:00:00Z', endedAt: '2026-01-02T10:01:00Z', outcome: 'failed' },
+    { id: 2, startedAt: '2026-01-02T11:59:00Z', running: true, outcome: 'running' },
+  ] }]
+  const [c] = corsieDelTempo({ crons, now }).corsie
+  assert.deepEqual([c.rotta, c.corso], [true, true])
+})

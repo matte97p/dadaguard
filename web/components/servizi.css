@@ -24,22 +24,19 @@
   gap: 8px;
   align-items: center;
 }
-/* Il bottone che apre le tendine esiste solo sul telefono: sopra i 720px sono sempre aperte. */
+/* Le tendine stanno dietro un bottone: servono di rado, e sette in fila erano la prima cosa da leggere. */
 .sv-filtri-btn {
+  display: inline-flex;
+  color: var(--ink);
+}
+.sv-filtri-btn[aria-expanded='true'] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.sv-filtri:not(.sv-filtri-aperti) {
   display: none;
 }
 @media (max-width: 720px) {
-  .sv-filtri-btn {
-    display: inline-flex;
-    color: var(--ink);
-  }
-  .sv-filtri-btn[aria-expanded='true'] {
-    border-color: var(--brand);
-    color: var(--brand);
-  }
-  .sv-filtri:not(.sv-filtri-aperti) {
-    display: none;
-  }
   /* Due per riga: con la larghezza minima di ognuna, sette tendine su un telefono andavano a capo a
      caso, una lunga e una corta, e l'ultima restava sola in mezzo alla riga. */
   .sv-filtri .ant-select {
@@ -73,7 +70,7 @@
 }
 .sv-logs {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--hover);
@@ -114,12 +111,12 @@
   align-items: center;
   justify-content: space-between;
 }
-/* La riga di un servizio: stato, nome, cosa succede, di chi, controlli, latenza, freccia. */
+/* La riga di un servizio: stato, nome, cosa succede, di chi, freccia. */
 .ui-row.sv-row,
 .sv-lista .ui-thead {
   grid-template-columns:
     104px minmax(0, 1.1fr) minmax(0, 1.6fr)
-    84px 140px 76px 16px;
+    110px 16px;
 }
 @media (max-width: 720px) {
   .ui-row.sv-row {
@@ -131,10 +128,8 @@
   .ui-row.sv-row > .ui-what {
     grid-column: 1 / -1;
   }
-  .sv-row > .sv-checks,
   .sv-row > .ui-who,
-  .sv-row > .ui-go,
-  .sv-row > .sv-lat {
+  .sv-row > .ui-go {
     display: none;
   }
 }
@@ -202,7 +197,7 @@
 }
 .cs pre {
   margin: 6px 0 0;
-  font: 12.5px/1.45 var(--mono);
+  font: 13px/1.45 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--mute);
@@ -223,6 +218,19 @@
 .cs-prima time {
   font: 13px/21px var(--mono);
   color: var(--mute);
+}
+.cs-fare > b {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 650;
+}
+.cs-fare > .ui-pieno {
+  display: inline-block;
+  margin-top: 12px;
+  text-decoration: none;
+}
+.cs-fare > .ui-pieno + p {
+  margin-top: 12px;
 }
 .cs-nomi {
   display: flex;

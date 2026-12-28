@@ -1,143 +1,79 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DownOutlined, RightOutlined } from '@ant-design/icons'
-import { Verdetto, NonLetto, seTuttoLetto, IconaTipo } from '../ui/index.js'
-import { buildSignals } from '../nowSignals.js'
-import { displayName } from '../serviceName.js'
+import { ArrowRightOutlined, DownOutlined } from '@ant-design/icons'
+import { Verdetto, NonLetto, Pill, seTuttoLetto, IconaTipo, useSchermoLargo } from '../ui/index.js'
 import { fmtAgo } from '../format.js'
-import { matchesAny } from '../filters.js'
-import { livelloSegnale, ownerSegnale, comandoServizio, rangoLivello, buildRecenti } from '../adattatori.js'
-import { casiDi, dividiCasi, restoDellaFlotta, righeCambiamenti, vociDi } from '../casi.js'
-import { fraseVoce, maiuscola } from '../components/CosaSuccede.jsx'
+import { detailTabs } from '../format.js'
+import { buildRecenti, teamServizio } from '../adattatori.js'
+import { ORE_HOME as ORE } from '../home.js'
+import { cambiatoPrima, restoDellaFlotta, righeCambiamenti, vociDi } from '../casi.js'
+import { rimedioDi } from '../rimedi.js'
+import { fraseVoce } from '../components/CosaSuccede.jsx'
+import { useDipendenze } from '../components/ChiNeSoffre.jsx'
 import PannelloSegnale from '../components/PannelloSegnale.jsx'
+import SchedaCaso from '../components/SchedaCaso.jsx'
+import { tipoLabel } from '../components/ServicesTable.jsx'
+import '../components/coda.css'
 import './now.css'
 
-// Pagina «Adesso»: cosa c'e' da sistemare, in fila, dal piu' grave. Due elenchi e basta: quello che e'
-// rotto e quello che e' da guardare. Una riga dice il nome, cosa succede in parole semplici e da quando;
-// un clic apre UN pannello, con cosa fare. Tutto il resto (cose di DevOps, spesa, quello che funziona) sta
-// sotto in una riga sola, che si apre se serve.
+// Pagina «Adesso»: cosa c'e' da sistemare, in fila, dal piu' grave. Ogni riga dice da sola le tre cose che
+// servono: dove, cosa succede, cosa fare. Sullo schermo largo accanto c'e' sempre la scheda di quella scelta
+// (all'inizio la prima), cosi' non si apre e chiude niente; sul telefono un tocco la apre a tutto schermo.
+// Il resto (cose di DevOps, spesa, quello che funziona) sta sotto in una riga sola, che si apre se serve.
 //
-// Lo stato della flotta arriva da App (/api/status), i deploy anche; il resto lo legge questa pagina. Ogni
-// fonte che manca toglie il suo pezzo e lo dice, senza spegnere le altre.
+// Le cose da sistemare le calcola App (web/home.js), che le usa anche per il menu. Una fonte che manca toglie
+// il suo pezzo e lo dice, senza spegnere le altre.
 
-const ORE = 24
 // Quante righe prima di «mostra tutte»: oltre, un elenco non si legge, si scorre.
 const QUANTE = 8
 
 export default function NowPage({
   services = [],
-  alarmiOrfani,
   statusReady = false,
   statusLoading,
   statusError,
-  refreshKey,
   accountFilter = [],
   deploys = null,
   // La lettura caduta, non «nessun rilascio»: senza, la home era verde anche coi rilasci non letti.
   deploysErrore = null,
   scopertaParziale = false,
   storico = null,
-  ruolo = 'dev',
   ambienti = [],
   onAmbiente,
   onApriServizio,
-  onCasi,
+  casi,
+  // Le fonti non lette: senza dirlo, la home sarebbe verde su qualcosa che non ha guardato.
+  fonteErrori = [],
   t = (k) => k,
   lang,
 }) {
   const navigate = useNavigate()
-  const [waf, setWaf] = useState(null)
-  const [budgets, setBudgets] = useState(null)
-  const [tempi, setTempi] = useState(null)
-  // I segnali delle viste «Andamento»: cron, servizi web, spesa. In silenzio come quella dei tempi, e non
-  // bloccano niente: le righe arrivano quando arrivano.
-  const [cron, setCron] = useState(null)
-  const [web, setWeb] = useState(null)
-  const [spesa, setSpesa] = useState(null)
-  const [errori, setErrori] = useState([])
-  // Una cosa senza un servizio dietro (un allarme, un budget): il suo pannello lo tiene la pagina.
-  const [aperto, setAperto] = useState(null)
+  // La riga scelta. Sullo schermo largo la sua scheda sta accanto; sotto, il pannello.
+  const [scelta, setScelta] = useState(null)
+  const largo = useSchermoLargo('(min-width: 1101px)')
 
-  useEffect(() => {
-    let vivo = true
-    // Due fonti indipendenti: una che non risponde non deve spegnere l'altra, e mostrarne meta' e'
-    // meglio che mostrare un errore solo.
-    const prendi = (url, set) =>
-      fetch(url)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${url}: HTTP ${r.status}`))))
-        .then((j) => vivo && set(j))
-        .catch((e) => vivo && setErrori((p) => [...p, e.message]))
-    setErrori([])
-    prendi(`/api/waf?hours=${ORE}`, setWaf)
-    prendi(`/api/budgets?lang=${lang ?? ''}`, setBudgets)
-    // Queste in silenzio se non rispondono: sono gialli in piu', non fonti senza le quali la home dice il
-    // falso, e un avviso rosso per loro spaventerebbe per niente.
-    const zitto = (url, set) =>
-      fetch(url)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => vivo && set(j))
-        .catch(() => {})
-    let tz = ''
-    try {
-      tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
-    } catch {
-      /* fuso del server */
-    }
-    zitto(`/api/deploys/tempi?lang=${lang ?? ''}`, setTempi)
-    zitto(`/api/runs/storico?giorni=7&tz=${encodeURIComponent(tz)}&lang=${lang ?? ''}`, setCron)
-    zitto(`/api/servizi/andamento?ore=24&lang=${lang ?? ''}`, setWeb)
-    zitto(`/api/costs/daily?giorni=30&lang=${lang ?? ''}`, setSpesa)
-    return () => {
-      vivo = false
-    }
-  }, [lang, refreshKey])
-
-  // I segnali che chiedono qualcosa (rossi e arancio) e i fallimenti gia' rilasciati che aspettano il giro
-  // dopo (`fixed`). Quelli informativi (un deploy in corso, un riavvio) stanno in «Tempo».
-  const righe = useMemo(() => {
-    const perChiave = new Map(services.map((s) => [`svc:${s.account?.key ?? '-'}:${s.resourceId ?? s.name}`, s]))
-    return buildSignals({ services, deploys: deploys ?? {}, waf, budgets, alarmi: alarmiOrfani, tempi, cron, web, spesa, hours: ORE, t, nameOf: displayName })
-      .filter((s) => s.accountKey == null || matchesAny(s.accountKey, accountFilter))
-      .map((s) => {
-        const servizio = s.kind === 'service' ? perChiave.get(s.id) : null
-        return { ...s, servizio, livello: livelloSegnale(s), owner: ownerSegnale(s, servizio), comando: s.comando ?? (servizio ? comandoServizio(servizio) : null) }
-      })
-      .filter((r) => r.livello === 'crit' || r.livello === 'warn' || r.level === 'fixed')
-      .sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello))
-  }, [services, deploys, waf, budgets, alarmiOrfani, tempi, cron, web, spesa, accountFilter, t])
-
-  // Chi sviluppa vede in fila le sue; quelle di DevOps ci sono, contate, e si aprono se servono: nasconderle
-  // del tutto farebbe leggere «niente di rotto» con la produzione giu'.
-  const { gruppi, altrui, tutti } = useMemo(() => {
-    const miei = casiDi({ righe: righe.filter((r) => ruolo === 'ops' || r.owner === 'dev'), services })
-    const presi = new Set(miei.map((c) => c.key))
-    const loro = casiDi({ righe: righe.filter((r) => ruolo !== 'ops' && r.owner !== 'dev'), services }).filter((c) => !presi.has(c.key) && !c.key.startsWith('spesa|'))
-    return { gruppi: dividiCasi(miei), altrui: loro, tutti: [...miei, ...loro] }
-  }, [righe, services, ruolo])
-  // App li usa per il numero accanto a «Adesso» e per il pannello del servizio: stessi casi, stesse parole.
-  useEffect(() => {
-    onCasi?.({ casi: tutti, rotti: gruppi.rotti.length, guardare: gruppi.guardare.length })
-  }, [tutti, gruppi, onCasi])
-  useEffect(() => () => onCasi?.(null), [onCasi])
+  const { gruppi, altrui, tutti } = casi
 
   const resto = useMemo(() => restoDellaFlotta({ ambienti, services, accountFilter }), [ambienti, services, accountFilter])
   const cambiamenti = useMemo(() => righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: ORE, accountKeys: accountFilter }), storico, accountFilter }), [deploys, storico, accountFilter])
 
   const { rotti, guardare } = gruppi
-  const nonLette = [...errori, ...(deploysErrore ? [t('home.depNonLetti')] : [])]
-  const vuota = statusReady && !services.length && !righe.length && !scopertaParziale
+  const nonLette = [...fonteErrori, ...(deploysErrore ? [t('home.depNonLetti')] : [])]
+  const vuota = statusReady && !services.length && !tutti.length && !scopertaParziale
   const cieca = Boolean(statusError && !statusReady)
   const verdetto = (() => {
     if (!statusReady) return { forte: null, resto: t('home.v.attesa') }
     if (vuota) return { forte: t('home.v.nessuno'), dettaglio: t('home.v.nessunoSotto') }
-    if (rotti.length) return { livello: 'crit', forte: t('home.v.rotte', { n: rotti.length }), resto: guardare.length ? t('home.v.eDaGuardare', { n: guardare.length }) : '', dettaglio: t('home.v.parti') }
-    if (guardare.length) return { livello: 'warn', forte: t('home.v.nienteRotto'), resto: t('home.v.eDaGuardare', { n: guardare.length }), dettaglio: t('home.v.parti') }
+    if (rotti.length) return { livello: 'crit', forte: t('home.v.rotte', { n: rotti.length }), resto: guardare.length ? t('home.v.eDaGuardare', { n: guardare.length }) : '' }
+    if (guardare.length) return { livello: 'warn', forte: t('home.v.nienteRotto'), resto: t('home.v.eDaGuardare', { n: guardare.length }) }
     return seTuttoLetto({ livello: 'ok', forte: t('home.v.tuttoOk'), resto: '', dettaglio: t('home.v.nienteDaFare') }, statusError || nonLette.length || scopertaParziale, t)
   })()
 
-  const apri = (c) => (c.servizio ? onApriServizio?.(c.servizio) : setAperto(c.key))
-  const casoAperto = tutti.find((c) => c.key === aperto) ?? null
-  const riga = (c) => <Cosa key={c.key} caso={c} onApri={() => apri(c)} t={t} />
+  const casoAperto = tutti.find((c) => c.key === scelta) ?? (largo ? rotti[0] ?? guardare[0] ?? null : null)
+  const edges = useDipendenze(Boolean(largo && casoAperto?.servizio), lang)
+  const apri = (c) => (!largo && c.servizio ? onApriServizio?.(c.servizio) : setScelta(c.key))
+  const riga = (c) => <Cosa key={c.key} caso={c} scelta={largo && casoAperto?.key === c.key} onApri={() => apri(c)} t={t} />
+  const s = casoAperto?.servizio ?? null
 
   return (
     <>
@@ -146,7 +82,8 @@ export default function NowPage({
       {!cieca && statusError && <div className="ui-readwarn">{statusError}</div>}
       {!cieca && nonLette.length > 0 && <div className="ui-readwarn">{t('now.partial')} {nonLette.join(' · ')}</div>}
 
-      <div className="no" data-view="cose">
+      <div className={`no ${largo && casoAperto ? 'no-due' : ''}`} data-view="cose">
+        <div className="no-elenco">
         {!statusReady && !cieca && <div className="no-attesa" aria-hidden="true" />}
         <Gruppo livello="crit" titolo={t('home.g.rotti')} casi={rotti} riga={riga} t={t} />
         <Gruppo livello="warn" titolo={t('home.g.guardare')} casi={guardare} riga={riga} t={t} />
@@ -180,33 +117,70 @@ export default function NowPage({
             )}
           </section>
         )}
+        </div>
+        {largo && casoAperto && (
+          <aside key={casoAperto.key} className={`ca ca-${casoAperto.livello}`} data-view="scheda" aria-label={casoAperto.titolo}>
+            <header>
+              <div className="ca-riga">
+                <Pill livello={casoAperto.livello}>{t(`home.liv.${casoAperto.livello}`)}</Pill>
+              </div>
+              <h2>{casoAperto.titolo}</h2>
+              <p>{[casoAperto.accountLabel ?? s?.account?.label, s ? tipoLabel(s.type, t) : t(`now.kind.${casoAperto.righe[0].kind}`), diChiE(casoAperto, t)].filter(Boolean).join(' · ')}</p>
+            </header>
+            <div className="ca-corpo">
+              <SchedaCaso
+                caso={casoAperto}
+                services={services}
+                edges={edges}
+                prima={cambiatoPrima({ caso: casoAperto, cambiamenti, services, edges: edges || null })}
+                onVai={navigate}
+                onLog={() => onApriServizio?.(s, 'logs')}
+                onServizio={onApriServizio}
+                t={t}
+                lang={lang}
+              />
+              {s && (
+                <button type="button" className="no-dettagli" onClick={() => onApriServizio?.(s)}>
+                  {t('svc.dettagli')}
+                </button>
+              )}
+            </div>
+          </aside>
+        )}
       </div>
 
-      <PannelloSegnale caso={casoAperto} onChiudi={() => setAperto(null)} onVai={navigate} t={t} />
+      <PannelloSegnale caso={largo ? null : casoAperto} onChiudi={() => setScelta(null)} onVai={navigate} t={t} lang={lang} />
     </>
   )
 }
 
-// Una cosa da fare. Il nome sempre intero (a capo se serve): un nome tagliato non si puo' cercare.
-function Cosa({ caso, onApri, t }) {
-  const voci = vociDi(caso)
-  const v = voci[0]
+// Di chi e': il team, se la risorsa lo dichiara; se no il mestiere.
+const diChiE = (caso, t) => (caso.servizio && teamServizio(caso.servizio) ? t('home.team', { team: teamServizio(caso.servizio) }) : t(`home.owner.${caso.righe[0].owner}`))
+
+// Una cosa da fare: dove, cosa succede, cosa fare. Il nome sempre intero (a capo se serve): un nome tagliato
+// non si puo' cercare.
+function Cosa({ caso, scelta, onApri, t }) {
+  const v = vociDi(caso)[0]
   const s = caso.servizio
+  const rimedio = rimedioDi(v, { haLog: Boolean(s && detailTabs(s).logs), tipo: s?.type })
   return (
     <li>
-      <button type="button" className={`no-cosa no-${caso.livello}`} data-signal={caso.righe[0].kind} data-service={s?.name} onClick={onApri}>
+      <button type="button" className={`no-cosa no-${caso.livello}`} data-signal={caso.righe[0].kind} data-service={s?.name} aria-pressed={scelta} onClick={onApri}>
         <IconaTipo tipo={s?.type ?? caso.righe[0].kind} />
-        <span className="no-nome">
-          {caso.titolo}
-          <small>{caso.accountLabel ?? s?.account?.label}</small>
+        <span className="no-testo">
+          <b>{caso.titolo}</b>
+          <span className="no-frase">
+            {fraseVoce(v, t)}
+            {v.when && <small> {fmtAgo(v.when, t)}</small>}
+          </span>
+          <span className="no-fare">
+            <ArrowRightOutlined aria-hidden="true" /> {t(rimedio.azione)}
+          </span>
         </span>
-        <span className="no-cosa-succede">
-          <b>{fraseVoce(v, t)}</b>
-          {voci.length > 1 && <em>{t('home.g.eAltro', { n: voci.length - 1 })}</em>}
-          {v.testo && <small>{maiuscola(v.testo)}</small>}
+        <span className="no-dove">
+          <span>{caso.accountLabel ?? s?.account?.label}</span>
+          <span>{diChiE(caso, t)}</span>
         </span>
-        <span className="no-quando">{v.when ? fmtAgo(v.when, t) : t('home.g.adesso')}</span>
-        <RightOutlined className="no-freccia" aria-hidden="true" />
       </button>
     </li>
   )
@@ -218,9 +192,7 @@ function Gruppo({ livello, titolo, casi, riga, t }) {
   const visti = tutte ? casi : casi.slice(0, QUANTE)
   return (
     <section className={`no-gruppo no-g-${livello}`} data-gruppo={livello}>
-      <h2>
-        {titolo} <b>{casi.length}</b>
-      </h2>
+      <h2>{titolo}</h2>
       <ul>{visti.map(riga)}</ul>
       {casi.length > visti.length && (
         <button type="button" className="no-tutte" onClick={() => setTutte(true)}>

@@ -49,7 +49,9 @@ export function corsieDelTempo({ deploys = {}, crons = [], accountFilter = [], n
     c.eventi.sort((a, b) => a.t - b.t)
     const finiti = c.eventi.filter((e) => !e.futuro)
     const ultimo = finiti.at(-1) ?? null
-    return { ...c, ultimo, rotta: ultimo?.livello === 'crit', falliti: finiti.filter((e) => e.livello === 'crit').length, corso: finiti.some((e) => e.livello === 'info') }
+    // «Rotta» si decide sull'ultimo giro FINITO: uno partito adesso non ha ancora rimesso a posto niente.
+    const esito = finiti.findLast((e) => e.livello !== 'info')
+    return { ...c, ultimo, rotta: esito?.livello === 'crit', falliti: finiti.filter((e) => e.livello === 'crit').length, corso: finiti.some((e) => e.livello === 'info') }
   })
   corsie.sort((a, b) => Number(b.rotta) - Number(a.rotta) || Number(b.corso) - Number(a.corso) || Number(Boolean(a.lettaDa)) - Number(Boolean(b.lettaDa)) || (b.ultimo?.t ?? 0) - (a.ultimo?.t ?? 0))
   return { da, now, fino, corsie }

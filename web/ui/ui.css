@@ -5,7 +5,7 @@
 
 .ui-mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .ui-mute {
   color: var(--mute);
@@ -151,7 +151,7 @@
   position: relative;
 }
 .ui-n {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 19px;
   border-radius: 999px;
   padding: 0 7px;
@@ -431,7 +431,7 @@
   padding-inline: var(--bordo);
   background: var(--dada-0);
   color: #fff;
-  min-height: 104px;
+  min-height: 84px;
   display: flex;
   align-items: center;
   padding-right: calc(var(--bordo) + 200px);
@@ -487,8 +487,8 @@
   position: absolute;
   right: calc(var(--bordo) - 28px);
   bottom: 0;
-  width: 210px;
-  height: 104px;
+  width: 170px;
+  height: 84px;
 }
 .ui-verdetto-testo {
   position: relative;
@@ -616,7 +616,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 20px;
   font-weight: 650;
   padding: 1px 9px;
@@ -653,7 +653,7 @@
   display: block;
   font-weight: 400;
   color: var(--faint);
-  font-size: 12px;
+  font-size: 13px;
 }
 .ui-what {
   min-width: 0;
@@ -661,7 +661,7 @@
 .ui-hint {
   display: block;
   color: var(--mute);
-  font-size: 12.5px;
+  font-size: 13px;
   margin-top: 1px;
 }
 /* L'andamento accanto a «quando», nella riga di un problema. */
@@ -672,7 +672,7 @@
   gap: 2px;
 }
 .ui-sk-con small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Le aree di «Solo da sistemare»: tessere che si toccano. */
@@ -711,11 +711,11 @@
   font-weight: 600;
 }
 .ui-area-et {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-area small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
 }
 .ui-area-barra {
@@ -732,7 +732,7 @@
   height: 100%;
 }
 .ui-who {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-who b {
@@ -744,7 +744,7 @@
   font-weight: 500;
 }
 .ui-when {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faint);
   text-align: right;
 }
@@ -774,7 +774,7 @@
 
 .ui-riga-freccia {
   color: var(--faint);
-  font-size: 12px;
+  font-size: 13px;
 }
 .ui-row-btn:hover .ui-riga-freccia {
   color: var(--brand);
@@ -831,7 +831,7 @@
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-legend span {
@@ -881,7 +881,7 @@
 .ui-axis {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--faint);
   font-family: var(--mono);
   margin-top: 4px;
@@ -930,7 +930,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--off-soft);
   color: var(--off);
@@ -979,7 +979,7 @@
   border-bottom-color: var(--brand);
 }
 .ui-tabs button span {
-  font-size: 12px;
+  font-size: 13px;
   background: var(--off-soft);
   border-radius: 999px;
   padding: 0 6px;
@@ -1020,7 +1020,34 @@
 .ui-drawer h3 {
   margin: 4px 0 0;
   font-size: 20px;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+/* Con un problema la testata porta il suo colore, come la scheda accanto all'elenco. */
+.ui-drawer-crit > header,
+.ui-drawer-warn > header {
+  margin: -20px -22px 0;
+  padding: 18px 22px 15px;
+  background: var(--crit-pieno);
+  color: #fff;
+}
+.ui-drawer-warn > header {
+  background: #f0b23a;
+  color: #2b1a00;
+}
+.ui-drawer-crit > header :is(.ui-mute, .ui-x),
+.ui-drawer-warn > header :is(.ui-mute, .ui-x) {
+  color: inherit;
+}
+.ui-drawer-crit > header .ui-x,
+.ui-drawer-warn > header .ui-x {
+  border-color: transparent;
+}
+.ui-drawer-crit > header .ui-pill,
+.ui-drawer-warn > header .ui-pill {
+  background: rgba(255, 255, 255, 0.94);
+  color: #101828;
 }
 .ui-x {
   margin-left: auto;
@@ -1067,7 +1094,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   user-select: all;
 }
 .ui-cmd button {
@@ -1076,7 +1103,7 @@
   color: var(--ink);
   border-radius: 5px;
   padding: 2px 8px;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .ui-lnk {
@@ -1100,7 +1127,7 @@
 .ui-lnk a small {
   grid-row: 2;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .ui-lnk a b {
   grid-row: 1 / 3;
@@ -1109,7 +1136,7 @@
   color: var(--brand);
 }
 .ui-note {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faint);
   margin: 0;
 }
@@ -1232,7 +1259,7 @@
     gap: 2px;
     height: 56px;
     padding: 0 2px;
-    font-size: 12.5px;
+    font-size: 13px;
   }
   .ui-posti button .anticon {
     font-size: 20px;
@@ -1245,7 +1272,7 @@
     position: absolute;
     top: 3px;
     left: calc(50% + 6px);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 16px;
     padding: 0 5px;
   }
@@ -1286,6 +1313,7 @@
     padding: 6px 16px;
   }
   .ui-verdetto {
+    min-height: 0;
     flex-direction: column;
     align-items: stretch;
     padding-right: var(--bordo);
@@ -1501,7 +1529,7 @@
   font-weight: 400;
 }
 .ui-tessera-sotto {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--faint);
   display: flex;
   align-items: center;
@@ -1554,12 +1582,12 @@
   border-radius: 4px;
 }
 .ui-asse text {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 .ui-asse-et {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--faint);
 }
 .ui-griglia {
@@ -1640,7 +1668,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: 13px;
   min-width: 170px;
   white-space: nowrap;
 }
@@ -1670,7 +1698,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--mute);
   margin-bottom: 8px;
 }
@@ -1703,7 +1731,7 @@
   background: var(--c);
 }
 .ui-multipli-nome {
-  font-size: 12px;
+  font-size: 13px;
   fill: var(--mute);
 }
 .ui-multipli-valore {
@@ -1714,12 +1742,12 @@
 }
 .ui-multipli-quando {
   margin: 6px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--faint);
 }
 .ui-tabella-grafico {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .ui-tabella-grafico summary {
   cursor: pointer;
@@ -1740,7 +1768,7 @@
   text-align: left;
   font-weight: 500;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 4px 12px 4px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -1763,7 +1791,7 @@
 }
 .ui-cmd-in code {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
   white-space: nowrap;
   overflow-x: auto;
@@ -1775,7 +1803,7 @@
   background: transparent;
   color: var(--faint);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 4px;
   cursor: pointer;
@@ -1921,4 +1949,26 @@
 .waf-zona > .ui-lista {
   flex: 999 1 420px;
   min-width: 0;
+}
+
+/* Col dito: niente sotto i 40px, o si preme quello accanto. */
+@media (max-width: 860px) {
+  .ui-shell .ui-kbd,
+  .ui-drawer .ui-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ui-shell :is(.ui-logo, .ui-cerca, .ui-pref-btn, .ui-env, .ui-kbd, .ui-seg button, .ui-tabs button),
+  .ui-drawer :is(.ui-x, .ui-kbd, .ui-azione, .ui-tabs button, .ui-cmd button, .ui-lnk a),
+  .ui-pieno,
+  .ca-x,
+  .cs-nomi button {
+    min-height: 40px;
+  }
+  .ui-pref-btn,
+  .ui-x,
+  .ca-x {
+    min-width: 40px;
+  }
 }

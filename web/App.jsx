@@ -13,9 +13,10 @@ import MetaHealthDrawer from './components/MetaHealthDrawer.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
 import ServiceDetailDrawer from './components/ServiceDetailDrawer.jsx'
 import { displayName, serviceKey } from './serviceName.js'
-import { ambienti as raggruppaAmbienti, livelloSegnale, livelloServizio, ownerSegnale, peggiore } from './adattatori.js'
-import { buildSignals } from './nowSignals.js'
-import { casiDi, casoDelServizio, dividiCasi } from './casi.js'
+import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
+import { casoDelServizio } from './casi.js'
+import { casiDellaHome } from './home.js'
+import { useFontiHome } from './useFontiHome.js'
 import DashboardPage from './pages/DashboardPage.jsx'
 import NowPage from './pages/NowPage.jsx'
 import RunsPage from './pages/RunsPage.jsx'
@@ -128,8 +129,6 @@ export default function App() {
   const [deploys, setDeploys] = useState(null)
   const [deploysErrore, setDeploysErrore] = useState(null)
   const [storico, setStorico] = useState(null)
-  // Le cose da sistemare come le ha lette la home, finche' e' aperta: ha piu' fonti (cron, WAF, budget).
-  const [casiHome, setCasiHome] = useState(null)
 
   // Filtri: account singolo (switch) + region/type/status multi. Lo stato vive qui e persiste
   // mentre si naviga tra le pagine; ogni pagina mostra solo il sottoinsieme di controlli sensato.
@@ -577,30 +576,19 @@ export default function App() {
     [listaAmbienti],
   )
 
-  // Le cose da sistemare, con le fonti che App ha gia' (servizi, allarmi, deploy). Sulla home vincono le sue,
-  // che ne legge di piu': il numero accanto a «Adesso» e' quello che la pagina scrive in cima.
-  const casiApp = useMemo(() => {
-    const righe = buildSignals({ services, deploys: deploys ?? {}, alarmi: data?.alarmiOrfani, t, nameOf: displayName })
-      .filter((r) => r.accountKey == null || matchesAny(r.accountKey, accountFilter))
-      .map((r) => {
-        const servizio = r.kind === 'service' ? services.find((x) => `svc:${x.account?.key ?? '-'}:${x.resourceId ?? x.name}` === r.id) : null
-        return { ...r, servizio, livello: livelloSegnale(r), owner: ownerSegnale(r, servizio) }
-      })
-      .filter((r) => r.livello === 'crit' || r.livello === 'warn' || r.level === 'fixed')
-    const mie = dividiCasi(casiDi({ righe: righe.filter((r) => ruolo === 'ops' || r.owner === 'dev'), services }))
-    return { casi: casiDi({ righe, services }), rotti: mie.rotti.length, guardare: mie.guardare.length }
-  }, [services, deploys, data, accountFilter, ruolo, t])
-  const { casi, rotti: nRotti, guardare: nGuardare } = casiHome ?? casiApp
+  // Le cose da sistemare (web/home.js), le stesse per la home, per il menu e per il pannello di un servizio.
+  const { fonti, errori: erroriFonti } = useFontiHome({ lang, refreshKey })
+  const cose = useMemo(
+    () => casiDellaHome({ services, deploys, alarmi: data?.alarmiOrfani, fonti, accountFilter, ruolo, t }),
+    [services, deploys, data, fonti, accountFilter, ruolo, t],
+  )
+  const casi = cose.tutti
+  const nRotti = cose.gruppi.rotti.length
+  const nGuardare = cose.gruppi.guardare.length
 
-  // Badge del menu: quante cose chiedono attenzione dentro ogni posto. Si contano solo cose che la pagina
-  // poi mostra davvero, o il numero tradisce. «Adesso» conta i rotti; senza rotti, quelli da guardare.
-  const badge = useMemo(() => {
-    const andati = casiApp.casi.filter((c) => c.livello === 'crit' && (c.righe.some((r) => r.kind === 'deploy') || c.righe.some((r) => r.schedulato)))
-    return {
-      now: { n: nRotti || nGuardare, livello: nRotti ? 'crit' : 'warn' },
-      tempo: { n: andati.length, livello: 'crit' },
-    }
-  }, [casiApp, nRotti, nGuardare])
+  // Un numero solo nel menu, accanto a «Adesso», uguale a quello che la home scrive in cima: i rotti, o se non
+  // ce ne sono quelli da guardare.
+  const badge = useMemo(() => ({ now: { n: nRotti || nGuardare, livello: nRotti ? 'crit' : 'warn' } }), [nRotti, nGuardare])
 
   const posti = useMemo(
     () => postiVisibili({ ruolo, concessa: allowed, aperto: activeNav.posto }).map((p) => ({ ...p, ...(badge[p.key] ?? {}) })),
@@ -694,24 +682,22 @@ export default function App() {
                 element={
                   <NowPage
                     services={services}
-                    alarmiOrfani={data?.alarmiOrfani}
                     // `data` presente = la flotta è stata letta almeno una volta. Il flag `loading`
                     // non basta: parte da `false`, e in quella finestra "vuoto" e "non guardato"
                     // sarebbero indistinguibili.
                     statusReady={Boolean(data)}
                     statusLoading={loading}
                     statusError={error}
-                    refreshKey={refreshKey}
                     accountFilter={accountFilter}
                     deploys={deploys}
                     deploysErrore={deploysErrore}
                     scopertaParziale={(data?.discoveryProblems ?? []).length > 0}
                     storico={storico}
-                    ruolo={ruolo}
                     ambienti={listaAmbienti}
                     onAmbiente={scegliAmbiente}
-                    onApriServizio={(svc) => openDetail(svc, 'overview')}
-                    onCasi={setCasiHome}
+                    onApriServizio={(svc, scheda = 'overview') => openDetail(svc, scheda)}
+                    casi={cose}
+                    fonteErrori={erroriFonti}
                     t={t}
                     lang={lang}
                   />
@@ -774,7 +760,7 @@ export default function App() {
                   />
                 }
               />
-              <Route path="/tempo" element={<TempoPage deploys={deploys} deploysErrore={deploysErrore} storico={storico} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+              <Route path="/tempo" element={<TempoPage deploys={deploys} deploysErrore={deploysErrore} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
               <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
               <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
               <Route path="/efficienza" element={<EfficienzaPage t={t} lang={lang} accountFilter={accountFilter} />} />

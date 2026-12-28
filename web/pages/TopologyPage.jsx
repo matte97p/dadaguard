@@ -496,13 +496,13 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
         resto={
           view === 'deps'
             ? statusReady
-              ? ` ${t('topo.v.suMappa')}`
+              ? ` ${t('topo.v.in', { env: conti.find((c) => c.key === contoAttivo)?.label ?? t('topo.v.mappa') })}`
               : t('topo.title')
             : netGraph.hasData
               ? netGraph.fuori > 0 && t('topo.v.fuori', { n: netGraph.fuori })
               : t('topo.title')
         }
-        dettaglio={view === 'deps' ? t('topo.v.dettaglio') : t('topo.netDesc')}
+        dettaglio={view === 'deps' ? null : t('topo.netDesc')}
         extra={vista}
       />
 

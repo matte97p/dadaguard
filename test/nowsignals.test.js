@@ -529,3 +529,12 @@ test('un allarme col tag dadaguard:severity=warn e\' da guardare; senza tag, o s
 
 // Nella lista compatta il nome sta su una riga: tagliato in fondo perdeva la coda, cioè la parte che
 // distingue una riga dall'altra quando tutte iniziano con la stessa testa.
+
+test('un cron che dopo l\'ultimo fallimento ha girato bene non e\' piu\' rosso', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z')
+  const storico = (fallite, riuscite) => ({ inizio: now - 4 * 6 * 3_600_000, passoMs: 6 * 3_600_000, punti: 4, crons: [{ k: 'p/x', nome: 'x', corse: [9, 9, 9, 9], fallite, riuscite, saltate: [0, 0, 0, 0] }] })
+  const conta = (f, r) => buildSignals({ cron: storico(f, r), now }).filter((s) => s.kind === 'cron').length
+  assert.equal(conta([0, 0, 1, 0], [9, 9, 8, 9]), 0, 'una corsa storta, poi solo riuscite')
+  assert.equal(conta([0, 0, 1, 0], [9, 9, 8, 0]), 1, 'dopo il fallimento non ha piu\' girato')
+  assert.equal(conta([0, 0, 0, 1], [9, 9, 9, 8]), 1, 'stessa fascia: non si sa chi e\' venuto dopo')
+})

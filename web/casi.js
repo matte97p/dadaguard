@@ -45,6 +45,15 @@ export function casiDi({ righe = [], services = [] } = {}) {
   return [...casi.values()].sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello))
 }
 
+// Cosa merita la home: quello che e' rotto o da guardare, e quello corretto che aspetta un giro. Un rilascio
+// a mano riuscito e una build piu' lenta del solito sono successi, non cose da sistemare: stanno in «Tempo»,
+// e qui allungavano l'elenco. `livello` e' gia' quello dell'interfaccia.
+export function perLaHome(r) {
+  if (r?.level === 'fixed') return true
+  if (r?.livello !== 'crit' && r?.livello !== 'warn') return false
+  return !(r.livello === 'warn' && (r.kind === 'deploy' || r.kind === 'slow-build'))
+}
+
 // I casi divisi nei gruppi della pagina. La spesa sta a parte: non ferma niente, e in fila ai servizi
 // rotti non si capiva piu' cosa fermava qualcosa e cosa no. `rilasciati`: falliti, ma con una versione
 // nuova gia' fuori che aspetta il prossimo giro.
@@ -82,7 +91,19 @@ const DA_CONTROLLO = {
   drift: 'terraform',
   security: 'sicurezza',
   alarms: 'allarme',
-  backups: 'backup',
+  backups: { crit: 'backupNessuno', warn: 'backupVecchio' },
+}
+// Per alcuni tipi il controllo prova una cosa sola, e allora la frase la dice: «Bucket aperto a tutti» e non
+// «funziona, ma con problemi». Solo i casi in cui server/runtime/<tipo>.js non puo' voler dire altro.
+const ERRORI = { warn: 'funzionaErrori' }
+const DA_TIPO = {
+  acm: { crit: 'certScaduto', warn: 'certScade' },
+  s3: { warn: 'bucketAperto' },
+  sqs: { warn: 'codaPiena' },
+  ecs: { warn: 'copieMancanti' },
+  lambda: ERRORI,
+  apigateway: ERRORI,
+  'cloudflare-worker': ERRORI,
 }
 const DA_SEGNALE = {
   deploy: { crit: 'deployFallito', warn: 'aMano' },
@@ -96,9 +117,13 @@ const DA_SEGNALE = {
   anomaly: 'anomalia',
   spesa: 'spesa',
 }
-export const FRASI = [...new Set([...Object.values(DA_CONTROLLO), ...Object.values(DA_SEGNALE)].flatMap((v) => (typeof v === 'string' ? [v] : Object.values(v)))), 'rotto', 'daGuardare', 'rilasciato']
+export const FRASI = [...new Set([...Object.values(DA_CONTROLLO), ...Object.values(DA_TIPO), ...Object.values(DA_SEGNALE)].flatMap((v) => (typeof v === 'string' ? [v] : Object.values(v)))), 'rotto', 'daGuardare', 'rilasciato']
 const scegli = (v, livello) => (typeof v === 'string' ? v : v?.[livello]) ?? (livello === 'crit' ? 'rotto' : 'daGuardare')
-export const fraseControllo = (chiave, livello, { schedulato = false } = {}) => (schedulato && chiave === 'runtime' && livello === 'crit' ? 'cronFallito' : scegli(DA_CONTROLLO[chiave], livello))
+export function fraseControllo(chiave, livello, { schedulato = false, tipo = null } = {}) {
+  if (chiave !== 'runtime') return scegli(DA_CONTROLLO[chiave], livello)
+  if (schedulato && livello === 'crit') return 'cronFallito'
+  return DA_TIPO[tipo]?.[livello] ?? scegli(DA_CONTROLLO.runtime, livello)
+}
 export const fraseSegnale = (r) => (r?.level === 'fixed' ? 'rilasciato' : scegli(DA_SEGNALE[r?.kind], r?.livello))
 
 // «Cosa succede», una voce per cosa che non va: i controlli del servizio che falliscono, spiegati uno per
@@ -114,7 +139,7 @@ export function vociDi(caso, servizio = caso?.servizio ?? null) {
   }
   for (const r of caso?.righe ?? []) {
     if (r.kind === 'service' && r.level !== 'fixed' && servizio) continue
-    metti({ frase: fraseSegnale(r), livello: r.livello, testo: r.detail ?? null, full: r.full && r.full !== r.detail ? r.full : null, when: r.when ?? null, kind: r.kind, to: r.to ?? null })
+    metti({ frase: fraseSegnale(r), livello: r.livello, testo: r.detail ?? null, full: r.full && r.full !== r.detail ? r.full : null, when: r.when ?? null, kind: r.kind, to: r.to ?? null, link: r.link ?? null })
   }
   // Un guasto gia' rilasciato lo racconta la sua riga: il controllo e' ancora rosso, ma e' quello vecchio.
   const rilasciato = (caso?.righe ?? []).some((r) => r.level === 'fixed')
@@ -124,7 +149,7 @@ export function vociDi(caso, servizio = caso?.servizio ?? null) {
     const colpevole = servizio.cause
     const guasti = controlliDi(servizio).filter((c) => c.livello === 'crit' || c.livello === 'warn')
     guasti.sort((a, b) => Number(b.chiave === colpevole) - Number(a.chiave === colpevole) || rangoLivello(a.livello) - rangoLivello(b.livello))
-    for (const c of guasti) metti({ frase: fraseControllo(c.chiave, c.livello, { schedulato }), livello: c.livello, testo: c.testo ?? null, full: null, when: null, kind: 'service', to: null })
+    for (const c of guasti) metti({ frase: fraseControllo(c.chiave, c.livello, { schedulato, tipo: servizio.type }), livello: c.livello, testo: c.testo ?? null, full: null, when: null, kind: 'service', to: null })
     if (!guasti.length && segnale) metti({ frase: scegli(null, segnale.livello), livello: segnale.livello, testo: segnale.detail ?? null, full: null, when: null, kind: 'service', to: null })
   }
   return [...voci.values()].sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello))
@@ -162,8 +187,10 @@ export function cambiatoPrima({ caso, cambiamenti = [], services = [], edges = n
     for (const s of services) if (giu.has(chiaveDi(s))) conti.set(`${chiaveConto(s)}|${s.name}`, false)
   }
   const quando = caso.righe?.map((r) => (r.kind === 'deploy' ? null : new Date(r.when ?? NaN).getTime())).find(Number.isFinite) ?? Infinity
+  // Il deploy fallito di cui parla la scheda non e' una cosa cambiata «prima»: e' il problema stesso.
+  const eLui = (e) => e.etichetta === 'fallito' && caso.righe?.some((r) => r.kind === 'deploy') && e.servizio === caso.nome
   return cambiamenti
-    .filter((e) => e.etichetta !== 'guasto' && e.ts <= quando && (e.conti ?? []).some((c) => conti.has(`${c}|${e.servizio}`)))
+    .filter((e) => e.etichetta !== 'guasto' && !eLui(e) && e.ts <= quando && (e.conti ?? []).some((c) => conti.has(`${c}|${e.servizio}`)))
     .slice(0, quanti)
     .map((e) => ({ ...e, suo: (e.conti ?? []).some((c) => conti.get(`${c}|${e.servizio}`)) }))
 }

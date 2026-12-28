@@ -6,9 +6,19 @@ import { CloseOutlined } from '@ant-design/icons'
 let corrente = null
 let contatore = 0
 
+const FOCUSABILI = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+// Da questa larghezza il pannello sta ACCANTO alla pagina, che resta usabile (ui.css): li' non e' una
+// finestra modale, e Tab deve poterne uscire.
+const ACCANTO = '(min-width: 1700px)'
+// Quello che si vede davvero: `offsetParent` da solo prende per visibili anche i bottoni dentro un <details>
+// chiuso, e Tab usciva dal pannello passando da li'.
+const siVede = (el) => (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null)
+const accanto = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(ACCANTO).matches)
+
 // Pannello di dettaglio a destra. Esc e il clic sul fondo lo chiudono: sono i due gesti che la gente
-// prova prima di cercare la crocetta. `nudo`: il contenuto porta la sua testata con la sua crocetta.
-export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, children, etichettaChiudi = 'Chiudi', nudo = false }) {
+// prova prima di cercare la crocetta. `livello` tinge la testata (crit o warn). `nudo`: il contenuto porta la sua testata con la sua crocetta.
+export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, children, etichettaChiudi = 'Chiudi', nudo = false, livello = null }) {
+  const pannello = useRef(null)
   const chiudiRef = useRef(onChiudi)
   chiudiRef.current = onChiudi
   useEffect(() => {
@@ -32,11 +42,40 @@ export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, childre
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [aperto, onChiudi])
+  // Il cursore da tastiera entra nel pannello, ci resta finche' copre la pagina, e alla chiusura torna sulla
+  // riga da cui si era partiti: senza, ripartiva ogni volta dall'inizio della pagina.
+  useEffect(() => {
+    if (!aperto) return undefined
+    const prima = document.activeElement
+    pannello.current?.focus({ preventScroll: true })
+    const onTab = (e) => {
+      const p = pannello.current
+      const qui = document.activeElement
+      if (e.key !== 'Tab' || !p || accanto() || (qui !== document.body && !p.contains(qui))) return
+      const voci = [...p.querySelectorAll(FOCUSABILI)].filter(siVede)
+      const bordo = e.shiftKey ? voci[0] : voci.at(-1)
+      if (voci.length && qui !== document.body && qui !== bordo && !(e.shiftKey && qui === p)) return
+      e.preventDefault()
+      ;(e.shiftKey ? voci.at(-1) : voci[0])?.focus()
+    }
+    document.addEventListener('keydown', onTab, true)
+    return () => {
+      document.removeEventListener('keydown', onTab, true)
+      const qui = document.activeElement
+      if (qui && qui !== document.body && !pannello.current?.contains(qui) && document.contains(qui)) return
+      if (prima && document.contains(prima)) prima.focus?.({ preventScroll: true })
+    }
+  }, [aperto])
+  // Dentro lo stesso pannello si passa a un'altra cosa (un nome di «Chi ne soffre»): il bottone premuto
+  // sparisce, e il cursore resta nel pannello invece di cadere sulla pagina.
+  useEffect(() => {
+    if (aperto && document.activeElement === document.body) pannello.current?.focus({ preventScroll: true })
+  }, [aperto, titolo])
   if (!aperto) return null
   return (
     <>
       <div className="ui-scrim" onClick={onChiudi} />
-      <aside className={`ui-drawer${nudo ? ' ui-drawer-nudo' : ''}`} role="dialog" aria-modal="true" aria-label={typeof titolo === 'string' ? titolo : undefined}>
+      <aside ref={pannello} tabIndex={-1} className={`ui-drawer${nudo ? ' ui-drawer-nudo' : ''}${livello === 'crit' || livello === 'warn' ? ` ui-drawer-${livello}` : ''}`} role="dialog" aria-modal={!accanto()} aria-label={typeof titolo === 'string' ? titolo : undefined}>
         {!nudo && (
           <header>
             <div>

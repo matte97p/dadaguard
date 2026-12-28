@@ -48,6 +48,20 @@ export function contaDeploy(builds = []) {
   return out
 }
 
+// Quanti servizi hanno l'ULTIMO deploy finito male: e' la domanda di chi apre la pagina. Contare le build
+// fallite diceva cinque anche con tre servizi da sistemare, e restava rosso dopo che erano tutti ripartiti.
+export function serviziRotti(builds = []) {
+  const ultimo = new Map()
+  for (const b of builds) {
+    const esito = esitoBuild(b)
+    if (esito !== 'ok' && esito !== 'crit') continue
+    const k = `${b.accountKey ?? ''}|${b.service ?? b.project ?? b.id}`
+    const t = new Date(b.startedAt ?? 0).getTime()
+    if (!ultimo.has(k) || t > ultimo.get(k).t) ultimo.set(k, { t, esito })
+  }
+  return [...ultimo.values()].filter((x) => x.esito === 'crit').length
+}
+
 // Le etichette sotto l'istogramma: cinque orari equidistanti, l'ultimo e' «adesso». Sopra le 48 ore
 // l'orario da solo non dice in che giorno si e', quindi si scrive la data.
 export function asseDeploy({ now = Date.now(), ore = 24, adesso = 'adesso', locale } = {}) {

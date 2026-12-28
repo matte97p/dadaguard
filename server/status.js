@@ -613,6 +613,8 @@ export async function getStatus(lang) {
         da: a.StateUpdatedTimestamp ?? null,
         account: k,
         accountLabel: accounts[k]?.label ?? k,
+        // La region serve al link che apre l'allarme in CloudWatch.
+        region: accounts[k]?.region ?? null,
       })
     }
   }

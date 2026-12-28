@@ -1,9 +1,25 @@
-/* Pagina «Adesso»: due elenchi di cose da sistemare, e il resto in una riga. */
+/* Pagina «Adesso»: a sinistra le cose da sistemare, a destra quella scelta. */
 
-.no {
+.no-due {
+  display: grid;
+  grid-template-columns: minmax(400px, 1fr) minmax(420px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+/* Col pannello dei dettagli aperto accanto alla pagina la scheda ripeterebbe quello che c'e' gia' li'. */
+@media (min-width: 1700px) {
+  html.ui-drawer-aperto .no-due {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.ui-drawer-aperto .no-due > .ca {
+    display: none;
+  }
+}
+.no-elenco {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 .no ul {
   list-style: none;
@@ -29,17 +45,14 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-.no-gruppo > h2 b {
-  font-weight: 500;
-  opacity: 0.8;
-}
+/* Tinta chiara: il colore pieno e' uno solo, quello della cosa aperta accanto. */
 .no-g-crit > h2 {
-  background: var(--crit-pieno);
-  color: #fff;
+  background: var(--crit-soft);
+  color: var(--crit);
 }
 .no-g-warn > h2 {
-  background: #f0b23a;
-  color: #2b1a00;
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .no-g-ok > h2 {
   background: var(--ok-soft);
@@ -49,10 +62,10 @@
 .no-cosa {
   width: 100%;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1.35fr) 92px 16px;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 13px 20px;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 14px;
+  padding: 13px 18px;
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -66,11 +79,18 @@
 .no-cosa:hover {
   background: var(--hover);
 }
+.no-cosa[aria-pressed='true'] {
+  background: var(--brand-soft);
+}
+.no-cosa:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -3px;
+}
 .no-cosa .ui-kicon {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  font-size: 18px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 17px;
 }
 .no-crit .ui-kicon {
   background: var(--crit-soft);
@@ -80,50 +100,59 @@
   background: var(--warn-soft);
   color: var(--warn);
 }
-.no-nome {
+.no-testo {
   min-width: 0;
-  font-size: 16px;
-  font-weight: 650;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
-.no-cosa small {
-  display: block;
+.no-testo > b {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.no-frase {
+  font-size: 15px;
+  font-weight: 600;
+}
+.no-frase small {
   font-size: 13.5px;
   font-weight: 400;
   color: var(--mute);
-  margin-top: 1px;
 }
-.no-cosa-succede {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.no-cosa-succede b {
-  font-size: 16px;
-  font-weight: 600;
-}
-.no-crit .no-cosa-succede b {
+.no-crit .no-frase {
   color: var(--crit);
 }
-.no-warn .no-cosa-succede b {
+.no-warn .no-frase {
   color: var(--warn);
 }
-.no-cosa-succede em {
-  font-style: normal;
-  font-size: 13.5px;
-  color: var(--mute);
-  margin-left: 8px;
+.no-fare {
+  font-size: 15px;
 }
-.no-quando {
-  font-size: 13.5px;
-  color: var(--mute);
-  text-align: right;
-}
-.no-freccia {
-  color: var(--faint);
+.no-fare .anticon {
   font-size: 13px;
-}
-.no-cosa:hover .no-freccia {
   color: var(--brand);
+}
+.no-dove {
+  display: grid;
+  justify-items: end;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mute);
+}
+.no-dettagli {
+  align-self: flex-start;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--brand);
+  font-weight: 650;
+}
+.no-dettagli:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .no-tutte {
   width: 100%;
@@ -226,25 +255,31 @@
 
 @media (max-width: 860px) {
   .no-cosa {
-    grid-template-columns: 38px minmax(0, 1fr) auto;
     padding: 13px 16px;
-    align-items: start;
+    gap: 4px 12px;
   }
-  .no-cosa-succede {
-    grid-column: 2 / -1;
+  /* Ambiente e team sotto il nome: accanto toglievano spazio alla frase. */
+  .no-cosa {
+    grid-template-columns: 34px minmax(0, 1fr);
   }
-  .no-quando {
-    grid-column: 3;
-    grid-row: 1;
+  .no-dove {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    gap: 6px;
   }
-  .no-freccia {
-    display: none;
+  .no-dove span + span::before {
+    content: '· ';
   }
   .no-gruppo > h2,
   .no-resto summary,
   .no-sani,
   .no-tutte {
     padding-inline: 16px;
+  }
+  .no-sani button {
+    min-height: 40px;
+    align-items: center;
   }
   .no-sani h2 {
     flex-basis: 100%;

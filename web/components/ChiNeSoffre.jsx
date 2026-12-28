@@ -27,6 +27,9 @@ export function useDipendenze(serve, lang) {
 export default function ChiNeSoffre({ servizio, services, edges, problema, onServizio, t }) {
   const [tutti, setTutti] = useState(false)
   const elenco = useMemo(() => chiNeSoffre(servizio, services, edges || null), [servizio, services, edges])
+  // Con un guaio aperto si legge in fretta: chi non ha dipendenti, o li sta ancora leggendo, non mette una
+  // riga in piu'. «Non lette» invece si dice sempre: tacerlo farebbe credere che non ne soffra nessuno.
+  if (problema && edges !== false && !elenco?.length) return null
   const visti = tutti ? elenco : elenco?.slice(0, QUANTI)
   return (
     <section className="cs">

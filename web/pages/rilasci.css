@@ -35,7 +35,7 @@
   border-radius: 999px;
   padding: 3px 11px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -173,7 +173,7 @@
   margin: 0;
   white-space: pre-wrap;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--crit);
 }
 .rl-log-tools {
@@ -202,7 +202,7 @@
   min-width: 0;
 }
 .rl-tempo small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .rl-tempo-et {
   display: none;

@@ -105,19 +105,19 @@ export function story(lang = 'en') {
       },
       { type: 'highlightHide' },
       { type: 'click', selector: '[data-gruppo="crit"] [data-signal="service"]' },
-      { type: 'wait', selector: '.ui-drawer .ui-fix' },
+      { type: 'wait', selector: '.no-due > .ca .cs-fare' },
       {
         type: 'caption',
-        text: say('Click a row: what is happening, what to do, who suffers.', 'Clicchi una riga: cosa succede, cosa fare, chi ne soffre.'),
+        text: say('Next to it: what is happening, what to do, who suffers.', 'Accanto: cosa succede, cosa fare, chi ne soffre.'),
         duration: 3200,
       },
-      { type: 'click', selector: '.ui-drawer .ui-cmd button' },
+      { type: 'highlight', selector: '.no-due > .ca .cs-fare', pad: 6 },
       {
         type: 'caption',
-        text: say('Start from a read-only command, ready to copy.', 'Si parte da un comando di sola lettura, pronto da copiare.'),
+        text: say('One thing to do, and the button that takes you there.', 'Una cosa da fare, e il bottone che ti ci porta.'),
         duration: 2600,
       },
-      { type: 'key', key: 'Escape' },
+      { type: 'highlightHide' },
 
       // ── Sviluppo / DevOps: la stessa flotta, due mestieri ────────────────────────────────────
       { type: 'click', selector: '[data-ruolo="ops"]' },
@@ -135,9 +135,9 @@ export function story(lang = 'en') {
       },
       { type: 'highlightHide' },
       { type: 'click', selector: '[data-view="cose"] [data-service="web"]' },
-      { type: 'wait', selector: '.ui-drawer .cs' },
-      // «Cosa succede», in cima al pannello: una riga per controllo che non va, versione e Terraform.
-      { type: 'highlight', selector: '.ui-drawer .cs', pad: 4 },
+      { type: 'wait', selector: '.no-due > .ca .cs' },
+      // «Cosa succede», in cima alla scheda: una riga per controllo che non va, versione e Terraform.
+      { type: 'highlight', selector: '.no-due > .ca .cs', pad: 4 },
       {
         type: 'caption',
         text: say(
@@ -147,7 +147,6 @@ export function story(lang = 'en') {
         duration: 3600,
       },
       { type: 'highlightHide' },
-      { type: 'key', key: 'Escape' },
 
       // ── Mappa: chi ne soffre ─────────────────────────────────────────────────────────────────
       { type: 'click', selector: posto('mappa') },
@@ -225,8 +224,8 @@ export function story(lang = 'en') {
         duration: 2200,
       },
       { type: 'key', key: 'Enter' },
-      { type: 'wait', selector: '.ui-drawer .ui-fix' },
-      { type: 'highlight', selector: '.ui-drawer .ui-fix', pad: 4 },
+      { type: 'wait', selector: '.ui-drawer .cs-fare' },
+      { type: 'highlight', selector: '.ui-drawer .cs-fare', pad: 4 },
       {
         type: 'caption',
         text: say(

@@ -3,19 +3,19 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { NonLetto, Tabs, Verdetto, useSchermoLargo } from '../ui/index.js'
 import Striscia from '../components/Striscia.jsx'
 import { corsieDelTempo } from '../tempo.js'
-import { storicoPer } from '../adattatori.js'
 import { accorciaDalCentro } from '../rilasci.js'
 import { leggi } from './spesaKit.js'
 import './tempo.css'
 
 // Il posto «Tempo»: tutto quello che si e' mosso nelle ultime 24 ore, una riga per servizio e per cron,
-// sulla stessa scala. In cima lo stato della flotta: si vede a occhio cosa e' successo subito prima che
-// diventasse rosso. Deploy e Cron restano accanto per i dettagli.
+// sulla stessa scala. Deploy e Cron restano accanto per i dettagli.
 const ORE = 24
 const QUANTE = 30
+// Con niente di rotto da mostrare per primo, le piu' recenti bastano a dire cosa si e' mosso.
+const POCHE = 8
 const FILTRI = ['tutto', 'falliti', 'deploy', 'cron']
 
-export default function TempoPage({ deploys = null, deploysErrore = null, storico = null, accountFilter = [], refreshKey, t = (k) => k, lang }) {
+export default function TempoPage({ deploys = null, deploysErrore = null, accountFilter = [], refreshKey, t = (k) => k, lang }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [corse, setCorse] = useState(null)
@@ -39,15 +39,12 @@ export default function TempoPage({ deploys = null, deploysErrore = null, storic
   const filtro = FILTRI.includes(params.get('mostra')) ? params.get('mostra') : 'tutto'
   const q = cerca.trim().toLowerCase()
   const viste = corsie.filter(passa[filtro]).filter((c) => !q || c.nome.toLowerCase().includes(q))
-  const mostrate = tutte ? viste : viste.slice(0, QUANTE)
-
-  const secchi = storicoPer(storico, accountFilter)?.secchi ?? []
-  const passo = (ORE * 3_600_000) / (secchi.length || 1)
-  const stato = secchi.map((f, i) => ({ da: da + i * passo, a: da + (i + 1) * passo, livello: f?.livello ?? 'off', motivi: f?.motivi ?? [] }))
+  // Aprendo la pagina si vede chi e' andato male o sta girando; chi e' andato bene sta dietro il bottone.
+  const daVedere = viste.filter((c) => c.rotta || c.corso || c.falliti > 0)
+  const mostrate = tutte ? viste : filtro === 'tutto' && !q ? (daVedere.length ? daVedere : viste).slice(0, daVedere.length ? QUANTE : POCHE) : viste.slice(0, QUANTE)
 
   const apri = (c) => navigate(c.tipo === 'cron' ? `/cron?cron=${encodeURIComponent(c.cron)}` : `/deploy?service=${encodeURIComponent(c.nome)}`)
   const righe = [
-    ...(stato.length && !q ? [{ key: 'stato', nome: <b className="st-titolo">{t('tempo.flotta')}</b>, stato }] : []),
     ...mostrate.map((c) => ({
       ...c,
       dati: c.tipo === 'cron' ? { 'data-cron': c.nome } : { 'data-build': c.nome },

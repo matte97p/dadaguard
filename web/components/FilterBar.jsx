@@ -176,8 +176,8 @@ export default function FilterBar({
   )
 }
 
-// La riga sopra la lista di Servizi: la ricerca, le tendine (`children`, chiuse dietro un bottone sul
-// telefono) e, attaccati alla lista, i chip di stato col conteggio. I chip sono scorciatoie dei filtri
+// La riga sopra la lista di Servizi: la ricerca, le tendine (`children`, chiuse dietro un
+// bottone) e, attaccati alla lista, i chip di stato col conteggio. I chip sono scorciatoie dei filtri
 // di App (vedi `vociChip` in web/servizi.js), non uno stato della pagina: quello che premi qui lo
 // ritrovi scelto nella tendina Stato, e viceversa.
 export function FiltroServizi({ query, onQuery, voci, attiva, onChip, nTendine = 0, aperti, onApri, children, t }) {
@@ -192,8 +192,7 @@ export function FiltroServizi({ query, onQuery, voci, attiva, onChip, nTendine =
           placeholder={t('svc.cerca')}
           aria-label={t('svc.cerca')}
         />
-        {/* Solo sul telefono (vedi servizi.css): sopra i 720px le tendine stanno sempre aperte. Il
-            numero dice quante sono scelte, perche' chiuse non si vedono. */}
+        {/* Il numero dice quante tendine sono scelte, perche' chiuse non si vedono. */}
         <button type="button" className="ui-kbd sv-filtri-btn" aria-expanded={Boolean(aperti)} onClick={onApri}>
           {nTendine ? t('svc.filtri.n', { n: nTendine }) : t('svc.filtri')}
         </button>

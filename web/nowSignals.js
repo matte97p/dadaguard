@@ -162,6 +162,8 @@ function deploySignals(deploys = {}, opts, t) {
         // vuole il comando che è morto lo trova; chi legge l'elenco non se lo trova addosso.
         full: b.failReason ?? null,
         to: `/deploy?service=${encodeURIComponent(b.service ?? '')}`,
+        // Dove si legge perche' si e' fermata: i log della build, senza passare da un'altra pagina.
+        link: failed && !restart ? b.logsUrl ?? b.deployUrl ?? null : null,
         accountKey: key,
         accountLabel: acc?.label ?? key,
         // Le durate delle ultime build di quel servizio, dalla piu' vecchia: si vede se e' una build
@@ -268,6 +270,7 @@ function alarmSignals(alarmi = [], t) {
     full: a.motivo ?? null,
     when: a.da ?? null,
     to: null,
+    link: a.region && a.nome ? `https://${a.region}.console.aws.amazon.com/cloudwatch/home?region=${a.region}#alarmsV2:alarm/${encodeURIComponent(a.nome)}` : null,
     accountKey: a.account ?? null,
     accountLabel: a.accountLabel ?? null,
   }))
@@ -333,7 +336,12 @@ function cronSignals(storico, { now }, t) {
       saltate += sa
       if (f || sa) ultima = storico.inizio + i * storico.passoMs
     })
-    if (rilascio === 'verificato') fallite = 0
+    // Ripreso da solo: in una fascia dopo l'ultima fallita ha girato e nessuna corsa e' andata male. Senza, un
+    // cron che parte migliaia di volte restava rosso un giorno intero per una corsa storta di stanotte. Quella
+    // corsa si vede in «Tempo». Dentro la stessa fascia non si sa chi e' venuto dopo: resta rosso.
+    const ultimaFallita = (c.fallite ?? []).findLastIndex((n) => n > 0)
+    const ripreso = (c.riuscite ?? []).some((n, i) => i > ultimaFallita && n > 0)
+    if (rilascio === 'verificato' || ripreso) fallite = 0
     if (!fallite && !saltate) continue
     const fixed = fallite > 0 && rilascio === 'rilasciato'
     // Schedule SPENTO (lo stato che EventBridge restituisce, `acceso` dello storico) e corse lo stesso:
