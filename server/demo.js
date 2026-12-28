@@ -269,6 +269,7 @@ export function demoStatus(lang = 'it') {
         da: midnightDaysAgo(0),
         account: 'security',
         accountLabel: 'Security',
+        region: 'eu-west-1',
       },
     ],
   }
@@ -775,14 +776,14 @@ export function demoSecurity(lang = 'it') {
   const t = makeT(L)
   return {
     findings: [
-      { category: 'public', severity: 'high', account: 'staging', accountLabel: 'Staging', resource: 'legacy-api', detail: t('sec.sgOpen', { proto: 'tcp', ports: '22 (SSH)' }) },
-      { category: 'public', severity: 'high', account: 'prod', accountLabel: 'Production', resource: 'public-assets', detail: t('sec.s3NoPab'), link: { view: 'resource', account: 'prod', needle: 'public-assets' } },
-      { category: 'public', severity: 'info', account: 'prod', accountLabel: 'Production', resource: 'public-lb', detail: t('sec.albPublic'), link: { view: 'resource', account: 'prod', needle: 'public-lb' } },
-      { category: 'expiring', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'shop.example.com', detail: t('sec.certExpiring', { n: 12 }) },
-      { category: 'iam', severity: 'high', account: 'prod', accountLabel: 'Production', resource: 'legacy-admin', detail: t('sec.policyAdmin'), link: { view: 'policy', account: 'prod', arn: 'arn:aws:iam::111122223333:policy/legacy-admin' } },
-      { category: 'iam', severity: 'medium', account: 'staging', accountLabel: 'Staging', resource: 'ci-deployer', detail: t('sec.userNoMfa') },
-      { category: 'iam', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'legacy-bot', detail: t('sec.keyOld', { n: 240 }) },
-      { category: 'secret', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'prod/user-db', detail: t('sec.secretStale', { n: 210 }), link: { view: 'resource', account: 'prod', needle: 'prod/user-db' } },
+      { category: 'public', severity: 'high', account: 'staging', accountLabel: 'Staging', resource: 'legacy-api', detail: t('sec.sgOpen', { proto: 'tcp', ports: '22 (SSH)' }), codice: 'sgOpen', dati: { proto: 'tcp', ports: '22' } },
+      { category: 'public', severity: 'high', account: 'prod', accountLabel: 'Production', resource: 'public-assets', detail: t('sec.s3NoPab'), codice: 's3NoPab', link: { view: 'resource', account: 'prod', needle: 'public-assets' } },
+      { category: 'public', severity: 'info', account: 'prod', accountLabel: 'Production', resource: 'public-lb', detail: t('sec.albPublic'), codice: 'albPublic', link: { view: 'resource', account: 'prod', needle: 'public-lb' } },
+      { category: 'expiring', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'shop.example.com', detail: t('sec.certExpiring', { n: 12 }), codice: 'certExpiring', dati: { n: 12 } },
+      { category: 'iam', severity: 'high', account: 'prod', accountLabel: 'Production', resource: 'legacy-admin', detail: t('sec.policyAdmin'), codice: 'policyAdmin', link: { view: 'policy', account: 'prod', arn: 'arn:aws:iam::111122223333:policy/legacy-admin' } },
+      { category: 'iam', severity: 'medium', account: 'staging', accountLabel: 'Staging', resource: 'ci-deployer', detail: t('sec.userNoMfa'), codice: 'userNoMfa' },
+      { category: 'iam', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'legacy-bot', detail: t('sec.keyOld', { n: 240 }), codice: 'keyOld', dati: { n: 240 } },
+      { category: 'secret', severity: 'medium', account: 'prod', accountLabel: 'Production', resource: 'prod/user-db', detail: t('sec.secretStale', { n: 210 }), codice: 'secretStale', dati: { n: 210 }, link: { view: 'resource', account: 'prod', needle: 'prod/user-db' } },
     ],
   }
 }
@@ -951,16 +952,25 @@ export function demoWaste() {
   }
 }
 
-export function demoLogs() {
+// L'errore di ogni servizio rotto della demo: una riga che spiega QUEL guasto, non la stessa per tutti.
+const ERRORE_DEMO = {
+  'payments-worker': { msg: 'card declined', code: 'do_not_honor' },
+  'image-resizer': { msg: 'cannot read source image: AccessDenied on s3://demo-uploads', code: 'AccessDenied' },
+  'admin-frontend': { msg: 'fetch to checkout-api timed out after 10s', code: 'ETIMEDOUT' },
+}
+// Come le righe vere: con `errorsOnly` arrivano solo gli errori, e il gruppo e' quello del servizio chiesto.
+export function demoLogs({ service = 'payments-worker', errorsOnly = false } = {}) {
   const now = Date.now()
+  const riga = (fa, level, o) => ({ ts: now - fa, level, message: JSON.stringify({ level, ...o }) })
+  const righe = [
+    riga(9000, 'info', { msg: 'charge captured', id: 'ch_8812', amount: 49.0 }),
+    riga(6000, 'warn', { msg: 'gateway slow, retrying', attempt: 2 }),
+    riga(3000, 'error', ERRORE_DEMO[service] ?? { msg: 'upstream did not answer', code: 'ECONNREFUSED' }),
+  ]
   return {
-    logGroup: '/aws/lambda/payments-worker',
+    logGroup: `/aws/lambda/${service}`,
     truncated: false,
-    events: [
-      { ts: now - 9000, message: JSON.stringify({ level: 'info', msg: 'charge captured', id: 'ch_8812', amount: 49.0 }) },
-      { ts: now - 6000, message: JSON.stringify({ level: 'warn', msg: 'gateway slow, retrying', attempt: 2 }) },
-      { ts: now - 3000, message: JSON.stringify({ level: 'error', msg: 'card declined', code: 'do_not_honor' }) },
-    ],
+    events: righe.filter((r) => !errorsOnly || r.level === 'error').map(({ ts, message }) => ({ ts, message })),
   }
 }
 
@@ -1717,7 +1727,7 @@ export function demoRuns() {
       // In corso: 22 minuti di lavoro, nessuna fine. È la riga per cui questa pagina esiste.
       run({ id: '7c1d9e3fa5b24c08b9e6d1a4c7f30b52', startedAt: now - 22 * min, endedAt: null, running: true, outcome: 'running', source: 'both', stream: 'cron/crawler/7c1d9e3fa5b24c08b9e6d1a4c7f30b52' }),
       // Finita "bene" per ECS (exit 0) ma con errori nei log: la card sarebbe verde, la run no.
-      run({ id: '2b8f47ac91d3405e8f7c2a6b0d94e138', startedAt: now - 1500 * min, endedAt: now - 1443 * min, running: false, exitCode: 0, outcome: 'failed', stream: 'cron/crawler/2b8f47ac91d3405e8f7c2a6b0d94e138' }),
+      run({ id: '2b8f47ac91d3405e8f7c2a6b0d94e138', startedAt: now - 1380 * min, endedAt: now - 1323 * min, running: false, exitCode: 0, outcome: 'failed', stream: 'cron/crawler/2b8f47ac91d3405e8f7c2a6b0d94e138' }),
       // Uccisa per memoria: il log non lo dice, l'API ECS sì. Ecco perché servono due sorgenti.
       run({ id: 'f0a3c85d7e19426bb2d8f60a1c53e947', startedAt: now - 2940 * min, endedAt: now - 2902 * min, running: false, exitCode: 137, stopCode: 'EssentialContainerExited', stopReason: 'OutOfMemoryError: Container killed due to memory usage', outcome: 'failed', source: 'both', stream: 'cron/crawler/f0a3c85d7e19426bb2d8f60a1c53e947' }),
       run({ id: 'a5e2708c4b6d41f9ae30c8b52d71f064', startedAt: now - 4380 * min, endedAt: now - 4322 * min, running: false, exitCode: 0, outcome: 'ok', stream: 'cron/crawler/a5e2708c4b6d41f9ae30c8b52d71f064' }),
@@ -2064,7 +2074,7 @@ export function demoStoricoDeploy(giorni = 30, ora = Date.now()) {
   const SERVIZI = [
     { s: 'backend', build: 260, deploy: 150, ci: 540 },
     { s: 'frontend', build: 140, deploy: 70, ci: 300 },
-    { s: 'agentic-chat', build: 200, deploy: 120, ci: 420 },
+    { s: 'assistant-api', build: 200, deploy: 120, ci: 420 },
     { s: 'search-api', build: 110, deploy: 90, ci: 240 },
     { s: 'billing-worker', build: 80, deploy: 60, ci: 180 },
   ]
@@ -2192,7 +2202,7 @@ export function demoStoricoCron(giorni = 7, ora = Date.now(), tz = null) {
   ]
   const ecs = [
     // Da nove giorni ci mette la meta' in piu': il «quale cron ci mette di piu'» lo deve far vedere.
-    { c: cron({ name: 'catalog-crawler', type: 'ecs-scheduled', account: 'prod', scheduleExpr: 'cron(0 3 * * ? *)', scheduleTz: 'Europe/Rome' }), durata: 38 * MIN, lento: 1.5 },
+    { c: cron({ name: 'catalog-crawler', type: 'ecs-scheduled', account: 'prod', scheduleExpr: 'cron(0 3 * * ? *)', scheduleTz: 'Europe/Rome' }), durata: 38 * MIN, lento: 1.5, fallitaUltima: true },
     { c: cron({ name: 'search-reindex', type: 'ecs-scheduled', account: 'prod', scheduleExpr: 'cron(30 1 * * ? *)', scheduleTz: 'Europe/Rome' }), durata: 21 * MIN },
     { c: cron({ name: 'nightly-export', type: 'ecs-scheduled', account: 'prod', scheduleExpr: 'cron(0 */6 * * ? *)' }), durata: 6 * MIN },
     // Una notte, quattro giorni fa, non e' partito.
@@ -2258,6 +2268,12 @@ export function demoStoricoCron(giorni = 7, ora = Date.now(), tz = null) {
     const corse = runsFromStreams(streams, { streamPrefix: 'cron', container: 'job', since: g.inizio }).map((r) =>
       ora - r.endedAt < 2 * 3_600_000 ? r : { ...r, esito: caso(r.startedAt, 300 + k) < 0.06 ? 'ko' : 'ok' },
     )
+    // L'ultima corsa finita del crawler e' quella fallita che si vede nell'elenco dei cron: le due viste
+    // raccontano lo stesso cron, e la home deve trovarcelo.
+    if (e.fallitaUltima) {
+      const ultima = corse.filter((r) => r.esito).sort((a, b) => b.startedAt - a.startedAt)[0]
+      if (ultima) ultima.esito = 'ko'
+    }
     righe.push(rigaEcs(e.c, corse, g, { ora }))
   })
   return rispostaStorico({ giorni, g, righe, account: { prod: { label: ACC.prod.label }, staging: { label: ACC.staging.label } } })

@@ -4,15 +4,15 @@
 import { MONO, SURFACE } from './theme.js'
 
 export const LEVEL_COLOR = {
-  error: '#ff4d4f',
-  fatal: '#ff4d4f',
-  critical: '#ff4d4f',
-  err: '#ff4d4f',
-  warn: '#faad14',
-  warning: '#faad14',
-  info: '#52c41a',
-  debug: '#8c8c8c',
-  trace: '#8c8c8c',
+  error: 'var(--crit)',
+  fatal: 'var(--crit)',
+  critical: 'var(--crit)',
+  err: 'var(--crit)',
+  warn: 'var(--warn)',
+  warning: 'var(--warn)',
+  info: 'var(--ok)',
+  debug: 'var(--off)',
+  trace: 'var(--off)',
 }
 
 // Prova a interpretare un evento come log JSON strutturato → { level, msg }. Altrimenti riga grezza.
@@ -65,7 +65,7 @@ export function LogLines({ events = [], prefix = null, maxHeight = '58vh' }) {
         const level = p.level || String(e.level ?? '').toLowerCase()
         const kind = level ? '' : lineKind(p.msg)
         const msgStyle =
-          kind === 'error' ? { color: '#ff4d4f', fontWeight: 600 } : kind === 'frame' ? { opacity: 0.45 } : undefined
+          kind === 'error' ? { color: 'var(--crit)', fontWeight: 600 } : kind === 'frame' ? { opacity: 0.45 } : undefined
         return (
           <div
             key={i}

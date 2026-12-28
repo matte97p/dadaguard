@@ -13,7 +13,6 @@
 // soglie qui dentro sono decisioni di prodotto, non dettagli.
 
 import { compactBuildReason } from './format.js'
-import { familyPrefixes, splitFamily } from './serviceName.js'
 import { kpiAndamento, livelloErrori } from '../shared/serviziSerie.js'
 import { unisciConti, tabellaServizi } from '../shared/spesaSerie.js'
 import { statoRilascio } from '../shared/rilascio.js'
@@ -131,7 +130,7 @@ function deploySignals(deploys = {}, opts, t) {
         // Un riavvio respinto non è «una build fallita»: non c'era nessuna build. La parola sbagliata
         // qui manda a cercare un errore di compilazione che non esiste.
         level = 'bad'
-        detail = [t('now.restartDenied', { who: b.forcedBy ?? '—' }), compactBuildReason(b.failReason)].filter(Boolean).join(': ')
+        detail = [t('now.restartDenied', { who: b.forcedBy ?? '?' }), compactBuildReason(b.failReason)].filter(Boolean).join(': ')
       } else if (failed) {
         level = 'bad'
         detail = [b.failPhase ? t('now.deployFailedIn', { phase: b.failPhase }) : t('now.deployFailed'), compactBuildReason(b.failReason)]
@@ -139,14 +138,14 @@ function deploySignals(deploys = {}, opts, t) {
           .join(': ')
       } else if (hotfix) {
         level = 'warn'
-        detail = t('now.hotfix', { who: b.forcedBy ?? '—' })
+        detail = t('now.hotfix', { who: b.forcedBy ?? '?' })
       } else if (restart) {
         // Solo i riavvii di una PERSONA sono una notizia. Nei dati veri quasi tutti li fa CodeBuild (è il
         // deploy che chiama `update-service`) o la lambda che sincronizza i segreti: metterli qui è
         // raccontare due volte lo stesso rilascio, e spingere giù i fatti veri.
         if (b.actorKind != null && b.actorKind !== 'human') continue
         level = 'info'
-        detail = t('now.restart', { who: b.forcedBy ?? '—' })
+        detail = t('now.restart', { who: b.forcedBy ?? '?' })
       } else if (b.inProgress) {
         level = 'info'
         detail = t('now.deployRunning')
@@ -156,13 +155,15 @@ function deploySignals(deploys = {}, opts, t) {
         id: `dep:${b.id ?? `${key}:${b.service}:${b.startedAt}`}`,
         level,
         kind: restart ? 'restart' : 'deploy',
-        title: b.service ?? '—',
+        title: b.service ?? '?',
         detail,
         when: b.startedAt ?? null,
         // Il messaggio integrale non si butta: sta nel `title` della riga (e nella pagina Deploy). Chi
         // vuole il comando che è morto lo trova; chi legge l'elenco non se lo trova addosso.
         full: b.failReason ?? null,
         to: `/deploy?service=${encodeURIComponent(b.service ?? '')}`,
+        // Dove si legge perche' si e' fermata: i log della build, senza passare da un'altra pagina.
+        link: failed && !restart ? b.logsUrl ?? b.deployUrl ?? null : null,
         accountKey: key,
         accountLabel: acc?.label ?? key,
         // Le durate delle ultime build di quel servizio, dalla piu' vecchia: si vede se e' una build
@@ -187,7 +188,7 @@ function wafSignals(waf, t) {
       level: 'warn',
       kind: 'waf',
       title: z.zone,
-      detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(' — '),
+      detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(': '),
       when: null, // aggregato sulla finestra: non c'è un istante da mostrare
       to: '/sicurezza',
       accountKey: 'cloudflare',
@@ -269,6 +270,7 @@ function alarmSignals(alarmi = [], t) {
     full: a.motivo ?? null,
     when: a.da ?? null,
     to: null,
+    link: a.region && a.nome ? `https://${a.region}.console.aws.amazon.com/cloudwatch/home?region=${a.region}#alarmsV2:alarm/${encodeURIComponent(a.nome)}` : null,
     accountKey: a.account ?? null,
     accountLabel: a.accountLabel ?? null,
   }))
@@ -334,7 +336,12 @@ function cronSignals(storico, { now }, t) {
       saltate += sa
       if (f || sa) ultima = storico.inizio + i * storico.passoMs
     })
-    if (rilascio === 'verificato') fallite = 0
+    // Ripreso da solo: in una fascia dopo l'ultima fallita ha girato e nessuna corsa e' andata male. Senza, un
+    // cron che parte migliaia di volte restava rosso un giorno intero per una corsa storta di stanotte. Quella
+    // corsa si vede in «Tempo». Dentro la stessa fascia non si sa chi e' venuto dopo: resta rosso.
+    const ultimaFallita = (c.fallite ?? []).findLastIndex((n) => n > 0)
+    const ripreso = (c.riuscite ?? []).some((n, i) => i > ultimaFallita && n > 0)
+    if (rilascio === 'verificato' || ripreso) fallite = 0
     if (!fallite && !saltate) continue
     const fixed = fallite > 0 && rilascio === 'rilasciato'
     // Schedule SPENTO (lo stato che EventBridge restituisce, `acceso` dello storico) e corse lo stesso:
@@ -549,9 +556,8 @@ function serieServizio(sig, services = [], web = null) {
   return alb?.p50?.some((v) => v != null) ? alb.p50 : null
 }
 
-// L'AREA di un segnale, per le tessere di «Solo da sistemare»: dove guardare, nelle parole delle
-// pagine. Un segnale di servizio va con il suo tipo solo quando e' un servizio web; il resto e' «servizi».
-export const AREE = ['servizi', 'deploy', 'cron', 'web', 'spesa', 'sicurezza']
+// L'AREA di un segnale: dove guardare, nelle parole delle pagine. Alla home serve per tenere la spesa
+// fuori dai guasti.
 export function areaDi(sig) {
   const k = sig?.kind
   if (k === 'deploy' || k === 'slow-build' || k === 'restart') return 'deploy'
@@ -562,44 +568,9 @@ export function areaDi(sig) {
   return 'servizi'
 }
 
-// Quanti per area e per livello, nell'ordine delle aree. Puro/testabile.
-export function contaPerArea(righe = []) {
-  const out = Object.fromEntries(AREE.map((a) => [a, { crit: 0, warn: 0 }]))
-  for (const r of righe) {
-    const a = out[areaDi(r)]
-    if (r.livello === 'crit') a.crit++
-    else if (r.livello === 'warn') a.warn++
-  }
-  return out
-}
-
 // Quanti per livello, per la banda in cima. Puro/testabile.
 export function countByLevel(signals = []) {
   const n = { crit: 0, bad: 0, warn: 0, fixed: 0, info: 0 }
   for (const s of signals) if (s.level in n) n[s.level] += 1
   return n
-}
-
-// Teste di famiglia delle righe di «Adesso», per account: le stesse regole della lista dei servizi
-// (familyPrefixes), applicate ai titoli. Mescolando gli account il prefisso comune si riduce al minimo
-// e la testa non compatta più niente. I modelli Bedrock hanno un nome parlante e restano fuori dal
-// conteggio, come nella lista dei servizi.
-export function famiglieDelleRighe(righe = []) {
-  const perAccount = new Map()
-  for (const r of righe) {
-    if (r?.servizio?.type === 'bedrock') continue
-    const k = r?.accountKey ?? '-'
-    if (!perAccount.has(k)) perAccount.set(k, [])
-    perAccount.get(k).push(String(r?.title ?? ''))
-  }
-  for (const [k, titoli] of perAccount) perAccount.set(k, familyPrefixes(titoli))
-  return perAccount
-}
-
-// Il titolo di una riga diviso in { famiglia, coda }; senza famiglia la coda è il titolo intero.
-export function nomeDivisoInFamiglia(riga, famiglie) {
-  const titolo = String(riga?.title ?? '')
-  if (riga?.servizio?.type === 'bedrock') return { famiglia: null, coda: titolo }
-  const { family, tail } = splitFamily(titolo, famiglie?.get(riga?.accountKey ?? '-'))
-  return { famiglia: family, coda: tail }
 }

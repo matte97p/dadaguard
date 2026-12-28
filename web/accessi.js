@@ -11,6 +11,8 @@
 //
 // Tutto puro: nessun React, nessuna fetch, nessuna data «adesso» letta da dentro.
 
+import { fmtMs } from './format.js'
+
 // Chi ha un problema, per ciascuna delle tre liste. Sono le stesse funzioni che decidono il
 // pallino sull'interruttore, l'ordine delle righe e cosa resta accendendo «solo da guardare»: se
 // fossero tre copie, il pallino direbbe una cosa e il filtro un'altra.
@@ -329,4 +331,45 @@ export function passoDetto(passoMs, t = (k) => k) {
   const h = Math.round(min / 60)
   if (h < 24) return t('accessi.passo.h', { n: h })
   return t('accessi.passo.g', { n: Math.round(h / 24) })
+}
+
+// Le frasi di una voce: cosa e' successo e perche' conta. Le usano la pagina Accessi e la coda delle
+// porte aperte, cosi' lo stesso fatto non si legge in due modi.
+export function fraseAccesso(v, t = (k) => k) {
+  if (v.tipo === 'login') {
+    const titolo = v.motivo ? t('accessi.voce.login', { n: v.quante, motivo: v.motivo }) : t('accessi.voce.loginSenzaMotivo', { n: v.quante })
+    let perche = v.perTutti
+      ? t('accessi.voce.loginPerTutti', { n: v.chi.length })
+      : v.ruolo
+        ? t('accessi.voce.loginRuolo')
+        : v.fuori.length
+          ? t('accessi.voce.loginFuori', { chi: v.fuori.join(', ') })
+          : t('accessi.voce.loginPoiDentro')
+    const durata = v.prima && v.ultima && v.ultima > v.prima ? fmtMs(v.ultima - v.prima) : null
+    if (durata) perche = `${perche} ${t('accessi.voce.inTempo', { durata })}`
+    return { titolo, perche }
+  }
+  if (v.tipo === 'ssh') {
+    return {
+      titolo: t('accessi.voce.ssh', { n: v.aperte, macchina: v.macchina }),
+      perche: v.suaMacchina ? t('accessi.voce.sshSua') : v.diChi?.length ? t('accessi.voce.sshDiAltri', { di: v.diChi.join(', ') }) : t('accessi.voce.sshPerche'),
+    }
+  }
+  if (v.tipo === 'scrittura') {
+    const cosa = (v.azioni ?? []).map((a) => `${a.quante} ${a.etichetta}`).join(', ')
+    return {
+      titolo: cosa ? t('accessi.voce.scritturaCosa', { cosa, db: v.db }) : t('accessi.voce.scrittura', { n: v.quante, db: v.db }),
+      perche: [
+        v.soloStruttura ? t('accessi.voce.scritturaStruttura') : t('accessi.voce.scritturaDati'),
+        v.tabelle?.length ? t('accessi.voce.tabelle', { tabelle: v.tabelle.join(', ') }) : null,
+        v.servizio && v.servizio !== v.db ? v.servizio : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }
+  }
+  return {
+    titolo: t('accessi.voce.negato', { n: v.quante }),
+    perche: (v.negati ?? []).map((n) => t('accessi.negatoCombo', { n: n.quante, dbUser: n.dbUser, db: n.nome, servizio: n.servizio })).join(' · '),
+  }
 }

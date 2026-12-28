@@ -1,3 +1,5 @@
+import { ExportOutlined } from '@ant-design/icons'
+
 // «Apri altrove»: i link alle console che ne sanno di piu', gia' filtrati. `link`: [{ label, href,
 // nota }]. Le voci senza href si saltano: un link che non porta da nessuna parte e' peggio di nessuno.
 // Solo http(s): gli href arrivano anche da config e tag AWS, e un `javascript:` cliccato da un link
@@ -11,7 +13,7 @@ export default function ListaLink({ link = [] }) {
         <a key={l.href + l.label} href={l.href} target="_blank" rel="noopener noreferrer">
           <span>{l.label}</span>
           {l.nota && <small>{l.nota}</small>}
-          <b aria-hidden="true">↗</b>
+          <ExportOutlined aria-hidden="true" />
         </a>
       ))}
     </div>

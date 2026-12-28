@@ -1,9 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Typography } from 'antd'
 import { SyncOutlined } from '@ant-design/icons'
-import { FONT } from '../theme.js'
-
-const { Text } = Typography
 
 // Indicatore di freschezza: «aggiornato Ns fa» che scorre in tempo reale + icona che gira durante il
 // refresh in background. Rende visibile che la vista si aggiorna da sola (niente più tab fermo a uno
@@ -27,9 +23,9 @@ export default function PollStatus({ lastUpdated, refreshing, t = (k) => k }) {
   }
   if (!label) return null
   return (
-    <Text type="secondary" style={{ fontSize: FONT.small, whiteSpace: 'nowrap' }}>
+    <span className="ui-freschezza">
       <SyncOutlined spin={refreshing} style={{ marginInlineEnd: 5, opacity: 0.7 }} />
       {label}
-    </Text>
+    </span>
   )
 }

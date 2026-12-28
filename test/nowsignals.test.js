@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSignals, countByLevel, inWindow, famiglieDelleRighe, nomeDivisoInFamiglia } from '../web/nowSignals.js'
+import { buildSignals, countByLevel, inWindow } from '../web/nowSignals.js'
 
 const NOW = Date.parse('2026-08-08T12:00:00Z')
 const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString()
@@ -380,17 +380,12 @@ test('segnali delle viste Andamento: cron falliti o saltati nelle ultime 24 ore,
   assert.equal(buildSignals({ cron: null, web: { servizi: [] }, spesa: { x: { error: 'AccessDenied' } }, now }).length, 0, 'una fonte che manca non fa rumore')
 })
 
-test('aree dei problemi: ogni segnale nella sua, conti per livello; i segnali con uno storico portano la serie', async () => {
-  const { areaDi, contaPerArea, AREE } = await import('../web/nowSignals.js')
-  assert.deepEqual(AREE, ['servizi', 'deploy', 'cron', 'web', 'spesa', 'sicurezza'])
+test('aree dei problemi: ogni segnale nella sua; i segnali con uno storico portano la serie', async () => {
+  const { areaDi } = await import('../web/nowSignals.js')
   assert.equal(areaDi({ kind: 'slow-build' }), 'deploy')
   assert.equal(areaDi({ kind: 'anomaly' }), 'spesa')
   assert.equal(areaDi({ kind: 'alarm' }), 'sicurezza')
   assert.equal(areaDi({ kind: 'service' }), 'servizi')
-  const c = contaPerArea([{ kind: 'cron', livello: 'crit' }, { kind: 'cron', livello: 'warn' }, { kind: 'web', livello: 'warn' }, { kind: 'deploy', livello: 'info' }])
-  assert.deepEqual(c.cron, { crit: 1, warn: 1 })
-  assert.deepEqual(c.web, { crit: 0, warn: 1 })
-  assert.deepEqual(c.deploy, { crit: 0, warn: 0 }, 'un info non e’ un problema')
   const now = Date.parse('2026-10-21T12:00:00Z')
   const cron = { inizio: now - 4 * 6 * 3_600_000, passoMs: 6 * 3_600_000, punti: 4, crons: [{ k: 'p/x', nome: 'x', corse: [1, 1, 1, 1], fallite: [0, 1, 0, 1], saltate: [0, 0, 0, 0] }] }
   assert.deepEqual(buildSignals({ cron, now })[0].serie, [0, 1, 0, 1])
@@ -534,35 +529,12 @@ test('un allarme col tag dadaguard:severity=warn e\' da guardare; senza tag, o s
 
 // Nella lista compatta il nome sta su una riga: tagliato in fondo perdeva la coda, cioè la parte che
 // distingue una riga dall'altra quando tutte iniziano con la stessa testa.
-test('famiglia: le righe di un account con la stessa testa si dividono in testa e coda', () => {
-  const righe = [
-    { title: 'acme-prod-cron-report-settimanale', accountKey: 'prod' },
-    { title: 'acme-prod-cron-pulizia-cache', accountKey: 'prod' },
-    { title: 'acme-prod-cron-invio-avvisi', accountKey: 'prod' },
-    { title: 'acme-prod-api', accountKey: 'prod' },
-  ]
-  const famiglie = famiglieDelleRighe(righe)
-  assert.deepEqual(nomeDivisoInFamiglia(righe[0], famiglie), { famiglia: 'acme-prod-cron-', coda: 'report-settimanale' })
-  assert.deepEqual(nomeDivisoInFamiglia(righe[3], famiglie), { famiglia: 'acme-prod-', coda: 'api' })
-})
 
-test('famiglia: gli account non si mescolano, e un nome unico resta intero', () => {
-  const righe = [
-    { title: 'acme-prod-cron-a', accountKey: 'prod' },
-    { title: 'acme-prod-cron-b', accountKey: 'prod' },
-    { title: 'rossi-dev-worker', accountKey: 'dev' },
-  ]
-  const famiglie = famiglieDelleRighe(righe)
-  assert.deepEqual(nomeDivisoInFamiglia(righe[2], famiglie), { famiglia: null, coda: 'rossi-dev-worker' })
-})
-
-test('famiglia: un modello Bedrock tiene il suo nome parlante e non entra nel conteggio', () => {
-  const righe = [
-    { title: 'acme-prod-cron-a', accountKey: 'prod' },
-    { title: 'acme-prod-cron-b', accountKey: 'prod' },
-    { title: 'acme-prod-fake-model', accountKey: 'prod', servizio: { type: 'bedrock' } },
-  ]
-  const famiglie = famiglieDelleRighe(righe)
-  assert.deepEqual(nomeDivisoInFamiglia(righe[2], famiglie), { famiglia: null, coda: 'acme-prod-fake-model' })
-  assert.deepEqual(nomeDivisoInFamiglia({ title: 'senza-account' }, famiglie), { famiglia: null, coda: 'senza-account' })
+test('un cron che dopo l\'ultimo fallimento ha girato bene non e\' piu\' rosso', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z')
+  const storico = (fallite, riuscite) => ({ inizio: now - 4 * 6 * 3_600_000, passoMs: 6 * 3_600_000, punti: 4, crons: [{ k: 'p/x', nome: 'x', corse: [9, 9, 9, 9], fallite, riuscite, saltate: [0, 0, 0, 0] }] })
+  const conta = (f, r) => buildSignals({ cron: storico(f, r), now }).filter((s) => s.kind === 'cron').length
+  assert.equal(conta([0, 0, 1, 0], [9, 9, 8, 9]), 0, 'una corsa storta, poi solo riuscite')
+  assert.equal(conta([0, 0, 1, 0], [9, 9, 8, 0]), 1, 'dopo il fallimento non ha piu\' girato')
+  assert.equal(conta([0, 0, 0, 1], [9, 9, 9, 8]), 1, 'stessa fascia: non si sa chi e\' venuto dopo')
 })

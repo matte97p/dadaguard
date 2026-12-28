@@ -24,6 +24,11 @@ export function livelloTetto(pct, rosso = 90, arancio = 80) {
   return pct >= rosso ? 'crit' : pct >= arancio ? 'warn' : 'ok'
 }
 
+// Il free tier non arriva mai a rosso: finito vuol dire che quel consumo si paga, non che qualcosa si
+// ferma. La parola accanto (`parolaFree`) dice la differenza fra finito e quasi.
+export const livelloFree = (pct) => livelloTetto(pct, Infinity, 85)
+export const parolaFree = (pct) => livelloTetto(pct, 100, 85)
+
 // GET che risolve sempre: `{ dati }` oppure `{ errore }`. Ogni scheda legge piu' fonti, e una che non
 // risponde (o che il server non ha ancora, come la spesa giornaliera) non deve spegnere le altre.
 export function leggi(url) {

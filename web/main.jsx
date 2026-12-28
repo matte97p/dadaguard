@@ -4,12 +4,10 @@ import { BrowserRouter } from 'react-router-dom'
 import 'antd/dist/reset.css'
 // I caratteri arrivano dal pacchetto, non da un CDN: la dashboard gira anche dove la rete esterna
 // non c'e', e una pagina che aspetta un font da fuori parte con il testo che salta.
-import '@fontsource/instrument-sans/400.css'
-import '@fontsource/instrument-sans/500.css'
-import '@fontsource/instrument-sans/600.css'
-import '@fontsource/instrument-sans/700.css'
-import '@fontsource/jetbrains-mono/400.css'
-import '@fontsource/jetbrains-mono/500.css'
+// Atkinson Hyperlegible e' disegnato per non confondere i caratteri simili (I l 1, O 0): qui si leggono
+// nomi di servizi, commit e ARN, dove scambiarne uno porta sul servizio sbagliato.
+import '@fontsource-variable/atkinson-hyperlegible-next'
+import '@fontsource-variable/atkinson-hyperlegible-mono'
 import './app.css'
 import './ui/ui.css'
 import App from './App.jsx'

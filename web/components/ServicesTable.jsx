@@ -1,4 +1,5 @@
-import { Lista, Pill, NomeLungo } from '../ui/index.js'
+import { RightOutlined } from '@ant-design/icons'
+import { IconaTipo, Lista, Pill, NomeLungo } from '../ui/index.js'
 import { fmtMs, fmtSchedule } from '../format.js'
 import {
   prettyBedrock,
@@ -11,29 +12,36 @@ import {
   distintivo,
 } from '../serviceName.js'
 import { livelloServizio, ownerServizio, teamServizio, rangoLivello } from '../adattatori.js'
-import { SIGLA, controlliDi, cosaSuccede, altriProblemi } from '../servizi.js'
+import { cosaSuccede, altriProblemi } from '../servizi.js'
+import { fraseControllo } from '../casi.js'
+import { maiuscola } from './CosaSuccede.jsx'
 import { latencyOf } from './signals.jsx'
 import './servizi.css'
 
 // La lista della flotta: una riga per servizio, come nel resto della nuova interfaccia. Una riga
-// dice in quest'ordine com'e' messo, cos'e', cosa succede, a chi tocca, come vanno i controlli e
-// quanto ci mette. Il dettaglio (controlli spiegati, cosa fare, log, link) sta nel pannello, che si
+// dice in quest'ordine com'e' messo, cos'e', cosa succede e a chi tocca. Il dettaglio (controlli e latenza
+// uno per uno, cosa fare, log, link) sta nel pannello, che si
 // apre con un clic su tutta la riga: il bersaglio grande e' meta' del lavoro su una lista densa.
 //
 // Nomi DUPLICATI, e non solo fra account (`backend` esiste in staging e in produzione): anche dentro
 // un account, dove una ECS e il suo ALB portano lo stesso nome. La chiave di riga e' `serviceKey`,
 // l'identita' della risorsa, mai il nome: due righe con la stessa chiave lasciano righe fantasma.
 
-// Etichetta della pillola: sui problemi il controllo colpevole («Non risponde», «Allarme»), che e'
-// la prima cosa che si vuole sapere; altrove il livello a parole.
-export function etichettaServizio(s, t) {
-  const l = livelloServizio(s)
-  if ((l === 'crit' || l === 'warn') && s.cause) {
-    const k = `svc.causa.${s.cause}`
-    const v = t(k)
-    if (v !== k) return v
-  }
-  return t(`home.liv.${l}`)
+// Cosa succede a un servizio, con le parole della home: prima la frase semplice («Non risponde»), poi il
+// dettaglio del controllo. La pillola dice solo quanto e' grave: prima portava il nome del controllo
+// («Esecuzione»), e la stessa cosa aveva due nomi in due pagine.
+export function CosaServizio({ s, t }) {
+  const livello = livelloServizio(s)
+  const testo = cosaSuccede(s)
+  const altri = altriProblemi(s)
+  if (livello !== 'crit' && livello !== 'warn') return <span className="ui-what">{testo ?? <span className="ui-faint">{t('svc.nienteDaDire')}</span>}</span>
+  return (
+    <span className="ui-what sv-succede">
+      <b className={`sv-frase-${livello}`}>{t(`frase.${fraseControllo(s.cause, livello, { schedulato: s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule), tipo: s.type })}`)}</b>
+      {testo && <span className="ui-hint">{maiuscola(testo)}</span>}
+      {altri > 0 && <span className="ui-hint">{t('svc.altriControlli', { n: altri })}</span>}
+    </span>
+  )
 }
 
 // Ordine: dal piu' grave, poi per nome. I problemi si vedono senza scorrere.
@@ -104,8 +112,6 @@ export default function ServicesTable({ services, onOpen, t }) {
           t('svc.col.servizio'),
           t('svc.col.cosa'),
           t('svc.col.diChi'),
-          t('svc.col.controlli'),
-          t('svc.col.latenza'),
           '',
         ]}
         vuoto={t('svc.vuoto')}
@@ -116,9 +122,6 @@ export default function ServicesTable({ services, onOpen, t }) {
           const sotto = [s.account?.label, tipoLabel(s.type, t), ambigue.has(chiaveVisibile(s)) ? distintivo(s) : null, cadenza]
             .filter(Boolean)
             .join(' · ')
-          const altri = altriProblemi(s)
-          const controlli = controlliDi(s)
-          const lat = latenzaTesto(s, t)
           return (
             <button
               key={serviceKey(s)}
@@ -127,33 +130,19 @@ export default function ServicesTable({ services, onOpen, t }) {
               data-service={s.name}
               onClick={() => onOpen?.(s)}
             >
-              <Pill livello={livello}>{etichettaServizio(s, t)}</Pill>
+              <Pill livello={livello}>{t(`home.liv.${livello}`)}</Pill>
               <span className="ui-nm">
-                <span className="ui-kicon">{SIGLA[s.type] ?? '·'}</span>
+                <IconaTipo tipo={s.type} />
                 <span className="ui-name">
                   <NomeServizio s={s} famiglie={famiglie.get(s.account?.key ?? '-')} t={t} />
                   {sotto && <small>{sotto}</small>}
                 </span>
               </span>
-              <span className="ui-what">
-                {cosaSuccede(s) ?? <span className="ui-faint">{t('svc.nienteDaDire')}</span>}
-                {altri > 0 && <span className="ui-hint">{t('svc.altriControlli', { n: altri })}</span>}
-              </span>
+              <CosaServizio s={s} t={t} />
               <span className="ui-who">
                 <b>{teamServizio(s) ?? t(`home.owner.${ownerServizio(s)}`)}</b>
               </span>
-              <span
-                className="sv-checks"
-                title={controlli.map((c) => `${t(`svc.ck.${c.chiave}`)}: ${t(`home.liv.${c.livello}`)}`).join('\n')}
-              >
-                {controlli.map((c) => (
-                  <i key={c.chiave} className={`ui-bg-${c.livello}`} />
-                ))}
-              </span>
-              <span className="ui-mono ui-mute sv-lat">
-                {livello === 'off' && !lat ? <span className="ui-faint">{t('home.liv.off').toLowerCase()}</span> : (lat ?? '')}
-              </span>
-              <span className="ui-go">›</span>
+              <RightOutlined className="ui-go" aria-hidden="true" />
             </button>
           )
         })}

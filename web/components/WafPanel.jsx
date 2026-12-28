@@ -42,10 +42,12 @@ function ZoneCard({ z, t }) {
   }
   const max = Math.max(0, ...(z.rules ?? []).map((r) => r.count))
   return (
-    // data-view: ancora per il video demo, vedi pageKit.jsx.
+    // data-view: ancora per il video demo (demowright.story.js), che si aggancia solo al CSS.
     <Card data-view="waf" titolo={z.zone}>
       {/* Le due cifre stanno vicine e NON si sommano, ed è il punto: mettere una regola in `log` non
           impedisce a un'altra di bloccare. La nota sotto lo dice per intero. */}
+      <div className="waf-zona">
+      <div className="waf-cifre">
       <div className="ui-stats">
         <div className="ui-stat">
           <b className={z.blocked ? 'ui-t-crit' : undefined}>{z.blocked.toLocaleString()}</b>
@@ -59,13 +61,15 @@ function ZoneCard({ z, t }) {
       <span className="ui-faint" style={{ fontSize: 12.5 }}>
         {t('waf.nonSiSommano')}
       </span>
+      </div>
       {z.rules?.length > 0 && (
-        <Lista griglia={GRIGLIA_REGOLE} grigliaMobile={GRIGLIA_REGOLE_M}>
+        <Lista nuda griglia={GRIGLIA_REGOLE} grigliaMobile={GRIGLIA_REGOLE_M}>
           {z.rules.map((r, i) => (
             <RuleRow key={`${r.ruleId}:${r.action}:${i}`} r={r} max={max} t={t} />
           ))}
         </Lista>
       )}
+      </div>
     </Card>
   )
 }
@@ -95,7 +99,7 @@ export default function WafPanel({ t = (k) => k }) {
   }, [])
 
   // Integrazione spenta (nessun token Cloudflare): nessuna sezione, nessun rumore.
-  if (!data || data.disabled) return error ? <div className="ui-readwarn">{error}</div> : null
+  if (!data || data.disabled) return error ? <div className="ui-readwarn">{t('nonLetto.waf')}: {error}</div> : null
 
   const zones = data.zones ?? []
   // Le zone senza dataset (domini parcheggiati su piano Free) NON sono un guasto e non diventano card:
@@ -108,12 +112,12 @@ export default function WafPanel({ t = (k) => k }) {
 
   return (
     <Sezione titolo={t('waf.title', { h: data.hours })} sotto={t('waf.desc')}>
-      {data.error && <div className="ui-readwarn">{data.error}</div>}
+      {data.error && <div className="ui-readwarn">{t('nonLetto.waf')}: {data.error}</div>}
       {hit.length === 0 && !data.error && (
         <Lista vuoto={t('waf.noBlocks')}>{[]}</Lista>
       )}
       {hit.length > 0 && (
-        <div className="ui-hero">
+        <div className="ui-hero" style={{ '--ui-hero-cols': 'repeat(auto-fit, minmax(min(460px, 100%), 1fr))' }}>
           {hit.map((z) => (
             <ZoneCard key={z.zoneId ?? z.zone} z={z} t={t} />
           ))}

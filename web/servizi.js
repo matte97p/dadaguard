@@ -7,23 +7,6 @@ import { asList, matchesAny, corrispondeNome } from './filters.js'
 import { countByStatus } from './format.js'
 import { displayName } from './serviceName.js'
 
-// Sigla del tipo nella casellina accanto al nome: dice DA DOVE arriva la riga prima di leggerla.
-export const SIGLA = {
-  lambda: 'λ',
-  ecs: 'ECS',
-  'ecs-scheduled': '⏱',
-  'cloudflare-worker': 'CF',
-  acm: 'TLS',
-  s3: 'S3',
-  rds: 'DB',
-  kinesis: 'KIN',
-  sfn: 'SFN',
-  ec2: 'EC2',
-  alb: 'ALB',
-  elasticache: 'RED',
-  bedrock: 'AI',
-}
-
 // I controlli, nell'ordine in cui si leggono: prima se risponde, poi se gira il codice giusto, poi
 // come gira, poi quello che sta intorno. Le chiavi sono quelle di `checks` del server.
 export const CONTROLLI = ['liveness', 'version', 'runtime', 'secrets', 'drift', 'security', 'alarms', 'backups']
@@ -229,4 +212,20 @@ export function diChi(s) {
   const slack = s?.slack ?? null
   const runbook = s?.runbook ?? null
   return team || slack || runbook ? { team, slack, runbook } : null
+}
+
+// Una riga di log scritta in JSON, ridotta a quello che si legge: livello e messaggio. Il resto (id,
+// codici, durate) sta nella scheda Log, che la mostra intera. Una riga che non e' JSON resta com'e'.
+export function rigaLeggibile(messaggio) {
+  const testo = String(messaggio ?? '').trim()
+  if (!testo.startsWith('{')) return testo
+  try {
+    const o = JSON.parse(testo)
+    const frase = o.msg ?? o.message ?? o.error?.message ?? o.error
+    if (typeof frase !== 'string' || !frase) return testo
+    const livello = o.level ?? o.levelname ?? o.severity
+    return typeof livello === 'string' ? `${livello.toUpperCase()} ${frase}` : frase
+  } catch {
+    return testo
+  }
 }

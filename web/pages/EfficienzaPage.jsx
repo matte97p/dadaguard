@@ -1,31 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Verdetto, Tabs } from '../ui/index.js'
+import { Verdetto, NonLetto, Tabs, Pill } from '../ui/index.js'
 import { usePoll } from '../usePoll.js'
 import PollStatus from '../components/PollStatus.jsx'
 import Loading from '../components/Loading.jsx'
 import { soldi, leggi } from './spesaKit.js'
+import { fraseLeva } from '../recupero.js'
 import {
-  COME,
   LENTI,
-  PREDEFINITO,
-  RISCHI,
   SENZA_SQUADRA,
-  VISTE_PRONTE,
   fattoreNetto,
   ultimoMeseChiuso,
   filtra,
-  filtriAttivi,
   importo,
   queryDaStato,
-  salvaViste,
-  partenza,
   semaforo,
   squadreDisponibili,
   statoDaQuery,
-  statoVista,
-  vistaAttiva,
-  vistePersonali,
 } from '../efficienza.js'
 import './efficienza.css'
 
@@ -42,31 +33,10 @@ function Segmenti({ id, valore, opzioni, onCambia, etichetta }) {
   return (
     <div className="eff-campo">
       <span className="eff-et" id={`${id}-et`}>{etichetta}</span>
-      <div className="eff-seg" role="group" aria-labelledby={`${id}-et`}>
+      <div className="ui-seg" role="group" aria-labelledby={`${id}-et`}>
         {opzioni.map((o) => (
           <button key={o.v} type="button" aria-pressed={valore === o.v} onClick={() => onCambia(o.v)}>
             {o.l}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Chips({ id, valori, scelti, onCambia, etichetta, testo }) {
-  return (
-    <div className="eff-campo">
-      <span className="eff-et" id={`${id}-et`}>{etichetta}</span>
-      <div className="eff-chips" role="group" aria-labelledby={`${id}-et`}>
-        {valori.map((v) => (
-          <button
-            key={v}
-            type="button"
-            className="eff-chip"
-            aria-pressed={scelti.includes(v)}
-            onClick={() => onCambia(scelti.includes(v) ? scelti.filter((x) => x !== v) : [...scelti, v])}
-          >
-            {testo(v)}
           </button>
         ))}
       </div>
@@ -83,21 +53,6 @@ function Barra({ parti, max }) {
     </span>
   )
 }
-
-function Uso({ pct }) {
-  if (pct == null) return <span className="eff-ignoto">-</span>
-  return (
-    <span className={`eff-uso ${pct < 30 ? 'basso' : pct >= 80 ? 'alto' : ''}`}>
-      <span className="eff-uso-traccia">
-        <i style={{ width: `${Math.min(100, pct)}%` }} />
-      </span>
-      {Math.round(pct)}%
-    </span>
-  )
-}
-
-const vcpu = (cpu) => (cpu == null ? '-' : `${(cpu / 1024).toLocaleString(undefined, { maximumFractionDigits: 2 })} vCPU`)
-const gb = (mem) => (mem == null ? '-' : `${(mem / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`)
 
 // Un grafico solo per riga, ora per ora sulle ultime due settimane: CPU e memoria (il massimo di ogni
 // ora) con la zona «al limite» oltre l'80%, e sotto le copie accese a gradini. Passando il mouse si legge
@@ -284,20 +239,6 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
   const ultimo = useMemo(() => ultimoMeseChiuso(trend), [trend])
 
   const [soloDaGuardare, setSoloDaGuardare] = useState(true)
-  const [personali, setPersonali] = useState(() => vistePersonali())
-  const viste = useMemo(() => [...VISTE_PRONTE.map((v) => ({ ...v, nome: t(`eff.vista.${v.key}`) })), ...personali.map((v) => ({ ...v, stato: statoDaQuery(v.query) }))], [personali, t])
-  const attiva = vistaAttiva(stato, viste)
-  const salva = () => {
-    const nome = t('eff.vista.nuova', { n: personali.length + 1 })
-    const nuove = [...personali, { key: `p${Date.now()}`, nome, query: queryDaStato(stato) }]
-    setPersonali(nuove)
-    salvaViste(nuove)
-  }
-  const togliVista = (key) => {
-    const nuove = personali.filter((v) => v.key !== key)
-    setPersonali(nuove)
-    salvaViste(nuove)
-  }
 
   const f = useMemo(() => filtra(data, stato, accountFilter), [data, stato, accountFilter])
   const squadre = useMemo(() => squadreDisponibili(data), [data])
@@ -306,17 +247,21 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
   const per = t(stato.importi === 'anno' ? 'eff.per.anno' : 'eff.per.mese')
   const nomeMese = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-  if (loading && !data) return <Loading />
-  if (error && !data) return <div className="eff-errore">{t('eff.errore', { e: error })}</div>
+  if (!data)
+    return (
+      <div className="eff">
+        {error ? <NonLetto cosa="efficienza" errore={error} t={t} /> : <Verdetto resto={t('eff.v.attesa')} />}
+        {loading && !error && <Loading />}
+      </div>
+    )
 
   const avvisi = Object.entries(data?.accounts ?? {}).flatMap(([k, a]) => (a.avvisi ?? []).map((x) => ({ ...x, account: a.label ?? k })))
   const sem = semaforo(f)
-  const par = partenza(f, sem)
 
   const nomeCompleto = (r) => `${r.nome} (${data?.accounts?.[r.account]?.label ?? r.account})`
   const voce = (key, { tag, titolo, ora, fare, cifra, cifraEt }) => (
     <li key={key} className="eff-voce">
-      <span className={`eff-tag eff-tag-${tag}`}>{t(`eff.par.${tag}`)}</span>
+      <Pill livello={tag === 'rischio' ? 'warn' : 'ok'}>{t(`eff.par.${tag}`)}</Pill>
       <span className="eff-par-testo">
         <b>{titolo}</b>
         <span>{ora}</span>
@@ -348,20 +293,13 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
       cifra: usd(r.risparmio ?? r.usdMese),
       cifraEt: t(r.risparmio != null ? 'eff.card.recuperi' : 'eff.card.costaOggi', { per }),
     })
-  const schedaLeva = (l) => {
-    const d = l.dati ?? {}
-    const s = `${l.oggetto} (${data?.accounts?.[l.account]?.label ?? l.account})`
-    const comune = { tag: 'risparmio', cifra: usd(l.usdMese), cifraEt: t('eff.card.recuperi', { per }) }
-    const dimensioni = d.da && d.a && typeof d.da === 'object' ? { da: `${vcpu(d.da.cpu)} · ${gb(d.da.memMb)}`, a: `${vcpu(d.a.cpu)} · ${gb(d.a.memMb)}` } : { da: d.da, a: d.a }
-    const x = { s, n: d.minimo ?? d.n ?? d.servizi ?? d.repliche ?? 2, ore: d.oreFerme, gb: (d.gb ?? 0).toFixed(1), cpu: Math.round(d.cpuP95 ?? 0), mem: Math.round(d.memP95 ?? 0), memLibera: Math.round(d.memLiberaMin ?? 0), a: data?.accounts?.[l.account]?.label ?? l.account, ...dimensioni }
-    const tipo = ['taglia', 'minimo', 'spot', 'orari', 'indici', 'morte', 'rds-taglia'].includes(l.tipo) ? l.tipo : 'altro'
-    return voce(`l:${l.account}:${l.tipo}:${l.oggetto}`, {
-      ...comune,
-      titolo: t(`eff.card.leva.${tipo}.titolo`, x),
-      ora: t(`eff.card.leva.${tipo}.ora`, x),
-      fare: t(`eff.card.leva.${tipo}.fare`, x),
+  const schedaLeva = (l) =>
+    voce(`l:${l.account}:${l.tipo}:${l.oggetto}`, {
+      tag: 'risparmio',
+      cifra: usd(l.usdMese),
+      cifraEt: t('eff.card.recuperi', { per }),
+      ...fraseLeva(l, { conto: data?.accounts?.[l.account]?.label ?? l.account, t }),
     })
-  }
   const leveOrdinate = [...f.leve].sort((a, b) => b.usdMese - a.usdMese)
   const vociPartenza = [...sem.tappo.slice(0, 3).map(schedaRischio), ...leveOrdinate.map(schedaLeva)]
   const avvisiN = avvisi.reduce((a, x) => a + (x.n ?? 0), 0)
@@ -374,7 +312,7 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
           {r.taglia ? ` · ${r.taglia}` : ''}
         </small>
       </span>
-      <span className={`eff-stato eff-stato-${r.stato}`}>{t(`eff.stato.${r.stato}`)}</span>
+      <Pill livello={{ tappo: 'warn', spreco: 'info', sano: 'ok' }[r.stato] ?? 'off'}>{t(`eff.stato.${r.stato}`)}</Pill>
       <GraficoUso r={r} t={t} lang={lang} />
       <span className="eff-costo">
         <b>{usd(r.usdMese)}</b>
@@ -390,21 +328,22 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
     </li>
   )
 
+  const fresco = <PollStatus lastUpdated={lastUpdated} refreshing={refreshing} t={t} />
+
   return (
     <div className="eff">
-      <div className="eff-testa">
-        {stato.lente === 'squadra' ? (
-          <Verdetto forte={t('eff.verdetto.spesa', { usd: usd(f.base), per })} dettaglio={t(stato.prezzo === 'netto' ? 'eff.verdetto.netto' : 'eff.verdetto.listino')} />
-        ) : (
-          <Verdetto
-            livello={par.rischi.length ? 'crit' : par.risparmi.length ? 'ok' : undefined}
-            forte={par.rischi.length + par.risparmi.length ? t('eff.par.forte', { n: par.rischi.length + par.risparmi.length }) : t('eff.verdetto.niente')}
-            resto={par.rischi.length + par.risparmi.length ? ` ${t('eff.par.resto', { r: par.rischi.length, usd: usd(par.usd), per })}` : ''}
-            dettaglio={t(stato.prezzo === 'netto' ? 'eff.verdetto.netto' : 'eff.verdetto.listino')}
-          />
-        )}
-        <PollStatus lastUpdated={lastUpdated} refreshing={refreshing} onRefresh={refresh} t={t} />
-      </div>
+      {stato.lente === 'squadra' ? (
+        <Verdetto forte={t('eff.verdetto.spesa', { usd: usd(f.base), per })} dettaglio={t(stato.prezzo === 'netto' ? 'eff.verdetto.netto' : 'eff.verdetto.listino')} extra={fresco} />
+      ) : (
+        <Verdetto
+          // Un servizio al limite e' un rischio, non un guasto: ambra.
+          livello={sem.tappo.length ? 'warn' : f.recuperabile > 0 ? 'ok' : undefined}
+          forte={f.recuperabile > 0 ? t('eff.v.recuperi', { usd: usd(f.recuperabile), per }) : sem.tappo.length ? t('eff.v.alLimite', { n: sem.tappo.length }) : t('eff.verdetto.niente')}
+          resto={f.recuperabile > 0 && sem.tappo.length ? `, ${t('eff.v.alLimite', { n: sem.tappo.length })}` : ''}
+          dettaglio={t(stato.prezzo === 'netto' ? 'eff.verdetto.netto' : 'eff.verdetto.listino')}
+          extra={fresco}
+        />
+      )}
 
       <div className="eff-opzioni">
         <Segmenti id="eff-risorsa" etichetta={t('eff.f.risorsa')} valore={stato.risorsa} onCambia={(v) => cambia({ risorsa: v })} opzioni={[{ v: '', l: t('eff.f.risorsa.tutto') }, { v: 'ecs', l: t('eff.f.risorsa.ecs') }, { v: 'rds', l: t('eff.f.risorsa.rds') }]} />
@@ -419,9 +358,7 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
         </p>
       )}
 
-      <div className="eff-lenti">
-        <Tabs voci={LENTI.map((k) => ({ key: k, label: t(`eff.lente.${k}`) }))} attiva={stato.lente} onCambia={(k) => cambia({ lente: k })} />
-      </div>
+      <Tabs voci={LENTI.map((k) => ({ key: k, label: t(`eff.lente.${k}`) }))} attiva={stato.lente} onCambia={(k) => cambia({ lente: k })} />
       <p className="eff-domanda">{t(`eff.lente.sub.${stato.lente}`, { per })}</p>
 
       {stato.lente === 'risparmio' && <Elenco voci={vociPartenza} t={t} vuoto={t('eff.verdetto.niente')} />}

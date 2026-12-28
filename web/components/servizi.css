@@ -1,17 +1,15 @@
 /* Pagina Servizi e pannello del servizio: solo i pezzi che web/ui non ha ancora (campo di ricerca,
    barretta dei controlli, coppie etichetta/valore, righe di log). Tutto a token, cosi' segue il tema. */
-
-.sv-tools {
+.sv-barra {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
-  margin: 4px 0 12px;
 }
 .sv-search {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 200px;
-  max-width: 360px;
+  max-width: 340px;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 6px;
@@ -19,35 +17,26 @@
   color: var(--ink);
   font: inherit;
 }
-/* Le tendine dei filtri (FilterBar): su Servizi sotto i chip, su Spesa e Limiti in cima alla pagina. */
+/* Le tendine dei filtri (FilterBar), accanto alla ricerca. */
 .sv-filtri {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin: 0 0 14px;
 }
-.ui-tabs + .sv-filtri {
-  margin-top: 12px;
-}
-/* Il bottone che apre le tendine esiste solo sul telefono: sopra i 720px sono sempre aperte. */
+/* Le tendine stanno dietro un bottone: servono di rado, e sette in fila erano la prima cosa da leggere. */
 .sv-filtri-btn {
+  display: inline-flex;
+  color: var(--ink);
+}
+.sv-filtri-btn[aria-expanded='true'] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.sv-filtri:not(.sv-filtri-aperti) {
   display: none;
 }
 @media (max-width: 720px) {
-  .sv-filtri-btn {
-    display: inline-flex;
-    color: var(--ink);
-  }
-  .sv-filtri-btn[aria-expanded='true'] {
-    border-color: var(--brand);
-    color: var(--brand);
-  }
-  /* Solo quelle di Servizi si chiudono (le riconosce `data-view`): su Spesa e Limiti sono una o due
-     e non c'e' un bottone per riaprirle. */
-  .sv-filtri[data-view='filtri-servizi']:not(.sv-filtri-aperti) {
-    display: none;
-  }
   /* Due per riga: con la larghezza minima di ognuna, sette tendine su un telefono andavano a capo a
      caso, una lunga e una corta, e l'ultima restava sola in mezzo alla riga. */
   .sv-filtri .ant-select {
@@ -81,7 +70,7 @@
 }
 .sv-logs {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--hover);
@@ -122,12 +111,12 @@
   align-items: center;
   justify-content: space-between;
 }
-/* La riga di un servizio: stato, nome, cosa succede, di chi, controlli, latenza, freccia. */
+/* La riga di un servizio: stato, nome, cosa succede, di chi, freccia. */
 .ui-row.sv-row,
 .sv-lista .ui-thead {
   grid-template-columns:
     104px minmax(0, 1.1fr) minmax(0, 1.6fr)
-    84px 140px 76px 16px;
+    110px 16px;
 }
 @media (max-width: 720px) {
   .ui-row.sv-row {
@@ -139,10 +128,8 @@
   .ui-row.sv-row > .ui-what {
     grid-column: 1 / -1;
   }
-  .sv-row > .sv-checks,
   .sv-row > .ui-who,
-  .sv-row > .ui-go,
-  .sv-row > .sv-lat {
+  .sv-row > .ui-go {
     display: none;
   }
 }
@@ -151,4 +138,162 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.sv-kv dt::first-letter,
+.rl-kv dt::first-letter {
+  text-transform: uppercase;
+}
+
+/* ── cosa succede, chi ne soffre, cosa e' cambiato prima ── */
+.cs h4 {
+  margin: 0 0 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand);
+}
+.cs h4:has(.ui-kbd) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+}
+.cs h4 small {
+  font-weight: 400;
+}
+.cs h4 .ui-kbd {
+  margin-left: auto;
+}
+.cs .sv-logs {
+  color: var(--ink);
+}
+.cs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cs p {
+  margin: 2px 0 0;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.cs li > .ui-dot {
+  margin-top: 8px;
+}
+.cs li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  gap: 11px;
+}
+.cs li b {
+  font-size: 16.5px;
+  font-weight: 650;
+}
+.cs small {
+  margin-left: 8px;
+  color: var(--mute);
+}
+.cs pre {
+  margin: 6px 0 0;
+  font: 13px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mute);
+}
+.cs .cs-prima {
+  gap: 5px;
+}
+.cs .cs-prima li {
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 8px;
+}
+.cs .cs-prima li b {
+  font-size: inherit;
+}
+.cs .cs-prima small {
+  margin-left: 0;
+}
+.cs-prima time {
+  font: 13px/21px var(--mono);
+  color: var(--mute);
+}
+.cs-fare > b {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 650;
+}
+.cs-fare > .ui-pieno {
+  display: inline-block;
+  margin-top: 12px;
+  text-decoration: none;
+}
+.cs-fare > .ui-pieno + p {
+  margin-top: 12px;
+}
+.cs-nomi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cs-nomi button {
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 10px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cs-nomi button:disabled {
+  cursor: default;
+}
+.cs-nomi button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 22%, var(--panel));
+}
+.cs-nomi .cs-altri {
+  background: transparent;
+  color: var(--brand);
+}
+.ui-pieno {
+  align-self: flex-start;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--brand);
+  color: var(--panel);
+  font-weight: 650;
+}
+.ui-pieno:hover {
+  filter: brightness(1.12);
+}
+.sv-altro[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sv-altro > :not(summary) + * {
+  margin-top: 18px;
+}
+.sv-altro > summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--brand);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.sv-altro[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* Cosa succede in elenco: la frase del colore della gravita', sotto il dettaglio. */
+.sv-succede > b {
+  display: block;
+}
+.sv-frase-crit {
+  color: var(--crit);
+}
+.sv-frase-warn {
+  color: var(--warn);
 }

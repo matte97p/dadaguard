@@ -1,11 +1,11 @@
 /* ══ GUSCIO E COMPONENTI CONDIVISI ═══════════════════════════════════════════════════════════════
-   La forma di ogni pagina: barra in alto con ambiente e ruolo, menu stretto a sinistra, una colonna
-   di lavoro. I nomi hanno il prefisso `ui-` per non incrociarsi con le classi di antd e con le
+   La forma di ogni pagina: in alto la barra notte col cane del logo e i cinque posti, sotto le viste del
+   posto e l'ambiente, tinte come la fascia del verdetto che apre la pagina. I nomi hanno il prefisso `ui-` per non incrociarsi con le classi di antd e con le
    `dg-*` delle pagine di prima, che convivono con queste finche' non vengono rifatte. */
 
 .ui-mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .ui-mute {
   color: var(--mute);
@@ -25,54 +25,261 @@
 .ui-t-info {
   color: var(--info);
 }
-.ui-shell button {
+:where(.ui-shell) button {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
-/* ── barra in alto ── */
-.ui-top {
-  position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  z-index: 20;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+/* ── struttura: la testata coi cinque posti, sotto la pagina ──
+   `--bordo` e' il margine di lato di tutto: la testata, la fascia e la colonna di lavoro lo leggono da
+   qui, cosi' restano allineate a ogni larghezza. `--largo` e' la larghezza su cui si calcola: con il
+   pannello agganciato di lato (sopra i 1700px) si accorcia. */
+.ui-shell {
+  --largo: 100vw;
+  --bordo: max(28px, calc((var(--largo) - 1504px) / 2));
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  /* La tinta della seconda riga: quella del verdetto della pagina (sotto, `:has`). */
+  --tinta: #1c2d4d;
+  --tinta-ink: #c9d7ea;
+  --tinta-velo: #5f7aa6;
+}
+.ui-shell:has(.ui-main-home) {
+  --bordo: 28px;
+}
+.ui-shell:has(.ui-main .ui-v-crit) {
+  --tinta: #6b1024;
+  --tinta-ink: #f3c6cc;
+  --tinta-velo: #b8475a;
+}
+.ui-shell:has(.ui-main .ui-v-warn) {
+  --tinta: #5b3604;
+  --tinta-ink: #f3dcb0;
+  --tinta-velo: #b57a1e;
+}
+.ui-shell:has(.ui-main .ui-v-ok) {
+  --tinta: #0b4536;
+  --tinta-ink: #bfe3d5;
+  --tinta-velo: #3a8d73;
+}
+.ui-shell:has(.ui-main .ui-v-info) {
+  --tinta: #123668;
+  --tinta-ink: #c8dcf5;
+  --tinta-velo: #4a7fc4;
+}
+.ui-body {
+  min-width: 0;
+  overflow-x: clip;
+}
+.ui-testata {
+  color: var(--notte-ink);
+}
+.ui-testata :where(button):focus-visible {
+  outline-color: #9cc0f0;
+}
+.ui-barra {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 20px;
-  flex-wrap: wrap;
+  gap: 8px 14px;
+  background: var(--notte);
+  padding: 0 28px;
+  height: 58px;
 }
 .ui-logo {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.01em;
+  font-size: 18px;
+  letter-spacing: -0.015em;
   border: 0;
   background: transparent;
-  padding: 0;
+  padding: 0 10px 0 0;
 }
-.ui-logo i {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--brand);
+.ui-dada {
+  display: block;
+  flex: none;
+}
+.ui-logo .ui-dada {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  /* Un tono piu' chiaro della barra: col fondo dello stesso colore il ritratto perdeva il contorno. */
+  --dada-0: #263858;
+}
+.ui-posti {
+  display: flex;
+  gap: 2px;
+  align-self: stretch;
+}
+.ui-posti button {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15.5px;
+  font-weight: 550;
+  color: var(--notte-mute);
+  white-space: nowrap;
+}
+.ui-posti button .anticon {
+  font-size: 17px;
+}
+.ui-posti button:hover {
+  color: #fff;
+}
+/* Il posto aperto poggia sulla riga sotto e ne prende la tinta: si vede che e' la sua. */
+.ui-posti button[aria-current='page'] {
+  color: #fff;
+  font-weight: 700;
+}
+.ui-posti button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--tinta);
+  z-index: 0;
+}
+.ui-posti button > * {
+  position: relative;
+}
+.ui-n {
+  font-size: 13px;
+  line-height: 19px;
+  border-radius: 999px;
+  padding: 0 7px;
+  background: #d8213d;
+  color: #fff;
+  font-weight: 700;
+}
+.ui-n.ui-warn {
+  background: #f3b950;
+  color: #2b1a00;
+}
+.ui-seg.ui-ruolo {
+  border-color: transparent;
+  background: var(--notte-2);
+}
+.ui-ruolo.ui-seg button {
+  flex: 1;
+  color: var(--notte-mute);
+}
+.ui-ruolo.ui-seg button:hover {
+  color: #fff;
+}
+.ui-ruolo.ui-seg button[aria-pressed='true'] {
+  background: var(--notte-ink);
+  color: var(--notte);
+}
+.ui-pref {
+  position: relative;
+}
+.ui-pref-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--notte-mute);
+  font-size: 18px;
   display: grid;
   place-items: center;
-  color: var(--panel);
-  font-style: normal;
-  font-size: 12px;
+  position: relative;
+}
+.ui-pref-btn .ui-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+.ui-pref-btn:hover,
+.ui-pref-btn[aria-expanded='true'] {
+  background: var(--notte-2);
+  color: #fff;
+}
+.ui-pref-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  min-width: 228px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--notte-2);
+  box-shadow: 0 18px 44px rgba(4, 10, 22, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ui-pref-menu > button {
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 9px 10px;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  gap: 10px;
+  color: var(--notte-ink);
+}
+.ui-pref-menu > button:hover {
+  background: #2b3b5a;
+}
+.ui-pref-menu .ui-dot {
+  justify-self: center;
+}
+.ui-pref-sigla {
+  font: 700 12px var(--mono);
+}
+.ui-pref-menu .ui-seg.ui-ruolo {
+  display: none;
+}
+
+/* La seconda riga: le viste del posto aperto a sinistra, gli ambienti a destra. */
+.ui-viste {
+  background: var(--tinta);
+  color: var(--tinta-ink);
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 28px 0;
+  min-height: 46px;
+}
+.ui-viste-voci {
+  display: flex;
+  gap: 4px;
+}
+.ui-viste-voci button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 5px 12px;
+  color: var(--tinta-ink);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.ui-viste-voci button:hover {
+  background: color-mix(in srgb, var(--tinta-velo) 40%, transparent);
+}
+.ui-viste-voci button[aria-current='page'] {
+  background: #fff;
+  color: var(--tinta);
+  font-weight: 700;
 }
 .ui-envs {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: auto;
 }
 .ui-env {
-  border: 1px solid var(--line);
+  border: 0;
   background: transparent;
   border-radius: 999px;
   padding: 4px 12px 4px 9px;
@@ -80,15 +287,36 @@
   align-items: center;
   gap: 7px;
   font-weight: 500;
+  color: var(--tinta-ink);
+  white-space: nowrap;
+}
+.ui-env:hover {
+  background: color-mix(in srgb, var(--tinta-velo) 40%, transparent);
 }
 .ui-env[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--panel);
-  border-color: var(--ink);
+  background: color-mix(in srgb, var(--tinta-velo) 62%, transparent);
+  color: #fff;
+  font-weight: 700;
+}
+/* I pallini su fondo tinto: toni chiari, o il rosso sulla fascia rossa sparisce. */
+.ui-testata .ui-dot {
+  background: #8fa0b8;
+}
+.ui-testata .ui-dot.ui-crit {
+  background: #ff7488;
+}
+.ui-testata .ui-dot.ui-warn {
+  background: #ffc34d;
+}
+.ui-testata .ui-dot.ui-ok {
+  background: #5fd79b;
+}
+.ui-testata .ui-dot.ui-info {
+  background: #85b4ff;
 }
 .ui-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   flex: none;
   display: inline-block;
@@ -98,7 +326,7 @@
   background: var(--crit);
 }
 .ui-dot.ui-warn {
-  background: var(--warn);
+  background: var(--warn-pieno);
 }
 .ui-dot.ui-ok {
   background: var(--ok);
@@ -106,229 +334,228 @@
 .ui-dot.ui-info {
   background: var(--info);
 }
-.ui-sp {
-  flex: 1;
+.ui-cerca {
+  margin-left: auto;
+  width: min(230px, 20vw);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--notte-2);
+  padding: 7px 8px 7px 12px;
+  color: var(--notte-mute);
+  text-align: left;
+}
+.ui-cerca:hover {
+  color: #fff;
+}
+.ui-cerca kbd {
+  margin-left: auto;
+  font: 500 12px var(--mono);
+  background: #2b3b5a;
+  color: var(--notte-ink);
+  border-radius: 5px;
+  padding: 1px 6px;
 }
 .ui-seg {
   display: flex;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
   padding: 2px;
+  background: var(--panel);
 }
 .ui-seg button {
   border: 0;
   background: transparent;
-  border-radius: 999px;
-  padding: 3px 12px;
+  border-radius: 6px;
+  padding: 4px 12px;
   font-weight: 500;
   color: var(--mute);
+  white-space: nowrap;
+}
+.ui-seg button:hover {
+  color: var(--ink);
 }
 .ui-seg button[aria-pressed='true'] {
-  background: var(--brand-soft);
-  color: var(--brand);
+  background: var(--brand);
+  color: var(--panel);
 }
 .ui-fresh {
-  color: var(--faint);
-  font-size: 12.5px;
+  color: var(--tinta-ink);
+  font-size: 13px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   border: 0;
   background: transparent;
   padding: 0;
   white-space: nowrap;
 }
 .ui-kbd {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 4px 10px;
-  color: var(--faint);
-  background: transparent;
-  font-size: 12.5px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 4px 11px;
+  color: var(--brand);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
 }
-.ui-icon-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: 6px;
-  padding: 3px 7px;
-  color: var(--mute);
-  font-size: 12.5px;
-}
-.ui-icon-btn:hover {
-  border-color: var(--line);
-  color: var(--ink);
+.ui-kbd:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
 }
 .ui-demo {
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 12.5px;
-  padding: 6px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-/* ── struttura ── */
-.ui-shell {
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.ui-body {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  min-height: calc(100vh - 52px);
-}
-.ui-side {
-  border-right: 1px solid var(--line);
-  padding: 16px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ui-side button {
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 500;
-  color: var(--mute);
-}
-.ui-side button:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.ui-side button[aria-current='page'] {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-.ui-side .ui-n {
-  margin-left: auto;
-  font-size: 12px;
-  border-radius: 999px;
-  padding: 0 7px;
-  background: var(--crit-soft);
-  color: var(--crit);
-  font-weight: 600;
-}
-.ui-side .ui-n.ui-warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.ui-side .ui-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 10px 6px;
-}
-.ui-side .ui-lbl {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
-  padding: 4px 10px;
+  font-size: 13px;
+  padding: 6px 28px;
 }
 .ui-main {
-  padding: 24px 28px 48px;
-  max-width: 1180px;
-  width: 100%;
+  padding: 0 var(--bordo) 64px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
 }
-/* Le pagine non ancora rifatte vogliono piu' larghezza (tabelle, mappa): la colonna si allarga per
-   loro, invece di strozzarle dentro la misura pensata per le liste. */
-.ui-main.ui-main-largo {
-  max-width: 1560px;
-  display: block;
-}
-/* Le dashboard (Tempi) prendono tutta la larghezza: i grafici del tempo guadagnano punti leggibili,
-   non righe lunghe da seguire con l'occhio. */
-.ui-main.ui-main-pieno {
-  max-width: none;
-}
 
-/* ── verdetto ── */
+/* ── verdetto: la fascia tinta dello stato ──
+   Fondo scuro e pieno in tutti e due i temi, col cane negli stessi toni: `--dada-0` e' il fondo della
+   fascia, e il ritratto ci esce da dentro senza un bordo. I token di colore qui dentro cambiano
+   valore, cosi' un segmentato o un «aggiornato» messo nella fascia resta leggibile. */
 .ui-verdetto {
+  position: relative;
+  overflow: hidden;
+  /* Da bordo a bordo: la fascia continua la testata, e il testo resta allineato alla pagina. */
+  margin-inline: calc(var(--bordo) * -1);
+  padding-inline: var(--bordo);
+  background: var(--dada-0);
+  color: #fff;
+  min-height: 84px;
   display: flex;
-  align-items: baseline;
-  gap: 14px;
-  flex-wrap: wrap;
+  align-items: center;
+  padding-right: calc(var(--bordo) + 200px);
+  --ink: #ffffff;
+  --mute: var(--dada-2);
+  --faint: var(--dada-2);
+  --line: color-mix(in srgb, var(--dada-1) 55%, transparent);
+  --line-2: color-mix(in srgb, var(--dada-1) 80%, transparent);
+  --panel: color-mix(in srgb, var(--dada-0) 82%, #000);
+  --hover: color-mix(in srgb, var(--dada-0) 70%, #000);
+  --brand: #ffffff;
+  --brand-soft: color-mix(in srgb, var(--dada-1) 45%, transparent);
+  --off-soft: color-mix(in srgb, var(--dada-1) 45%, transparent);
+  --crit: #ff8d9b;
+  --warn: #ffcf70;
+  --ok: #7fe0ae;
+  --info: #a5c8ff;
+}
+.ui-v-neutro {
+  --dada-0: #1c2d4d;
+  --dada-1: #5f7aa6;
+  --dada-2: #c9d7ea;
+}
+.ui-v-crit {
+  --dada-0: #6b1024;
+  --dada-1: #b8475a;
+  --dada-2: #f3c6cc;
+}
+.ui-v-warn {
+  --dada-0: #5b3604;
+  --dada-1: #b57a1e;
+  --dada-2: #f3dcb0;
+}
+.ui-v-ok {
+  --dada-0: #0b4536;
+  --dada-1: #3a8d73;
+  --dada-2: #bfe3d5;
+}
+.ui-v-info {
+  --dada-0: #123668;
+  --dada-1: #4a7fc4;
+  --dada-2: #c8dcf5;
+}
+.ui-v-off,
+.ui-v-muted {
+  --dada-0: #2a3648;
+  --dada-1: #67788f;
+  --dada-2: #cdd6e1;
+}
+/* Il ritratto tiene le sue proporzioni: se la fascia e' piu' alta il cane sta in basso, appoggiato al
+   bordo, e non viene ne' ingrandito ne' tagliato. */
+.ui-verdetto-dada {
+  position: absolute;
+  right: calc(var(--bordo) - 28px);
+  bottom: 0;
+  width: 170px;
+  height: 84px;
+}
+.ui-verdetto-testo {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 .ui-verdetto h1 {
-  font-size: 26px;
+  font-size: 30px;
+  line-height: 1.15;
   letter-spacing: -0.02em;
   margin: 0;
-  font-weight: 700;
+  font-weight: 500;
   text-wrap: balance;
-  color: var(--ink);
+  color: var(--dada-2);
+}
+.ui-verdetto h1 b {
+  font-weight: 750;
+  color: #fff;
 }
 .ui-verdetto p {
   margin: 0;
-  color: var(--mute);
+  color: var(--dada-2);
+  font-size: 15px;
+  max-width: 72ch;
 }
 .ui-verdetto-extra {
-  margin-left: auto;
-  order: 2;
-}
-/* «Parti da»: la prima cosa da fare, a tutta riga sotto il verdetto. */
-.ui-parti {
-  order: 3;
-  flex-basis: 100%;
+  position: relative;
+  flex: none;
   display: flex;
+  align-items: center;
+  gap: 8px 14px;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-  color: var(--ink);
-  padding: 10px 14px;
-  cursor: pointer;
-  font-size: 14px;
+  margin-left: 24px;
+  color: var(--dada-2);
 }
-.ui-parti:hover {
-  background: var(--hover);
+.ui-verdetto .ui-seg button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--dada-0);
 }
-.ui-parti > span:first-child {
-  color: var(--mute);
-}
-.ui-parti-che {
-  color: var(--mute);
-  min-width: 0;
-}
-.ui-parti-go {
-  margin-left: auto;
-  color: var(--brand);
-  font-weight: 600;
-}
-
 /* ── sezioni e liste ── */
 .ui-sezione h2 {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--mute);
-  margin: 0 0 8px;
-  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  margin: 0 0 10px;
+  font-weight: 700;
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   align-items: baseline;
 }
 .ui-sezione h2 small {
-  text-transform: none;
   letter-spacing: 0;
   font-weight: 400;
+  font-size: 14px;
   color: var(--faint);
 }
 .ui-sezione-extra {
   margin-left: auto;
-  text-transform: none;
   letter-spacing: 0;
+  font-size: 14px;
   font-weight: 400;
 }
 .ui-lista {
@@ -344,13 +571,17 @@
 .ui-thead {
   display: grid;
   grid-template-columns: var(--ui-cols);
-  padding: 8px 14px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+  background: var(--brand-soft);
   border-bottom: 1px solid var(--line);
   gap: 14px;
+}
+/* Le intestazioni arrivano minuscole dai testi: qui prende la maiuscola solo la prima lettera. */
+.ui-thead > span::first-letter {
+  text-transform: uppercase;
 }
 .ui-vuoto {
   padding: 28px;
@@ -362,7 +593,7 @@
   grid-template-columns: var(--ui-cols, 110px minmax(0, 1.25fr) minmax(0, 1.9fr) 96px 86px 104px);
   gap: 14px;
   align-items: center;
-  padding: 11px 14px;
+  padding: 11px 16px;
   border: 0;
   border-top: 1px solid var(--line);
   width: 100%;
@@ -385,18 +616,19 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 9px;
-  border-radius: 999px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 650;
+  padding: 1px 9px;
+  border-radius: 6px;
   white-space: nowrap;
   justify-self: start;
   background: var(--off-soft);
-  color: var(--off);
+  color: var(--mute);
 }
 .ui-pill.ui-crit {
-  background: var(--crit-soft);
-  color: var(--crit);
+  background: var(--crit-pieno);
+  color: #fff;
 }
 .ui-pill.ui-warn {
   background: var(--warn-soft);
@@ -421,7 +653,7 @@
   display: block;
   font-weight: 400;
   color: var(--faint);
-  font-size: 12px;
+  font-size: 13px;
 }
 .ui-what {
   min-width: 0;
@@ -429,7 +661,7 @@
 .ui-hint {
   display: block;
   color: var(--mute);
-  font-size: 12.5px;
+  font-size: 13px;
   margin-top: 1px;
 }
 /* L'andamento accanto a «quando», nella riga di un problema. */
@@ -440,7 +672,7 @@
   gap: 2px;
 }
 .ui-sk-con small {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Le aree di «Solo da sistemare»: tessere che si toccano. */
@@ -479,11 +711,11 @@
   font-weight: 600;
 }
 .ui-area-et {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-area small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mute);
 }
 .ui-area-barra {
@@ -500,7 +732,7 @@
   height: 100%;
 }
 .ui-who {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-who b {
@@ -512,7 +744,7 @@
   font-weight: 500;
 }
 .ui-when {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faint);
   text-align: right;
 }
@@ -523,23 +755,29 @@
   text-align: right;
 }
 .ui-kicon {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  background: var(--off-soft);
-  color: var(--mute);
+  background: var(--brand-soft);
+  color: var(--brand);
   flex: none;
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 16px;
 }
 .ui-nm {
   display: flex;
   gap: 10px;
   align-items: center;
   min-width: 0;
+}
+
+.ui-riga-freccia {
+  color: var(--faint);
+  font-size: 13px;
+}
+.ui-row-btn:hover .ui-riga-freccia {
+  color: var(--brand);
 }
 
 /* ── card, numeri, grafici ── */
@@ -569,63 +807,31 @@
 }
 .ui-card h4 {
   margin: 0;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--faint);
-  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 650;
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
+.ui-card h4 > span + span {
+  color: var(--mute);
+  font-weight: 500;
+}
 .ui-envgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
 }
-.ui-envcard {
-  padding: 12px 14px;
-  gap: 6px;
-}
-.ui-envcard .ui-h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-.ui-envcard .ui-c {
-  display: flex;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--mute);
-  flex-wrap: wrap;
-}
-.ui-envcard .ui-c b {
-  font-weight: 600;
-  color: var(--ink);
-}
-.ui-envcard .ui-c b.ui-t-crit {
-  color: var(--crit);
-}
-.ui-envcard .ui-c b.ui-t-warn {
-  color: var(--warn);
-}
-.ui-stack {
-  display: flex;
-  height: 10px;
-  border-radius: 999px;
-  overflow: hidden;
-  gap: 2px;
-  background: var(--off-soft);
-}
-.ui-stack i {
-  display: block;
+/* Per card che contengono una lista di nomi: sotto i 330px un nome e cognome va a capo a meta'. */
+.ui-envgrid-larga {
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
 }
 .ui-legend {
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--mute);
 }
 .ui-legend span {
@@ -639,15 +845,15 @@
   gap: 14px 18px;
 }
 .ui-stat b {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.02em;
   display: block;
   line-height: 1.1;
 }
 .ui-stat span {
-  font-size: 12px;
-  color: var(--faint);
+  font-size: 13px;
+  color: var(--mute);
 }
 .ui-uptime {
   display: flex;
@@ -664,7 +870,7 @@
   opacity: 0.85;
 }
 .ui-uptime i.ui-warn {
-  background: var(--warn);
+  background: var(--warn-pieno);
 }
 .ui-uptime i.ui-crit {
   background: var(--crit);
@@ -675,7 +881,7 @@
 .ui-axis {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--faint);
   font-family: var(--mono);
   margin-top: 4px;
@@ -706,7 +912,7 @@
   background: var(--crit);
 }
 .ui-bg-warn {
-  background: var(--warn);
+  background: var(--warn-pieno);
 }
 .ui-bg-ok {
   background: var(--ok);
@@ -717,71 +923,14 @@
 .ui-bg-off {
   background: var(--off);
 }
-
-/* ── cosa e' cambiato ── */
-.ui-tl {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 6px 14px;
-}
-.ui-track {
-  position: relative;
-  height: 34px;
-  margin: 4px 0 2px;
-  border-bottom: 1px solid var(--line);
-}
-.ui-track .ui-m {
-  position: absolute;
-  bottom: 0;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.ui-track .ui-m i {
-  width: 2px;
-  height: 16px;
-  border-radius: 1px;
-}
-.ui-track .ui-m b {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.ui-tl .ui-e {
-  display: grid;
-  grid-template-columns: 48px 150px minmax(0, 1fr) auto;
-  gap: 14px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-  align-items: center;
-  font-size: 14px;
-}
-.ui-tl .ui-e > .ui-mono {
-  color: var(--ink);
-}
-@media (max-width: 860px) {
-  .ui-tl .ui-e {
-    grid-template-columns: 44px minmax(0, 1fr);
-    row-gap: 4px;
-  }
-  .ui-tl .ui-e > :nth-child(4) {
-    grid-column: 2;
-    text-align: left !important;
-  }
-}
-.ui-tl .ui-e:first-of-type {
-  border-top: 0;
-}
+/* Nella colonna stretta della home ogni evento va su piu' righe: l'ora a sinistra, il resto accanto. */
 .ui-ic {
   width: 20px;
   height: 20px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--off-soft);
   color: var(--off);
@@ -806,6 +955,8 @@
 /* ── schede ── */
 .ui-tabs {
   display: flex;
+  /* dentro un pannello a colonna una fila che scorre si schiaccia a zero, e le schede spariscono */
+  flex: none;
   gap: 2px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
@@ -813,20 +964,22 @@
 .ui-tabs button {
   border: 0;
   background: transparent;
-  padding: 8px 12px;
+  padding: 9px 14px;
   font: inherit;
+  font-size: 15px;
   font-weight: 500;
   color: var(--mute);
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   white-space: nowrap;
   cursor: pointer;
 }
 .ui-tabs button[aria-pressed='true'] {
   color: var(--ink);
+  font-weight: 650;
   border-bottom-color: var(--brand);
 }
 .ui-tabs button span {
-  font-size: 12px;
+  font-size: 13px;
   background: var(--off-soft);
   border-radius: 999px;
   padding: 0 6px;
@@ -856,6 +1009,9 @@
   flex-direction: column;
   gap: 18px;
 }
+.ui-drawer.ui-drawer-nudo {
+  padding: 0;
+}
 .ui-drawer header {
   display: flex;
   gap: 10px;
@@ -864,7 +1020,34 @@
 .ui-drawer h3 {
   margin: 4px 0 0;
   font-size: 20px;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+/* Con un problema la testata porta il suo colore, come la scheda accanto all'elenco. */
+.ui-drawer-crit > header,
+.ui-drawer-warn > header {
+  margin: -20px -22px 0;
+  padding: 18px 22px 15px;
+  background: var(--crit-pieno);
+  color: #fff;
+}
+.ui-drawer-warn > header {
+  background: #f0b23a;
+  color: #2b1a00;
+}
+.ui-drawer-crit > header :is(.ui-mute, .ui-x),
+.ui-drawer-warn > header :is(.ui-mute, .ui-x) {
+  color: inherit;
+}
+.ui-drawer-crit > header .ui-x,
+.ui-drawer-warn > header .ui-x {
+  border-color: transparent;
+}
+.ui-drawer-crit > header .ui-pill,
+.ui-drawer-warn > header .ui-pill {
+  background: rgba(255, 255, 255, 0.94);
+  color: #101828;
 }
 .ui-x {
   margin-left: auto;
@@ -911,7 +1094,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   user-select: all;
 }
 .ui-cmd button {
@@ -920,7 +1103,7 @@
   color: var(--ink);
   border-radius: 5px;
   padding: 2px 8px;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .ui-lnk {
@@ -944,7 +1127,7 @@
 .ui-lnk a small {
   grid-row: 2;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .ui-lnk a b {
   grid-row: 1 / 3;
@@ -953,11 +1136,30 @@
   color: var(--brand);
 }
 .ui-note {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faint);
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
   margin: 0;
+}
+/* Righe in arrivo: respirano piano, e restano ferme per chi ha chiesto meno movimento. */
+.ui-attesa {
+  display: grid;
+  gap: 8px;
+}
+.ui-attesa i {
+  height: 64px;
+  border-radius: 12px;
+  background: var(--off-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-attesa i,
+  .mu-attesa .mu-zona {
+    animation: ui-respiro 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes ui-respiro {
+  to {
+    opacity: 0.45;
+  }
 }
 .ui-readwarn {
   background: var(--warn-soft);
@@ -1031,29 +1233,102 @@
 }
 
 @media (max-width: 860px) {
-  /* Il menu sta sopra al contenuto, e la sua riga resta alta quanto il menu: con due righe `auto` e
-     il `min-height` qui sopra, su una pagina piu' corta dello schermo lo spazio avanzato si divideva
-     fra le due e i bottoni del menu diventavano alti 160px. */
-  .ui-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+  /* Sul telefono i posti stanno in basso, dove arriva il pollice; in alto restano logo, ricerca e
+     preferenze. */
+  .ui-shell {
+    --bordo: 16px !important;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   }
-  .ui-side {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 8px 12px;
+  .ui-barra {
+    padding: 0 12px 0 16px;
+    height: 52px;
   }
-  .ui-side .ui-sep,
-  .ui-side .ui-lbl {
+  .ui-posti {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    background: var(--notte);
+    border-top: 1px solid var(--notte-2);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    gap: 0;
+  }
+  .ui-posti button {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 56px;
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .ui-posti button .anticon {
+    font-size: 20px;
+  }
+  .ui-posti button[aria-current='page']::before {
+    inset: 2px;
+    border-radius: 10px;
+  }
+  .ui-posti .ui-n {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 6px);
+    font-size: 12px;
+    line-height: 16px;
+    padding: 0 5px;
+  }
+  .ui-cerca {
+    width: auto;
+    flex: 1;
+    margin-left: 4px;
+  }
+  .ui-cerca kbd,
+  .ui-barra > .ui-seg.ui-ruolo {
     display: none;
   }
-  .ui-side button {
-    white-space: nowrap;
+  .ui-pref-menu .ui-seg.ui-ruolo {
+    display: flex;
+    background: var(--notte);
+    margin-bottom: 6px;
+  }
+  .ui-viste {
+    flex-wrap: wrap;
+    padding: 10px 16px 0;
+  }
+  .ui-viste-voci,
+  .ui-envs {
+    flex: 1 1 100%;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-fresh {
+    display: none;
   }
   .ui-main {
-    padding: 18px 16px 40px;
+    padding-bottom: 28px;
+    gap: 20px;
+  }
+  .ui-demo {
+    padding: 6px 16px;
+  }
+  .ui-verdetto {
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    padding-right: var(--bordo);
+  }
+  .ui-verdetto-testo {
+    padding: 14px 0 18px;
+  }
+  .ui-verdetto-extra {
+    margin: -6px 0 16px;
+  }
+  .ui-verdetto-dada {
+    display: none;
+  }
+  .ui-verdetto h1 {
+    font-size: 23px;
   }
   /* `dense`: una cella a tutta riga (`.ui-what`) lascia un buco accanto a quella prima, e la cella
      che viene dopo lo riempie invece di scendere di una riga. */
@@ -1073,11 +1348,11 @@
   .ui-thead {
     display: none;
   }
-  .ui-top {
-    padding: 10px 16px;
-  }
   .ui-hero {
     grid-template-columns: 1fr;
+  }
+  .ui-envgrid {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ui-lnk {
     grid-template-columns: 1fr;
@@ -1161,6 +1436,7 @@
     display: none;
   }
   html.ui-drawer-aperto .ui-shell {
+    --largo: calc(100vw - 520px);
     padding-right: 520px;
   }
 }
@@ -1210,7 +1486,7 @@
   min-width: 0;
 }
 .ui-tessera-et {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--mute);
   font-weight: 500;
   white-space: nowrap;
@@ -1225,9 +1501,9 @@
   min-height: 36px;
 }
 .ui-tessera-n {
-  font-size: 30px;
+  font-size: 32px;
   line-height: 1;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -1253,7 +1529,7 @@
   font-weight: 400;
 }
 .ui-tessera-sotto {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--faint);
   display: flex;
   align-items: center;
@@ -1306,12 +1582,12 @@
   border-radius: 4px;
 }
 .ui-asse text {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 .ui-asse-et {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--faint);
 }
 .ui-griglia {
@@ -1392,7 +1668,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: 13px;
   min-width: 170px;
   white-space: nowrap;
 }
@@ -1422,7 +1698,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--mute);
   margin-bottom: 8px;
 }
@@ -1455,7 +1731,7 @@
   background: var(--c);
 }
 .ui-multipli-nome {
-  font-size: 12px;
+  font-size: 13px;
   fill: var(--mute);
 }
 .ui-multipli-valore {
@@ -1466,12 +1742,12 @@
 }
 .ui-multipli-quando {
   margin: 6px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--faint);
 }
 .ui-tabella-grafico {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .ui-tabella-grafico summary {
   cursor: pointer;
@@ -1492,7 +1768,7 @@
   text-align: left;
   font-weight: 500;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 4px 12px 4px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -1515,7 +1791,7 @@
 }
 .ui-cmd-in code {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
   white-space: nowrap;
   overflow-x: auto;
@@ -1527,7 +1803,7 @@
   background: transparent;
   color: var(--faint);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 4px;
   cursor: pointer;
@@ -1625,5 +1901,74 @@
 @media (min-width: 721px) and (max-width: 900px) {
   .ui-tessere:has(> .ui-tessera:nth-child(4):last-child) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Quanto sono freschi i dati di una pagina che si aggiorna da sola. Prende il colore di dove sta. */
+.ui-freschezza {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* Una lista dentro una card: la cornice ce l'ha gia' la card. */
+.ui-lista-nuda {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.ui-lista-nuda > .ui-row {
+  padding-inline: 0;
+}
+.ui-tabs + .ui-lista {
+  margin-top: -8px;
+}
+.ui-sezione > .ui-tabs + .ui-lista {
+  margin-top: 6px;
+}
+/* La pagina che legge i suoi dati dice lei quanto sono freschi: due eta' diverse nella stessa fascia
+   si contraddicono. */
+.ui-shell:has(.ui-main .ui-freschezza) .ui-fresh {
+  display: none;
+}
+.ui-card h4 > span::first-letter {
+  text-transform: uppercase;
+}
+/* Il firewall: le due cifre a sinistra, le regole a destra finche' c'e' posto. */
+.waf-zona {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+}
+.waf-cifre {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.waf-zona > .ui-lista {
+  flex: 999 1 420px;
+  min-width: 0;
+}
+
+/* Col dito: niente sotto i 40px, o si preme quello accanto. */
+@media (max-width: 860px) {
+  .ui-shell .ui-kbd,
+  .ui-drawer .ui-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ui-shell :is(.ui-logo, .ui-cerca, .ui-pref-btn, .ui-env, .ui-kbd, .ui-seg button, .ui-tabs button),
+  .ui-drawer :is(.ui-x, .ui-kbd, .ui-azione, .ui-tabs button, .ui-cmd button, .ui-lnk a),
+  .ui-pieno,
+  .ca-x,
+  .cs-nomi button {
+    min-height: 40px;
+  }
+  .ui-pref-btn,
+  .ui-x,
+  .ca-x {
+    min-width: 40px;
   }
 }

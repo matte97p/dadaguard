@@ -56,8 +56,10 @@ export function livelli(chiavi = [], edges = []) {
 
 // Posizioni a colonne: una colonna per livello, i riquadri impilati con la loro ALTEZZA VERA. L'altezza
 // fissa era il difetto visibile a occhio: un gruppo con quattro nomi e due righe di riassunto sfondava il
-// riquadro, e il testo finiva scritto fuori dal bordo. Pura/testabile.
-export function colonne(elementi = [], { gapX = 44, gapY = 28 } = {}) {
+// riquadro, e il testo finiva scritto fuori dal bordo.
+// Una pila piu' alta di `altezzaMax` si spezza in colonne vicine dello stesso livello: la tela e' larga e
+// bassa, e una pila di quattro riquadri faceva rimpicciolire tutto il disegno. Pura/testabile.
+export function colonne(elementi = [], { gapX = 44, gapY = 28, altezzaMax = Infinity } = {}) {
   const perLivello = new Map()
   for (const el of elementi) {
     if (!perLivello.has(el.livello)) perLivello.set(el.livello, [])
@@ -69,21 +71,28 @@ export function colonne(elementi = [], { gapX = 44, gapY = 28 } = {}) {
   for (const lv of livelliOrdinati) {
     const lista = perLivello.get(lv)
     let y = 0
+    let largo = 0
     for (const el of lista) {
+      if (y > 0 && y + el.h > altezzaMax) {
+        x += largo + gapX
+        y = 0
+        largo = 0
+      }
       out.set(el.id, { x, y })
       y += el.h + gapY
+      largo = Math.max(largo, el.w)
     }
-    x += Math.max(...lista.map((el) => el.w)) + gapX
+    x += largo + gapX
   }
   return out
 }
 
-// ALTEZZA di un riquadro di gruppo, dal suo contenuto. I numeri seguono il CSS (`.dg-topo-box`): 12+12 di
-// padding, la riga del titolo, il blocco dei nomi a 14px di passo, le righe di riassunto a 17. Se questi
+// ALTEZZA di un riquadro di gruppo, dal suo contenuto. I numeri seguono il CSS (`.dg-topo-box`): la testata
+// tinta (40), il margine in fondo (10), il blocco dei nomi a 14px di passo, le righe di riassunto a 17. Se questi
 // due si scollano, il riquadro torna a essere più piccolo di quello che ci scrivi dentro. Pura.
 export function altezzaBox({ nomi = 0, testa = false, altri = 0, righeBody = 1 } = {}) {
   const blocco = nomi > 0 ? (testa ? 14 : 0) + nomi * 14 + (altri > 0 ? 13 : 0) : 0
-  return 24 + 20 + (blocco ? 6 + blocco : 0) + 6 + Math.max(1, righeBody) * 17
+  return 40 + 10 + (blocco ? 6 + blocco : 0) + 6 + Math.max(1, righeBody) * 17
 }
 
 // ALTEZZA di una card di risorsa: due righe di testo, e il nome può andare a capo. Pura.

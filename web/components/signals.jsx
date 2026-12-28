@@ -26,13 +26,13 @@ export const STATUS = {
 
 // Colore di STATO (riservato): errori/throttle spiccano; il resto resta in ink normale. Il colore
 // non è mai l'unico segnale — ogni valore ha la sua label. Palette allineata ad antd.
-export const STAT_TONE = { critical: '#ff4d4f', warning: '#faad14', serious: '#fa8c16', good: '#52c41a' }
+export const STAT_TONE = { critical: 'var(--crit)', warning: 'var(--warn)', serious: 'var(--warn)', good: 'var(--ok)' }
 
 // Logo Terraform colorato per stato del drift: solo il logo, il testo (sì/no · diffs) nel tooltip.
-const TF_COLOR = { up: '#52c41a', degraded: '#ff4d4f', down: '#ff4d4f', unknown: '#faad14' }
+const TF_COLOR = { up: 'var(--ok)', degraded: 'var(--crit)', down: 'var(--crit)', unknown: 'var(--warn)' }
 export function TerraformIcon({ status, size = 14 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={TF_COLOR[status] ?? '#8c8c8c'} aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={TF_COLOR[status] ?? 'var(--off)'} aria-hidden="true">
       <path d="M1.44 0v7.575l6.561 3.79V3.787zm21.12 4.227l-6.561 3.789v7.577l6.561-3.789zM8.72 4.23v7.575l6.562 3.79V8.019zm0 8.405v7.574L15.282 24v-7.578z" />
     </svg>
   )
@@ -91,12 +91,12 @@ export function StatusDot({ status, t }) {
 // pagina — non ha alcun segnale. Il colore resta, come rinforzo, non come unico portatore.
 //   ✓ su · ! degradato · ✕ giù · ⊖ inattivo/disattivato · ? sconosciuto
 const GLYPH = {
-  up: { Icon: CheckCircleFilled, color: '#52c41a' },
-  degraded: { Icon: ExclamationCircleFilled, color: '#faad14' },
-  down: { Icon: CloseCircleFilled, color: '#ff4d4f' },
-  idle: { Icon: MinusCircleFilled, color: '#8c8c8c' },
-  disabled: { Icon: MinusCircleFilled, color: '#8c8c8c' },
-  unknown: { Icon: QuestionCircleFilled, color: '#8c8c8c' },
+  up: { Icon: CheckCircleFilled, color: 'var(--ok)' },
+  degraded: { Icon: ExclamationCircleFilled, color: 'var(--warn)' },
+  down: { Icon: CloseCircleFilled, color: 'var(--crit)' },
+  idle: { Icon: MinusCircleFilled, color: 'var(--off)' },
+  disabled: { Icon: MinusCircleFilled, color: 'var(--off)' },
+  unknown: { Icon: QuestionCircleFilled, color: 'var(--off)' },
 }
 
 // `decorative`: quando l'etichetta di stato è già scritta accanto (i chip del riepilogo), il glifo è

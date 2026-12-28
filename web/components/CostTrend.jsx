@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 // Perché una linea e non barre: la domanda è "sta crescendo?", che è una forma nel tempo, non un
 // confronto tra mesi presi a sé.
 //
-// Colori a token, cosi' il tema scuro arriva da solo: viola (il marchio) = consumo a listino, grigio
+// Colori a token, cosi' il tema scuro arriva da solo: blu (il marchio) = consumo a listino, grigio
 // = fatturato. Non arancio: l'arancio qui vuol dire «attenzione», e il fatturato non e' un allarme.
 // Non sono l'unico segnale: c'e' la legenda, ci sono i valori sull'ultimo punto e c'e' la tabella.
 const USAGE = 'var(--brand)'

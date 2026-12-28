@@ -1,0 +1,294 @@
+/* Pagina «Adesso»: a sinistra le cose da sistemare, a destra quella scelta. */
+
+.no-due {
+  display: grid;
+  grid-template-columns: minmax(400px, 1fr) minmax(420px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+/* Col pannello dei dettagli aperto accanto alla pagina la scheda ripeterebbe quello che c'e' gia' li'. */
+@media (min-width: 1700px) {
+  html.ui-drawer-aperto .no-due {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.ui-drawer-aperto .no-due > .ca {
+    display: none;
+  }
+}
+.no-elenco {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.no ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.no-attesa {
+  height: 220px;
+  border-radius: 14px;
+  background: var(--off-soft);
+}
+.no-gruppo,
+.no-resto {
+  background: var(--panel);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.no-gruppo > h2 {
+  margin: 0;
+  padding: 11px 20px;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+/* Tinta chiara: il colore pieno e' uno solo, quello della cosa aperta accanto. */
+.no-g-crit > h2 {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.no-g-warn > h2 {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.no-g-ok > h2 {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.no-cosa {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 14px;
+  padding: 13px 18px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.no li + li .no-cosa {
+  border-top: 1px solid var(--line);
+}
+.no-cosa:hover {
+  background: var(--hover);
+}
+.no-cosa[aria-pressed='true'] {
+  background: var(--brand-soft);
+}
+.no-cosa:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -3px;
+}
+.no-cosa .ui-kicon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 17px;
+}
+.no-crit .ui-kicon {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.no-warn .ui-kicon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.no-testo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.no-testo > b {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.no-frase {
+  font-size: 15px;
+  font-weight: 600;
+}
+.no-frase small {
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.no-crit .no-frase {
+  color: var(--crit);
+}
+.no-warn .no-frase {
+  color: var(--warn);
+}
+.no-fare {
+  font-size: 15px;
+}
+.no-fare .anticon {
+  font-size: 13px;
+  color: var(--brand);
+}
+.no-dove {
+  display: grid;
+  justify-items: end;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mute);
+}
+.no-dettagli {
+  align-self: flex-start;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--brand);
+  font-weight: 650;
+}
+.no-dettagli:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.no-tutte {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  padding: 11px 20px;
+  color: var(--brand);
+  font-weight: 600;
+  text-align: left;
+}
+.no-tutte:hover {
+  background: var(--hover);
+}
+
+/* ── il resto ── */
+.no-resto details + details,
+.no-resto details + .no-sani {
+  border-top: 1px solid var(--line);
+}
+.no-resto summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+  font-size: 15.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.no-resto summary::-webkit-details-marker {
+  display: none;
+}
+.no-resto summary:hover {
+  background: var(--hover);
+}
+.no-resto summary .anticon {
+  color: var(--faint);
+  font-size: 13px;
+}
+.no-resto details[open] summary .anticon {
+  transform: rotate(180deg);
+}
+.no-resto details[open] > ul {
+  border-top: 1px solid var(--line);
+}
+.no-sani {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+}
+.no-sani h2 {
+  margin: 0 10px 0 0;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.no-sani button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 12px;
+  background: var(--ok-soft);
+  color: var(--ink);
+  text-align: left;
+}
+.no-sani button b {
+  white-space: nowrap;
+  color: var(--ok);
+  font-weight: 650;
+}
+.no-sani button small {
+  color: var(--mute);
+  font-size: 13px;
+}
+.no-sani button:hover {
+  background: color-mix(in srgb, var(--ok) 22%, var(--panel));
+}
+.no-eventi li {
+  display: grid;
+  grid-template-columns: 52px 130px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 20px;
+}
+.no-eventi li + li {
+  border-top: 1px solid var(--line);
+}
+.no-eventi time {
+  font: 13.5px var(--mono);
+  color: var(--mute);
+}
+.no-eventi small {
+  color: var(--mute);
+}
+
+@media (max-width: 860px) {
+  .no-cosa {
+    padding: 13px 16px;
+    gap: 4px 12px;
+  }
+  /* Ambiente e team sotto il nome: accanto toglievano spazio alla frase. */
+  .no-cosa {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .no-dove {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    gap: 6px;
+  }
+  .no-dove span + span::before {
+    content: '· ';
+  }
+  .no-gruppo > h2,
+  .no-resto summary,
+  .no-sani,
+  .no-tutte {
+    padding-inline: 16px;
+  }
+  .no-sani button {
+    min-height: 40px;
+    align-items: center;
+  }
+  .no-sani h2 {
+    flex-basis: 100%;
+  }
+  .no-eventi li {
+    grid-template-columns: 48px minmax(0, 1fr);
+    padding-inline: 16px;
+  }
+  .no-eventi li > span {
+    grid-column: 2;
+  }
+}

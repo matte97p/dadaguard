@@ -147,7 +147,7 @@ export default function ServiziAndamento({ t = (k) => k, lang, refreshKey, accou
   const coloreFascia = 'color-mix(in srgb, var(--chart-1) 30%, transparent)'
 
   return (
-    <div className="rl-pagina tp-pagina">
+    <div className="rl-pagina">
       <Verdetto
         livello={null}
         forte={forte}

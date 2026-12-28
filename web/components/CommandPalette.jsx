@@ -40,7 +40,7 @@ export default function CommandPalette({ open, onClose, services = [], pagine = 
       : services
     ).map((x) => ({ tipo: 'servizio', servizio: x }))
     const pag = pagine
-      .filter((p) => !s || t(`nav.${p.key}`).toLowerCase().includes(s) || p.key.includes(s))
+      .filter((p) => !s || t(`vista.${p.key}`).toLowerCase().includes(s) || p.key.includes(s))
       .map((p) => ({ tipo: 'pagina', pagina: p }))
     // Con la casella vuota prima le pagine (sono poche e sono il salto piu' comune), quando si scrive
     // prima i servizi: chi scrive un nome cerca quasi sempre una risorsa.
@@ -64,7 +64,7 @@ export default function CommandPalette({ open, onClose, services = [], pagine = 
   const scegli = (r) => {
     if (!r) return
     if (r.tipo === 'servizio') onPick?.(r.servizio)
-    else onPagina?.(r.pagina.to)
+    else onPagina?.(r.pagina)
     onClose?.()
   }
 
@@ -116,8 +116,8 @@ export default function CommandPalette({ open, onClose, services = [], pagine = 
                 <small>{[r.servizio.account?.label, r.servizio.type ? tipo(r.servizio.type) : null].filter(Boolean).join(' · ')}</small>
               </button>
             ) : (
-              <button key={`p:${r.pagina.to}`} type="button" role="option" aria-selected={i === idx} onMouseEnter={() => setIdx(i)} onClick={() => scegli(r)}>
-                <span>{t(`nav.${r.pagina.key}`)}</span>
+              <button key={`p:${r.pagina.key}`} type="button" role="option" aria-selected={i === idx} onMouseEnter={() => setIdx(i)} onClick={() => scegli(r)}>
+                <span>{t(`vista.${r.pagina.key}`)}</span>
                 <small>{t('palette.pagina')}</small>
               </button>
             ),

@@ -1057,7 +1057,7 @@ app.get('/api/waf', async (req, res) => {
 // Log recenti di un servizio (on-demand, read-only): il "perché è rosso". Lambda/ECS o logGroup.
 app.get('/api/logs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoLogs())
+    if (isDemo) return res.json(demoLogs({ service: req.query.service, errorsOnly: req.query.errorsOnly === 'true' }))
     const { accounts, services } = await resolveServices()
     const svc = findService(services, req.query)
     if (!svc) return res.status(404).json({ error: 'servizio non trovato' })

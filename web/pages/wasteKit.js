@@ -7,11 +7,17 @@
 // (Dadaguard non cancella niente: il comando legge, la decisione resta a chi lo lancia).
 export function buildItems(v, t) {
   const out = []
+  // Il prezzo di ogni voce a costo fisso, a listino: gli stessi del server (server/waste.js), che manda
+  // solo il totale dell'account.
+  const usdEip = (v.eips?.length ?? 0) * 3.6
+  const usdNat = (v.natGateways?.length ?? 0) * 32
+  const usdEbs = (v.volumes ?? []).reduce((x, d) => x + (d.sizeGb ?? 0) * 0.08, 0)
   if (v.eips?.length) {
     out.push({
       key: 'eip',
       title: t('waste.eip.title', { n: v.eips.length, cost: Math.round(v.eips.length * 3.6) }),
       level: 'spreco',
+      usd: usdEip,
       reason: t('waste.eip.reason'),
       names: v.eips.map((e) => ({ id: e.ip || e.id })),
       comando: (ids) => `aws ec2 describe-addresses --public-ips ${ids.join(' ')}`,
@@ -22,6 +28,7 @@ export function buildItems(v, t) {
       key: 'nat',
       title: t('waste.nat.title', { n: v.natGateways.length, cost: v.natGateways.length * 32 }),
       level: 'verifica',
+      usd: usdNat,
       reason: t('waste.nat.reason'),
       names: v.natGateways.map((n) => ({ id: n.id })),
       comando: (ids) => `aws ec2 describe-nat-gateways --nat-gateway-ids ${ids.join(' ')}`,
@@ -32,6 +39,7 @@ export function buildItems(v, t) {
       key: 'ebs',
       title: t('waste.ebs.title', { n: v.volumes.length, gb: v.volumes.reduce((s, x) => s + x.sizeGb, 0) }),
       level: 'spreco',
+      usd: usdEbs,
       reason: t('waste.ebs.reason'),
       names: v.volumes.map((x) => ({ id: x.id, meta: `${x.sizeGb} GB` })),
       comando: (ids) => `aws ec2 describe-volumes --volume-ids ${ids.join(' ')}`,

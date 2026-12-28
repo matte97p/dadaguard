@@ -53,7 +53,7 @@
   width: 220px;
 }
 
-/* Un'azione che porta altrove (entra nel gruppo, apri il servizio): testo viola come gli inviti delle
+/* Un'azione che porta altrove (entra nel gruppo, apri il servizio): testo nella tinta del marchio come gli inviti delle
    righe, senza la cornice di un bottone, perche' Dadaguard non esegue niente. */
 .ui-azione {
   border: 0;

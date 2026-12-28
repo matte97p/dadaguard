@@ -11,22 +11,21 @@
 // Livelli di SEGNALE, in ordine di gravità. Sono quattro perché quattro sono le decisioni diverse:
 // intervenire adesso · guardare oggi · sapere che è successo · niente da fare.
 export const LEVEL = {
-  crit: { color: '#c8102e', tag: 'error', badge: 'error' },
+  crit: { color: '#c0152f', tag: 'error', badge: 'error' },
   bad: { color: '#e0364f', tag: 'error', badge: 'error' },
-  warn: { color: '#b26a00', tag: 'warning', badge: 'warning' },
-  info: { color: '#2563c9', tag: 'processing', badge: 'processing' },
-  ok: { color: '#1f8a4c', tag: 'success', badge: 'success' },
-  muted: { color: '#7d8492', tag: 'default', badge: 'default' },
+  warn: { color: '#9a5b00', tag: 'warning', badge: 'warning' },
+  info: { color: '#1f63c4', tag: 'processing', badge: 'processing' },
+  ok: { color: '#17784a', tag: 'success', badge: 'success' },
+  muted: { color: '#62708a', tag: 'default', badge: 'default' },
 }
 
 export const levelColor = (level) => (LEVEL[level] ?? LEVEL.muted).color
 
-// Colore del marchio: grafite, cioè l'inchiostro stesso. Il viola di prima tingeva tutta la pagina e si leggeva
-// come un quinto stato; così il colore resta solo a quello che vuol dire qualcosa (rotto, da guardare, ok).
-// Non è un livello di segnale e non deve mai indicarne uno.
-export const BRAND = '#111418'
+// Colore del marchio: l'acciaio del logo, scurito quanto basta a leggersi su bianco. Serve a link,
+// scelte premute e comandi. Non è un livello di segnale e non deve mai indicarne uno.
+export const BRAND = '#24508c'
 // In scuro l'inchiostro è chiaro, e il marchio lo segue (come in app.css).
-export const BRAND_DARK = '#eceff3'
+export const BRAND_DARK = '#9cc0f0'
 
 // Colori "di dominio", quelli che identificano un provider e non uno stato.
 export const PROVIDER = { cloudflare: '#f6821f', aws: '#ff9900' }
@@ -44,15 +43,15 @@ export const SURFACE = {
   brandSoft: 'var(--dg-brand-soft)',
 }
 
-export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-export const SANS = '"Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
+export const MONO = '"Atkinson Hyperlegible Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace'
+export const SANS = '"Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
 
 // Le stesse tinte dei token CSS (web/app.css), in JS: antd deriva le sue sfumature con calcoli sul
 // colore, quindi vuole un esadecimale vero e non una `var(--...)`. Tenute qui accanto perche' due
 // liste in due file divergono solo se nessuno le vede insieme.
 export const PALETTE = {
-  light: { bg: '#f5f6f8', panel: '#ffffff', ink: '#111418', mute: '#4b5260', faint: '#7d8492', line: '#e3e6eb', hover: '#eef0f3', brand: BRAND, brandSoft: '#e8ebef' },
-  dark: { bg: '#0f1114', panel: '#171a1f', ink: '#eceff3', mute: '#a3aab5', faint: '#737b87', line: '#262a31', hover: '#1f2329', brand: BRAND_DARK, brandSoft: '#262b33' },
+  light: { bg: '#edf2f7', panel: '#ffffff', ink: '#101828', mute: '#44536b', faint: '#62708a', line: '#d8e1eb', hover: '#f2f6fa', brand: BRAND, brandSoft: '#dde8f5' },
+  dark: { bg: '#0a101b', panel: '#121b2a', ink: '#e8eef6', mute: '#a7b5c9', faint: '#8494ab', line: '#212e42', hover: '#192437', brand: BRAND_DARK, brandSoft: '#1c2d49' },
 }
 
 // SCALA DI SPAZIATURE. Non è pedanteria: prima ogni pagina scriveva i suoi `marginBottom: 16`,
@@ -87,6 +86,8 @@ export function antdTheme(algorithm, dark = false) {
     token: {
       colorPrimary: P.brand,
       colorInfo: P.brand,
+      colorInfoBg: brandTenue,
+      colorInfoBorder: linea,
       colorText: P.ink,
       colorTextSecondary: P.mute,
       colorTextTertiary: P.faint,
@@ -111,8 +112,8 @@ export function antdTheme(algorithm, dark = false) {
     },
     components: {
       // TABELLE: sono la forma principale in cui questa app dice le cose. Intestazione muta e
-      // trasparente (etichetta, non barra), celle compatte, riga sotto il puntatore in viola basso —
-      // lo stesso viola della navigazione, così "dove sono" e "cosa sto guardando" parlano uguale.
+      // trasparente (etichetta, non barra), celle compatte, riga sotto il puntatore nella tinta del marchio:
+      // la stessa della navigazione, così "dove sono" e "cosa sto guardando" parlano uguale.
       Table: {
         headerBg: 'transparent',
         headerColor: dark ? 'rgba(255,255,255,0.55)' : 'rgba(15,23,42,0.55)',
@@ -126,7 +127,7 @@ export function antdTheme(algorithm, dark = false) {
         footerBg: 'transparent',
       },
       Card: { paddingLG: SPACE.lg, headerFontSize: FONT.lead, headerHeight: 42, headerHeightSM: 36 },
-      // MENU: voci con angoli tondi e selezione piena viola basso. La selezione di serie è una barra
+      // MENU: voci con angoli tondi e selezione piena nella tinta del marchio. La selezione di serie è una barra
       // laterale sottile che a colpo d'occhio non si vede, e una navigazione dove non sai dove sei è
       // il primo motivo per cui una dashboard sembra difficile.
       Menu: {

@@ -177,6 +177,8 @@ export async function runsOverview(
 
     return {
       window: minutes,
+      // Quante corse al massimo si leggono per cron: chi disegna il tempo sa che prima di li' non ha letto.
+      perCron: limit,
       truncated: troncata,
       // Quanti cron corrispondono in tutto: la pagina dice «letti X di N», non solo «troncata».
       total: totale,

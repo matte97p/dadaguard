@@ -1,3 +1,4 @@
+import { CloseOutlined } from '@ant-design/icons'
 import { useEffect, useId, useRef, useState } from 'react'
 
 // Finestra di dettaglio CENTRATA, per lo schermo largo (dal 07/10/2026). Il pannello laterale
@@ -85,7 +86,7 @@ export default function Modale({ aperto, onChiudi, titolo, sopra, sotto, childre
             {sotto && <div className="ui-mute ui-modale-sotto">{sotto}</div>}
           </div>
           <button type="button" className="ui-x" onClick={onChiudi} aria-label={etichettaChiudi}>
-            ✕
+            <CloseOutlined aria-hidden="true" />
           </button>
         </header>
         <div className="ui-modale-corpo">{children}</div>

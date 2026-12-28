@@ -1,11 +1,12 @@
+import { ExportOutlined } from '@ant-design/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Verdetto, Lista, Sezione, Dot, ListaLink, Tessere, Tessera, GraficoEventi, Legenda } from '../ui/index.js'
+import { Verdetto, NonLetto, seTuttoLetto, Lista, Sezione, Dot, ListaLink, Tessere, Tessera, GraficoEventi, Legenda } from '../ui/index.js'
 import { usePoll } from '../usePoll.js'
 import PollStatus from '../components/PollStatus.jsx'
 import Loading from '../components/Loading.jsx'
-import { fmtAgo, fmtMs } from '../format.js'
-import { cercaVoce, daSistemare, destinazioneVista, filtraRighe, inOrdine, linkAudit, numeriAccessi, passoDetto, proprietariMacchine } from '../accessi.js'
+import { fmtAgo } from '../format.js'
+import { cercaVoce, daSistemare, destinazioneVista, filtraRighe, fraseAccesso, inOrdine, linkAudit, numeriAccessi, passoDetto, proprietariMacchine } from '../accessi.js'
 import './ops.css'
 import './accessi.css'
 
@@ -70,7 +71,7 @@ function Nome({ href, children }) {
 // La finestra come pillole della barra (`ui-seg`).
 function Finestra({ ore, gradini, onChange, t }) {
   if (!gradini?.length || gradini.length < 2) return null
-  const etichetta = (h) => (h < 24 ? `${h}h` : h % 24 === 0 && h < 168 ? `${h / 24}g` : h === 168 ? '7g' : `${Math.round(h / 24)}g`)
+  const etichetta = (h) => (h < 24 ? `${h}h` : t('finestra.giorni', { n: Math.round(h / 24) }))
   return (
     <div className="ui-seg" role="group" aria-label={t('finestra.label')}>
       {gradini.map((h) => (
@@ -148,8 +149,13 @@ export default function AccessiPage({ t, lang }) {
   }, [pronta, destinazione.ancora])
 
   if (destinazione.flotta) return <Navigate to={destinazione.flotta} replace />
-  if (errore && !dati) return <div className="ui-readwarn">{String(errore)}</div>
-  if (loading || !dati) return <Loading text={t('accessi.caricamento')} />
+  if (!dati)
+    return (
+      <div className="ui-pagina">
+        {errore ? <NonLetto cosa="accessi" errore={errore} t={t} /> : <Verdetto resto={t('accessi.title')} dettaglio={t('accessi.desc')} />}
+        {loading && !errore && <Loading text={t('accessi.caricamento')} />}
+      </div>
+    )
 
   // Senza la sezione `teleport:` nella config non si mostra un vuoto che sembra un guasto.
   if (!dati.configurato) {
@@ -180,7 +186,7 @@ export default function AccessiPage({ t, lang }) {
         forte: t('accessi.v.daSistemare', { n: voci.length }),
         resto: urgenti && urgenti < voci.length ? `, ${t('accessi.v.diCuiUrgenti', { n: urgenti })}` : null,
       }
-    : { livello: 'ok', forte: t('accessi.v.tuttoInOrdine') }
+    : seTuttoLetto({ livello: 'ok', forte: t('accessi.v.tuttoInOrdine') }, errori.length || errore, t)
 
   const nomi = (elenco = [], max = 4) =>
     elenco.length > max ? `${elenco.slice(0, max).join(', ')} ${t('accessi.eAltri', { n: elenco.length - max })}` : elenco.join(', ')
@@ -193,7 +199,7 @@ export default function AccessiPage({ t, lang }) {
   return (
     <div className="ui-pagina">
       <Verdetto
-        livello={errori.length ? 'warn' : v.livello}
+        livello={v.livello}
         forte={v.forte}
         resto={v.resto}
         dettaglio={`${finestraDetta} · ${t('accessi.v.fonti')}`}
@@ -337,45 +343,12 @@ function Voce({ v, dati, t, lang }) {
       <Nome href={linkAudit(dati.auditUserUrl, 'utente', u)}>{u}</Nome>
     </span>
   ))
-  let titolo
-  let perche = null
-  let azione = null
-  if (v.tipo === 'login') {
-    titolo = v.motivo ? t('accessi.voce.login', { n: v.quante, motivo: v.motivo }) : t('accessi.voce.loginSenzaMotivo', { n: v.quante })
-    perche = v.perTutti
-      ? t('accessi.voce.loginPerTutti', { n: v.chi.length })
-      : v.ruolo
-        ? t('accessi.voce.loginRuolo')
-        : v.fuori.length
-          ? t('accessi.voce.loginFuori', { chi: v.fuori.join(', ') })
-          : t('accessi.voce.loginPoiDentro')
-    const durata = v.prima && v.ultima && v.ultima > v.prima ? fmtMs(v.ultima - v.prima) : null
-    if (durata) perche = `${perche} ${t('accessi.voce.inTempo', { durata })}`
-    azione = { label: t('accessi.az.audit'), href: linkAudit(dati.auditUserUrl, 'utente', v.chi[0]) ?? dati.webUrl }
-  } else if (v.tipo === 'ssh') {
-    titolo = t('accessi.voce.ssh', { n: v.aperte, macchina: v.macchina })
-    perche = v.suaMacchina
-      ? t('accessi.voce.sshSua')
-      : v.diChi?.length
-        ? t('accessi.voce.sshDiAltri', { di: v.diChi.join(', ') })
-        : t('accessi.voce.sshPerche')
-    azione = { label: t('accessi.az.sessione'), href: linkAudit(dati.auditNodeUrl, 'macchina', v.macchina) ?? dati.webUrl }
-  } else if (v.tipo === 'scrittura') {
-    const cosa = (v.azioni ?? []).map((a) => `${a.quante} ${a.etichetta}`).join(', ')
-    titolo = cosa ? t('accessi.voce.scritturaCosa', { cosa, db: v.db }) : t('accessi.voce.scrittura', { n: v.quante, db: v.db })
-    perche = [
-      v.soloStruttura ? t('accessi.voce.scritturaStruttura') : t('accessi.voce.scritturaDati'),
-      v.tabelle?.length ? t('accessi.voce.tabelle', { tabelle: v.tabelle.join(', ') }) : null,
-      v.servizio && v.servizio !== v.db ? v.servizio : null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    azione = { label: t('accessi.az.query'), href: linkAudit(dati.auditUserUrl, 'utente', v.chi[0]) ?? dati.webUrl }
-  } else {
-    titolo = t('accessi.voce.negato', { n: v.quante })
-    perche = (v.negati ?? []).map((n) => t('accessi.negatoCombo', { n: n.quante, dbUser: n.dbUser, db: n.nome, servizio: n.servizio })).join(' · ')
-    azione = { label: t('accessi.az.audit'), href: linkAudit(dati.auditUserUrl, 'utente', v.utente) ?? dati.webUrl }
-  }
+  const { titolo, perche } = fraseAccesso(v, t)
+  const audit = (chiave) => linkAudit(dati.auditUserUrl, 'utente', chiave) ?? dati.webUrl
+  const azione =
+    v.tipo === 'ssh'
+      ? { label: t('accessi.az.sessione'), href: linkAudit(dati.auditNodeUrl, 'macchina', v.macchina) ?? dati.webUrl }
+      : { label: t(v.tipo === 'scrittura' ? 'accessi.az.query' : 'accessi.az.audit'), href: audit(v.utente ?? v.chi[0]) }
   return (
     <article className="acc-voce" data-ancora={v.ancora} aria-label={`${t(`accessi.tipo.${v.tipo}`)}: ${titolo}`}>
       <Dot livello={v.livello} title={t(`accessi.tipo.${v.tipo}`)} />
@@ -394,7 +367,7 @@ function Voce({ v, dati, t, lang }) {
       </span>
       {azione?.href && /^https?:\/\//i.test(azione.href) ? (
         <a className="acc-voce-azione" href={azione.href} target="_blank" rel="noopener noreferrer">
-          {azione.label} <span aria-hidden="true">↗</span>
+          {azione.label} <ExportOutlined aria-hidden="true" />
         </a>
       ) : (
         <span />

@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react'
-import { Drawer, Tabs, Pill, Lista, Sezione, Rimedio, ListaLink, Meter } from '../ui/index.js'
+import { useEffect, useMemo, useState } from 'react'
+import { BloccoComando, Drawer, Tabs, Pill, Lista, Sezione, Rimedio, ListaLink, Meter } from '../ui/index.js'
+import { cambiatoPrima, righeCambiamenti } from '../casi.js'
 import { detailTabs } from '../format.js'
-import { livelloServizio, ownerServizio, comandoServizio } from '../adattatori.js'
-import { controlliDi, cosaSuccede, altriProblemi, linkAltrove, sloDi, pct, diChi, risorsaLeggibile } from '../servizi.js'
-import { etichettaServizio, tipoLabel, latenzaTesto } from './ServicesTable.jsx'
+import { buildRecenti, livelloServizio, ownerServizio, teamServizio, comandoServizio, rangoLivello } from '../adattatori.js'
+import { controlliDi, cosaSuccede, linkAltrove, sloDi, pct, diChi, risorsaLeggibile } from '../servizi.js'
+import { tipoLabel, latenzaTesto } from './ServicesTable.jsx'
+import SchedaCaso from './SchedaCaso.jsx'
+import ChiNeSoffre, { useDipendenze } from './ChiNeSoffre.jsx'
 import LogsPanel from './LogsPanel.jsx'
 import EventsPanel from './EventsPanel.jsx'
 import InstancesPanel from './InstancesPanel.jsx'
 import './servizi.css'
 
-// Pannello unico per servizio, come nel mockup: prima cosa succede e cosa fare (col comando da
-// copiare), poi i controlli spiegati uno per uno, la disponibilita' del mese contro l'obiettivo, le
-// ultime righe di log, i link alle console che ne sanno di piu' e di chi e'. Istanze, log completi
-// ed eventi restano in schede: si montano solo quando le apri, quindi aprire un servizio non scarica
-// tutto il suo storico.
+// Il pannello di un servizio, UNO solo da qualunque pagina lo si apra. Prima le quattro domande di chi ha un
+// guaio davanti, nell'ordine in cui se le fa: cosa succede, cosa faccio, chi ne soffre, cosa e' cambiato
+// prima. Il resto (controlli uno per uno, obiettivo, link, di chi e') sta sotto «Tutti i dettagli», chiuso
+// se c'e' un problema e aperto se non c'e'. Istanze, log completi ed eventi restano in schede: si montano
+// solo quando le apri, quindi aprire un servizio non scarica tutto il suo storico.
 //
 // Il bottone "Costi" resta TOLTO: la pagina Spesa ragiona per servizio AWS (EC2, S3, Bedrock), non
 // per servizio monitorato, e da qui portava a numeri che non parlano di questo servizio.
@@ -27,6 +30,13 @@ export default function ServiceDetailDrawer({
   onNavigate,
   onDrift,
   onRemove,
+  // Il servizio fra le cose da sistemare (web/casi.js), se c'e': porta anche i deploy e i cron falliti,
+  // che non sono controlli del servizio e senza i quali un deploy rotto direbbe «niente da fare».
+  caso = null,
+  services = [],
+  deploys = null,
+  storico = null,
+  onServizio,
   t = (k) => k,
   lang,
 }) {
@@ -48,21 +58,25 @@ export default function ServiceDetailDrawer({
   // Se il servizio aperto non ha la scheda richiesta (i log di un bucket S3) si torna alla
   // panoramica, invece di mostrare una scheda vuota.
   const attiva = schede.some((s) => s.key === tab) ? tab : 'overview'
-  const livello = service ? livelloServizio(service) : 'off'
+  const suo = service ? livelloServizio(service) : 'off'
+  const livello = caso && rangoLivello(caso.livello) < rangoLivello(suo) ? caso.livello : suo
+  const edges = useDipendenze(Boolean(service), lang)
+  const cambiamenti = useMemo(() => (service && caso ? righeCambiamenti({ build: buildRecenti(deploys ?? {}, { ore: 24 }), storico }) : []), [service, caso, deploys, storico])
 
   return (
     <Drawer
       aperto={Boolean(service)}
       onChiudi={onClose}
       titolo={service?.name}
-      sopra={service && <Pill livello={livello}>{etichettaServizio(service, t)}</Pill>}
+      sopra={service && <Pill livello={livello}>{t(`home.liv.${livello}`)}</Pill>}
       sotto={
         service &&
-        [service.account?.label, tipoLabel(service.type, t), service.region, t(`home.tocca.${ownerServizio(service)}`)]
+        [service.account?.label, tipoLabel(service.type, t), service.region, teamServizio(service) ? t('home.team', { team: teamServizio(service) }) : t(`home.owner.${ownerServizio(service)}`)]
           .filter(Boolean)
           .join(' · ')
       }
       etichettaChiudi={t('ui.chiudi')}
+      livello={livello}
     >
       {service && (
         <>
@@ -71,6 +85,11 @@ export default function ServiceDetailDrawer({
           {attiva === 'overview' && (
             <Panoramica
               s={service}
+              caso={caso}
+              services={services}
+              edges={edges}
+              prima={cambiatoPrima({ caso, cambiamenti, services, edges: edges || null })}
+              onServizio={onServizio}
               livello={livello}
               has={has}
               onNavigate={onNavigate}
@@ -115,12 +134,12 @@ export default function ServiceDetailDrawer({
   )
 }
 
-function Panoramica({ s, livello, has, onNavigate, onDrift, onRemove, onTab, t, lang }) {
+function Panoramica({ s, caso, services, edges, prima, onServizio, livello, has, onNavigate, onDrift, onRemove, onTab, t, lang }) {
   const problema = livello === 'crit' || livello === 'warn'
   const cosa = cosaSuccede(s)
-  const altri = altriProblemi(s)
-  // Il comando: quello del controllo colpevole, se il server l'ha messo li', poi quello del servizio.
-  const comando = (s.cause && s.checks?.[s.cause]?.comando) || comandoServizio(s)
+  // Il comando da terminale, per chi lo usa: quello del controllo colpevole, poi quello del servizio. Sta fra i
+  // dettagli: in cima chi non usa la riga di comando si trovava davanti una cosa che non sapeva fare.
+  const comando = problema ? (s.cause && s.checks?.[s.cause]?.comando) || comandoServizio(s) : null
   const controlli = controlliDi(s)
   const slo = sloDi(s)
   const link = linkAltrove(s, t)
@@ -130,25 +149,23 @@ function Panoramica({ s, livello, has, onNavigate, onDrift, onRemove, onTab, t, 
 
   return (
     <>
-      {cosa && (
-        <div className="sv-cosa">
-          <span className="ui-faint">{t('svc.cosaSucede')}</span>
-          <b>{cosa}</b>
-          {altri > 0 && <div className="ui-mute">{t('svc.altriControlli', { n: altri })}</div>}
-        </div>
+      {problema ? (
+        <SchedaCaso caso={caso} servizio={s} services={services} edges={edges} prima={prima} onVai={onNavigate} onLog={() => onTab?.('logs')} onServizio={onServizio} t={t} lang={lang} />
+      ) : (
+        <>
+          {cosa && (
+            <div className="sv-cosa">
+              <span className="ui-faint">{t('svc.cosaSucede')}</span>
+              <b>{cosa}</b>
+            </div>
+          )}
+          <Rimedio titolo={t('svc.nienteDaFare')} testo={livello === 'off' ? t('svc.spentoSpiega') : t('svc.tuttoVerde')} t={t} />
+          <ChiNeSoffre key={s.resourceId ?? s.name} servizio={s} services={services} edges={edges} onServizio={onServizio} t={t} />
+        </>
       )}
 
-      {problema ? (
-        <Rimedio
-          livello={livello}
-          titolo={comando ? t('svc.cosaFare') : t('svc.cosaFareSenzaComando')}
-          testo={t(`svc.rimedio.${ownerServizio(s)}`)}
-          comando={comando}
-          t={t}
-        />
-      ) : (
-        <Rimedio titolo={t('svc.nienteDaFare')} testo={livello === 'off' ? t('svc.spentoSpiega') : t('svc.tuttoVerde')} t={t} />
-      )}
+      <details className="sv-altro" open={!problema} data-view="dettagli">
+        <summary>{t('svc.dettagli')}</summary>
 
       {controlli.length > 0 && (
         <Sezione titolo={t('svc.controlli')} sotto={t('svc.controlliSotto')}>
@@ -197,7 +214,11 @@ function Panoramica({ s, livello, has, onNavigate, onDrift, onRemove, onTab, t, 
         <Slo slo={slo} t={t} lang={lang} />
       </Sezione>
 
-      {has.logs && problema && <UltimeRighe s={s} onTutte={() => onTab?.('logs')} t={t} lang={lang} />}
+      {comando && (
+        <Sezione titolo={t('svc.comando')} sotto={t('svc.comandoSotto')}>
+          <BloccoComando comando={comando} t={t} />
+        </Sezione>
+      )}
 
       {link.length > 0 && (
         <Sezione titolo={t('svc.altrove')} sotto={t('svc.altroveSotto')}>
@@ -261,7 +282,7 @@ function Panoramica({ s, livello, has, onNavigate, onDrift, onRemove, onTab, t, 
           </button>
         )}
       </div>
-      <p className="ui-note">{t('home.soloLettura')}</p>
+      </details>
     </>
   )
 }
@@ -285,47 +306,5 @@ function Slo({ slo, t, lang }) {
         {slo.sforato ? ` ${t('svc.slo.sforatoSpiega')}` : ''}
       </span>
     </div>
-  )
-}
-
-// Le ultime righe di errore dell'ultima ora: la domanda «cosa dice?» ha quasi sempre risposta li'.
-// Si chiedono solo per un servizio con un problema: su uno sano sarebbe una lettura dei log a ogni
-// apertura del pannello per non mostrare niente.
-function UltimeRighe({ s, onTutte, t, lang }) {
-  const [righe, setRighe] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    setRighe(null)
-    const q = new URLSearchParams({
-      service: s.name,
-      errorsOnly: 'true',
-      skipHealth: 'true',
-      minutes: '60',
-      lang: lang ?? '',
-    })
-    if (s.account?.key) q.set('account', s.account.key)
-    if (s.resourceId) q.set('resourceId', s.resourceId)
-    fetch(`/api/logs?${q}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => vivo && setRighe(d?.notApplicable || d?.error ? [] : (d?.events ?? []).slice(-5)))
-      .catch(() => vivo && setRighe([]))
-    return () => {
-      vivo = false
-    }
-  }, [s.name, s.account?.key, s.resourceId, lang])
-  if (righe == null || righe.length === 0) return null
-  const ora = (ts) => (ts ? new Date(ts).toLocaleTimeString() : '')
-  return (
-    <Sezione
-      titolo={t('svc.log')}
-      sotto={t('svc.logSotto')}
-      extra={
-        <button type="button" className="ui-kbd" onClick={onTutte}>
-          {t('svc.logTutti')}
-        </button>
-      }
-    >
-      <pre className="sv-logs">{righe.map((e) => `${ora(e.ts)} ${String(e.message ?? '').trim()}`).join('\n')}</pre>
-    </Sezione>
   )
 }

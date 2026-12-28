@@ -31,10 +31,29 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Interfaccia ripensata: cinque posti invece di dodici pagine** (28/12/2026). Adesso, Mappa, Tempo, Soldi e Accessi: ogni
+  posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un elenco: prima
+  quello che è rotto, poi quello da guardare, e ogni riga dice già cosa fare. Accanto c'è la scheda di quella scelta: un
+  bottone che porta nel posto giusto, l'ultimo errore dei log, chi ne soffre e cosa è cambiato prima. Indirizzi,
+  parametri e API non cambiano (qualche campo in più), quindi i link già mandati funzionano.
+- **Tre pagine nuove** (28/12/2026). `/tempo` mette rilasci e cron sulla stessa riga di 24 ore. `/soldi` mette in fila
+  quello che si può smettere di pagare, dalla voce più grande. `/porte` unisce sicurezza, login e firewall in una coda
+  divisa per urgenza.
 - **Le letture AWS riusano le connessioni** (27/12/2026). Ogni lettura ne apriva una nuova, con DNS e TLS da capo.
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un cron che si è ripreso da solo non è più rosso** (28/12/2026). Bastava una corsa fallita nelle ultime 24 ore, anche
+  con migliaia di corse riuscite dopo. Ora la home lo segnala solo se dopo il fallimento non ha più girato bene.
+- **Il numero accanto ad «Adesso» è lo stesso in ogni pagina** (28/12/2026). La home leggeva più fonti delle altre pagine,
+  e il conteggio cambiava navigando.
+- **La pagina Deploy conta i servizi da sistemare, non i tentativi** (28/12/2026). Un servizio fallito tre volte e poi
+  ripartito non la tiene più rossa.
+- **Una pagina che non riesce a leggere non è più verde** (28/12/2026). Col server in errore la pagina Cron diceva «tutti i
+  cron sono a posto», e una flotta senza servizi «tutto a posto». Ora la fascia è ambra e dice cosa non si è letto,
+  oppure che non c'è niente da controllare.
+- **Un'offerta gratuita finita non è più rossa** (28/12/2026). Da lì in poi si paga, ma non si ferma niente: è ambra. Il rosso
+  resta alle quote AWS, che bloccano davvero.
 - **Un bucket non letto non è più un bucket pubblico** (28/12/2026). Se la lettura del Public Access Block era negata, la
   pagina Sicurezza segnalava il bucket come senza blocco, con gravità alta. Ora dice che non l'ha letto e perché.
 - **L'header non nasconde più pagine che funzionano** (28/12/2026). Se l'organizzazione vieta alcune region,

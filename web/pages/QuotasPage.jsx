@@ -28,9 +28,6 @@ export default function QuotasPage({ accountLabels, t = (k) => k, risposta }) {
 
   return (
     <>
-      <p className="ui-mute" style={{ margin: 0 }}>
-        {t('quotas.desc')}
-      </p>
       <Lista
         colonne={[t('spend.col.stato'), t('lim.col.quota'), t('spend.col.conto'), t('lim.col.uso'), '']}
         griglia={GRIGLIA}

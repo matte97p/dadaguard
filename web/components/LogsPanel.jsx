@@ -193,7 +193,7 @@ export default function LogsPanel({
             return (
               <>
                 <div style={{ fontSize: 11, opacity: 0.6, margin: '4px 0' }}>
-                  {rows.length}
+                  {t('logs.righe', { n: rows.length })}
                   {hidden > 0 ? ` · ${t('logs.hidden', { n: hidden })}` : ''}
                   {data.healthSkipped > 0 ? ` · ${t('logs.healthHidden', { n: data.healthSkipped })}` : ''}
                 </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Verdetto, Tabs, Lista, Sezione, Card, Pill, stileGriglia } from '../ui/index.js'
+import { RightOutlined } from '@ant-design/icons'
+import { Verdetto, NonLetto, Tabs, Lista, Sezione, Card, Pill, IconaTipo, stileGriglia } from '../ui/index.js'
 import Loading from '../components/Loading.jsx'
 import './ops.css'
 
@@ -30,14 +31,14 @@ function ActionTags({ actions }) {
 }
 
 // Ruoli, utenti e gruppi in tre righe di una lista: l'etichetta a sinistra, i nomi a destra.
-function Entities({ entities, t }) {
+function Entities({ entities, nuda, t }) {
   const righe = [
     [t('iam.roles'), entities.roles],
     [t('iam.users'), entities.users],
     [t('iam.groups'), entities.groups],
   ]
   return (
-    <Lista griglia="90px minmax(0, 1fr)" grigliaMobile="90px minmax(0, 1fr)">
+    <Lista nuda={nuda} griglia="90px minmax(0, 1fr)" grigliaMobile="90px minmax(0, 1fr)">
       {righe.map(([label, items]) => (
         <div key={label} className="ui-row">
           <span className="ui-mute">{label}</span>
@@ -63,11 +64,11 @@ function Entities({ entities, t }) {
 }
 
 // Assegnazioni SSO: ogni riga è una persona o un gruppo; per i gruppi elenca i membri, così "chi c'è
-// dentro" non resta opaco. Il gruppo prende la pillola viola del marchio, la persona quella neutra:
+// dentro" non resta opaco. Il gruppo prende la pillola del marchio, la persona quella neutra:
 // non sono stati, sono due tipi diversi di chi.
 function Assignments({ items, t }) {
   return (
-    <Lista griglia="96px minmax(0, 1fr)" grigliaMobile="96px minmax(0, 1fr)">
+    <Lista nuda griglia="72px minmax(0, 1fr)" grigliaMobile="72px minmax(0, 1fr)">
       {items.map((a, i) => (
         <div key={i} className="ui-row">
           <Pill livello={a.type === 'group' ? 'info' : 'off'}>{a.type === 'group' ? t('iam.group') : t('iam.persona')}</Pill>
@@ -264,26 +265,47 @@ function ResourceView({ services, t, initialResource }) {
     <>
       {/* Due campi scritti a mano invece di due select: l'elenco dei servizi e' lungo, e il datalist
           del browser filtra mentre si scrive, che era la sola ragione per cui serviva un componente. */}
-      <div className="ui-row" style={{ ...stileGriglia('minmax(0, 1fr) minmax(0, 1fr)', 'minmax(0, 1fr)'), padding: 0, border: 0 }}>
-        <select className="ui-campo" value={resource ?? ''} onChange={(e) => setResource(e.target.value || null)} aria-label={t('iam.pickResource')}>
-          <option value="">{t('iam.pickResource')}</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {principals.length > 0 && (
-          <select className="ui-campo" value={principal ?? ''} onChange={(e) => setPrincipal(e.target.value || null)} aria-label={t('iam.pickPrincipal')}>
-            <option value="">{t('iam.pickPrincipal')}</option>
-            {principals.map((p) => (
-              <option key={p} value={p}>
-                {p}
+      {resource && (
+        <div className="ui-row" style={{ ...stileGriglia('minmax(0, 1fr) minmax(0, 1fr)', 'minmax(0, 1fr)'), padding: 0, border: 0 }}>
+          <select className="ui-campo" value={resource ?? ''} onChange={(e) => setResource(e.target.value || null)} aria-label={t('iam.pickResource')}>
+            <option value="">{t('iam.pickResource')}</option>
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
               </option>
             ))}
           </select>
-        )}
-      </div>
+          {principals.length > 0 && (
+            <select className="ui-campo" value={principal ?? ''} onChange={(e) => setPrincipal(e.target.value || null)} aria-label={t('iam.pickPrincipal')}>
+              <option value="">{t('iam.pickPrincipal')}</option>
+              {principals.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+      {/* Prima della scelta la pagina era una tendina in mezzo al vuoto: l'elenco e' gia' la scelta. */}
+      {!resource && (
+        <Sezione titolo={t('iam.pickResource')} sotto={t('iam.scegli')}>
+          <Lista griglia="minmax(0, 1fr) 160px 20px" grigliaMobile="minmax(0, 1fr) auto">
+            {services.map((s) => (
+              <button key={`${s.account?.key}|${s.name}`} type="button" className="ui-row ui-row-btn" onClick={() => setResource(`${s.account?.key ?? '__none__'}|${s.name}`)}>
+                <span className="ui-nm">
+                  <IconaTipo tipo={s.type} />
+                  <span className="ui-name">{s.name}</span>
+                </span>
+                <span className="ui-mute">{s.account?.label}</span>
+                <span className="ui-go" aria-hidden="true">
+                  <RightOutlined />
+                </span>
+              </button>
+            ))}
+          </Lista>
+        </Sezione>
+      )}
       <p className="ui-note">{t('iam.resourceHeuristic')}</p>
       {loading && <Loading text={t('iam.loading')} />}
       {error && <div className="ui-readwarn">{error}</div>}
@@ -294,7 +316,7 @@ function ResourceView({ services, t, initialResource }) {
       {matches.length > 0 && (
         <Sezione titolo={t('iam.viaPolicy')}>
           <div className="ui-envgrid" style={{ alignItems: 'start' }}>
-            {matches.map((m) => accesso(m.policy, m.broad, <Entities entities={m.entities} t={t} />, m.actions, m.arn))}
+            {matches.map((m) => accesso(m.policy, m.broad, <Entities nuda entities={m.entities} t={t} />, m.actions, m.arn))}
           </div>
         </Sezione>
       )}
@@ -321,7 +343,7 @@ function SsoView({ t, data, error }) {
   return (
     <>
       <p className="ui-note">{t('iam.ssoDesc')}</p>
-      <div className="ui-envgrid" style={{ alignItems: 'start' }}>
+      <div className="ui-envgrid ui-envgrid-larga" style={{ alignItems: 'start' }}>
         {ps.map((p) => (
           <Card key={p.name} titolo={p.name} nota={t('iam.assegnazioni', { n: p.assignments.length })}>
             <Assignments items={p.assignments} t={t} />
@@ -382,7 +404,18 @@ export default function IamPage({ services = [], t = (k) => k, lang }) {
   const initialResource =
     paramView === 'resource' && params.get('needle') ? `${params.get('account')}|${params.get('needle')}` : null
 
-  const intro = <Verdetto resto={t('iam.title')} dettaglio={t('iam.desc')} />
+  // Il numero che risponde a «chi entra?»: persone e gruppi distinti, non le assegnazioni (la stessa
+  // persona ne ha una per account). Senza Identity Center non si sa, e la fascia resta col titolo.
+  const permessi = sso.data?.permissionSets ?? []
+  const chi = new Set(permessi.flatMap((p) => p.assignments.map((a) => `${a.type}/${a.name}`))).size
+  const muta = sso.error && policies.error
+  const intro = muta ? (
+    <NonLetto cosa="permessi" errore={sso.error} t={t} />
+  ) : chi ? (
+    <Verdetto forte={t('iam.v.chi', { n: chi })} resto={` ${t('iam.v.con', { n: chi })}`} dettaglio={t('iam.v.dettaglio')} />
+  ) : (
+    <Verdetto resto={t('iam.title')} dettaglio={t('iam.desc')} />
+  )
 
   if (!settled || !view)
     return (
@@ -396,13 +429,16 @@ export default function IamPage({ services = [], t = (k) => k, lang }) {
     return (
       <div className="ui-pagina">
         {intro}
-        <Lista vuoto={t('iam.nothing')}>{[]}</Lista>
+        {!muta && <Lista vuoto={t('iam.nothing')}>{[]}</Lista>}
+        {!muta && (sso.error || policies.error) && <div className="ui-readwarn">{t('nonLetto.permessi')}: {sso.error || policies.error}</div>}
       </div>
     )
 
   return (
     <div className="ui-pagina">
       {intro}
+      {/* Una delle due letture caduta toglie la sua scheda: senza dirlo sembrerebbe che non esista. */}
+      {!muta && (sso.error || policies.error) && <div className="ui-readwarn">{t('nonLetto.permessi')}: {sso.error || policies.error}</div>}
       {lenses.length > 1 && <Tabs voci={lenses.map((l) => ({ key: l.value, label: l.label }))} attiva={view} onCambia={setView} />}
       {view === 'policy' ? (
         <PolicyView t={t} initialSel={initialSel} data={policies.data} error={policies.error} />
