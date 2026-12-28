@@ -131,7 +131,7 @@ export default function EsploraLog({ servizio: s, ore, scelta = null, corsa = nu
           </button>
         </div>
         {(istanze.length > 1 || istanza) && (
-          <select className="tp-select" value={istanza ?? ''} onChange={(e) => onIstanza(e.target.value || null)} aria-label={t('sv.log.istanza')}>
+          <select className="ui-select" value={istanza ?? ''} onChange={(e) => onIstanza(e.target.value || null)} aria-label={t('sv.log.istanza')}>
             <option value="">{t('sv.log.tutteIstanze')}</option>
             {[...new Set([...istanze, istanza].filter(Boolean))].map((x) => (
               <option key={x} value={x}>

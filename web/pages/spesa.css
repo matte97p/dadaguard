@@ -121,3 +121,23 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Una cella della tabella giorno per giorno: il numero e sotto la spiegazione; l'etichetta solo sul telefono. */
+.sp-cella {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sp-cella small {
+  font-size: 12px;
+}
+.sp-cella-et {
+  display: none;
+  color: var(--mute);
+}
+@media (max-width: 860px) {
+  .sp-cella-et {
+    display: block;
+  }
+}

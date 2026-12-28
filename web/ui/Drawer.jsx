@@ -16,8 +16,8 @@ const siVede = (el) => (el.checkVisibility ? el.checkVisibility() : el.offsetPar
 const accanto = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(ACCANTO).matches)
 
 // Pannello di dettaglio a destra. Esc e il clic sul fondo lo chiudono: sono i due gesti che la gente
-// prova prima di cercare la crocetta. `livello` tinge la testata (crit o warn). `nudo`: il contenuto porta la sua testata con la sua crocetta.
-export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, children, etichettaChiudi = 'Chiudi', nudo = false, livello = null }) {
+// prova prima di cercare la crocetta. `nome`: come si chiama a voce, quando `titolo` non e' testo. `livello` tinge la testata (crit o warn). `nudo`: il contenuto porta la sua testata con la sua crocetta.
+export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, children, etichettaChiudi = 'Chiudi', nudo = false, livello = null, nome = null }) {
   const pannello = useRef(null)
   const chiudiRef = useRef(onChiudi)
   chiudiRef.current = onChiudi
@@ -70,12 +70,12 @@ export default function Drawer({ aperto, onChiudi, titolo, sopra, sotto, childre
   // sparisce, e il cursore resta nel pannello invece di cadere sulla pagina.
   useEffect(() => {
     if (aperto && document.activeElement === document.body) pannello.current?.focus({ preventScroll: true })
-  }, [aperto, titolo])
+  }, [aperto, nome ?? titolo])
   if (!aperto) return null
   return (
     <>
       <div className="ui-scrim" onClick={onChiudi} />
-      <aside ref={pannello} tabIndex={-1} className={`ui-drawer${nudo ? ' ui-drawer-nudo' : ''}${livello === 'crit' || livello === 'warn' ? ` ui-drawer-${livello}` : ''}`} role="dialog" aria-modal={!accanto()} aria-label={typeof titolo === 'string' ? titolo : undefined}>
+      <aside ref={pannello} tabIndex={-1} className={`ui-drawer${nudo ? ' ui-drawer-nudo' : ''}${livello === 'crit' || livello === 'warn' ? ` ui-drawer-${livello}` : ''}`} role="dialog" aria-modal={!accanto()} aria-label={nome ?? (typeof titolo === 'string' ? titolo : undefined)}>
         {!nudo && (
           <header>
             <div>

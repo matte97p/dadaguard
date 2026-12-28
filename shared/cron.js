@@ -1,5 +1,5 @@
 // Lo STATO di un cron e il VERDETTO su un gruppo di cron, detti una volta sola per la pagina Cron
-// (web/pages/RunsPage.jsx) e per il canvas delle corse in Slack (server/notify/corse.js).
+// (web/elencoTempo.js) e per il canvas delle corse in Slack (server/notify/corse.js).
 //
 // Vive in `shared/` e non in web/rilasci.js perché lo usano tutti e due: con due copie la pagina
 // diceva «1 cron fallito» e il canvas, scritto a parte, avrebbe potuto dire «1 corsa fallita» o

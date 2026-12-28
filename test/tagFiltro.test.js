@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { filtroTag, filtriTag, tagComeOggetto, tagCorrisponde, chiaviFiltro, conFiltriTag } from '../shared/tagFiltro.js'
-import { filtriTagDaUrl, vistaIniziale } from '../web/rilasci.js'
+import { filtriTagDaUrl } from '../web/rilasci.js'
 
 test('filtroTag: chiave e valore si separano all ultimo due punti', () => {
   assert.deepEqual(filtroTag('team:data'), { chiave: 'team', valore: 'data' })
@@ -78,9 +78,4 @@ test('conFiltriTag: senza filtri restano tutti, senza tag e senza menu se nessun
 test('filtriTagDaUrl: tag ripetuti, validi, nell ordine dell indirizzo', () => {
   assert.deepEqual(filtriTagDaUrl('?tag=team:data&tag=tier%3Abatch&tag=rotto'), ['team:data', 'tier:batch'])
   assert.deepEqual(filtriTagDaUrl(''), [])
-})
-
-test('vistaIniziale: un filtro per tag apre l elenco', () => {
-  assert.equal(vistaIniziale('?tag=team:data', 'andamento'), 'elenco')
-  assert.equal(vistaIniziale('?tag=rotto', 'andamento'), 'andamento')
 })

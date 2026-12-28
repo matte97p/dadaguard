@@ -26,10 +26,11 @@ function useLarghezza(iniziale = 800) {
 
 const Disegno = memo(function Disegno({ g, serie, w, h, formato, massimoFisso }) {
   const barre = serie.filter((s) => s.forma === 'barre')
-  // Una colonna sotto i quattro pixel e' un pettine: le fasce si sommano a due a due, a tre a tre.
+  // Una colonna sotto i quattro pixel e' un pettine: le fasce si sommano a due a due, a tre a tre
+  // (`modo: 'max'` per una durata, che non si somma).
   const gruppo = barre.length ? Math.max(1, Math.ceil(4 / (w / g.punti))) : 1
   const larghe = fasceLarghe(g, gruppo)
-  const pile = barre.length ? impila(barre.map((s) => ({ k: s.k, valori: riduci(s.valori, gruppo, 'somma') })), larghe.punti) : []
+  const pile = barre.length ? impila(barre.map((s) => ({ k: s.k, valori: riduci(s.valori, gruppo, s.modo ?? 'somma') })), larghe.punti) : []
   const linee = serie.filter((s) => s.forma !== 'barre')
   const alto = Math.max(0, ...pile.map((p) => p.totale ?? 0), ...linee.flatMap((s) => s.valori.filter((v) => v != null)))
   const hi = massimoFisso ? Math.max(massimoFisso, alto) : tondo(alto || 1)
@@ -206,7 +207,7 @@ export default function Strisce({ griglia: g, righe = [], corsie = [], scelta = 
         </div>
         <div className="gx-asse">
           {tacc.map((k) => (
-            <span key={k.t} style={{ left: xt(k.t) }}>
+            <span key={k.t} className={xt(k.t) > w - 30 ? 'gx-ultima' : xt(k.t) < 30 ? 'gx-prima' : undefined} style={{ left: xt(k.t) }}>
               {k.label}
             </span>
           ))}

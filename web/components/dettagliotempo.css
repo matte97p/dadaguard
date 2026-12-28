@@ -1,0 +1,146 @@
+/* Il pannello di una riga di «Tempo». */
+.td {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.td h4 {
+  display: flex;
+  align-items: center;
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.td-azioni {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.td-nota {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.td-elenco {
+  margin: 0 -10px 8px;
+}
+.td-elenco button {
+  display: grid;
+  grid-template-columns: 11px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.td-elenco button:hover {
+  background: var(--hover);
+}
+.td-elenco button[aria-pressed='true'] {
+  background: var(--brand-soft);
+}
+.td-elenco b {
+  display: block;
+  font-weight: 600;
+}
+.td-elenco small {
+  font-size: 13px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.td-elenco em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.td-punto {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--off);
+}
+.td-punto.td-ok {
+  background: var(--ok);
+}
+.td-punto.td-crit {
+  background: var(--crit-pieno);
+}
+.td-punto.td-warn {
+  background: var(--warn-pieno);
+}
+.td-punto.td-info {
+  background: var(--info);
+}
+.td-fasi {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.td-fasi li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 64px;
+  gap: 10px;
+  align-items: center;
+}
+.td-fasi i {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--chart-1);
+}
+.td-fasi .td-crit i {
+  background: var(--crit-pieno);
+}
+.td-fasi .td-crit span {
+  font-weight: 650;
+  color: var(--crit);
+}
+.td-fasi .td-off i {
+  background: var(--off);
+}
+.td-fasi b {
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.td-fasi pre {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--crit-soft);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.td-fasi + .td-nota {
+  margin-top: 8px;
+}
+.td-fatti {
+  margin: 0 0 14px;
+}
+.td-fatti > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.td-fatti dt {
+  color: var(--mute);
+}
+.td-fatti dt::first-letter {
+  text-transform: uppercase;
+}
+.td-fatti dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

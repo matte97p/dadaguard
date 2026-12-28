@@ -233,10 +233,10 @@ function prossimaTesto(c, ora, t) {
   return c.nextRunAt ? quandoBreve(c.nextRunAt, ora) : (ogni(c.scheduleMinutes) ?? VUOTO)
 }
 
-// Il link a UN cron sulla pagina Cron: `?cron=` la apre già filtrata su quel cron (web/pages/RunsPage.jsx).
+// Il link a UN cron sulla pagina Cron: `?cron=` apre il pannello di quel cron (web/elencoTempo.js).
 export const linkCron = (cron, url) => (url && cron?.key ? `${url}/cron?cron=${encodeURIComponent(cron.key)}` : null)
 
-// «Cosa è successo» di un cron, come lo dice la pagina (`cosaCron` in web/pages/RunsPage.jsx), con
+// «Cosa è successo» di un cron, come lo dice la pagina (`cosaCron` in web/elencoTempo.js), con
 // l'orario fisso al posto di «X fa». Puro/testabile.
 export function ultimaCorsaTesto(c, stato, { ora = Date.now(), t = makeT('en') } = {}) {
   const runs = c.runs ?? []

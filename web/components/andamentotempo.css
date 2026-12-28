@@ -1,0 +1,154 @@
+/* La tabella di «Nel tempo»: un servizio o un cron per riga, i numeri allineati a destra. */
+.ta {
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ta-deploy {
+  --ta-col: minmax(200px, 1.5fr) 70px 70px 200px 128px 122px 150px 14px;
+}
+.ta-cron {
+  --ta-col: minmax(220px, 1.8fr) 96px 92px 106px 200px 140px 14px;
+}
+.ta-testa,
+.ta-riga {
+  display: grid;
+  grid-template-columns: var(--ta-col);
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 18px;
+}
+.ta-testa {
+  padding-block: 10px;
+  align-items: end;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.ta-testa button {
+  justify-self: end;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.ta-testa button:hover,
+.ta-testa button[aria-pressed='true'] {
+  color: var(--brand);
+}
+.ta-testa button i {
+  font-style: normal;
+}
+.ta-dx {
+  text-align: right;
+}
+.ta-riga {
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.ta-riga:hover {
+  background: var(--hover);
+}
+.ta-riga:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.ta-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ta-nome b {
+  font-weight: 650;
+}
+.ta-nome small {
+  display: block;
+  font-size: 13px;
+  color: var(--mute);
+}
+.ta-nome small.ui-t-crit {
+  color: var(--crit);
+}
+.ta-nome small.ui-t-warn {
+  color: var(--warn);
+}
+.ta-num {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.ta-num b {
+  font-weight: 650;
+}
+.ta-num small {
+  font-size: 13px;
+  color: var(--mute);
+}
+.ta-durata {
+  grid-template-columns: 80px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.ta-durata > span:last-child {
+  display: grid;
+  white-space: nowrap;
+}
+.ta-freccia {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (max-width: 1180px) {
+  .ta-deploy {
+    --ta-col: minmax(150px, 1.4fr) 62px 62px 104px 110px 100px 128px;
+  }
+  .ta-cron {
+    --ta-col: minmax(170px, 1.6fr) 84px 84px 96px 110px 120px;
+  }
+  .ta-testa,
+  .ta-riga {
+    gap: 12px;
+  }
+  .ta-durata {
+    grid-template-columns: auto;
+  }
+  .ta-durata > :first-child:not(:last-child),
+  .ta-freccia,
+  .ta-testa > span:last-child:empty {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .ta-testa {
+    display: none;
+  }
+  .ta-riga {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    align-items: start;
+    padding: 13px 16px;
+  }
+  .ta-nome {
+    grid-column: 1 / -1;
+  }
+  .ta-num {
+    justify-items: start;
+    text-align: left;
+  }
+  .ta-durata {
+    gap: 0;
+  }
+  .ta-num::before {
+    content: attr(data-et);
+    font-size: 13px;
+    color: var(--mute);
+  }
+}

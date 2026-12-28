@@ -41,9 +41,9 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/deploys-dark.jpeg">
-    <img src="assets/deploys-light.jpeg" alt="Vista Deploy: il verdetto in una riga, i deploy delle ultime 24 ore per fascia e l'elenco per servizio con esito, cosa è successo e le ultime cinque build" width="820">
+    <img src="assets/deploys-light.jpeg" alt="Vista Rilasci: il verdetto in una riga, poi un servizio per riga con com'è andato l'ultimo rilascio e i rilasci delle ultime 24 ore sulla linea del tempo" width="820">
   </picture><br>
-  <sub>Vista <b>Deploy</b> · in cima il verdetto (quanti falliti, quanti in corso), poi i deploy delle ultime 24 ore per fascia e una riga per servizio: esito, <b>cosa è successo</b>, <b>chi l'ha lanciato</b> (anche fuori dalla CI) e le ultime cinque build. Gli account si scoprono da soli dai profili SSO di <code>~/.aws/config</code>.</sub>
+  <sub>Vista <b>Rilasci</b> · in cima il verdetto, poi una riga per servizio, prima i falliti: <b>cosa è successo</b>, <b>chi l'ha lanciato</b> (anche fuori dalla CI) e i rilasci delle ultime 24 ore. Un clic apre il motivo, le fasi e i link. Gli account si scoprono da soli dai profili SSO di <code>~/.aws/config</code>.</sub>
 </p>
 
 ## Segnali
@@ -55,7 +55,7 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
   funzione (`<repo>/<percorso>`, o un indirizzo intero per il codice di altri), con il link al sorgente:
   `DADAGUARD_GITHUB_ORG` è l'organizzazione dei `<repo>/<percorso>`, `DADAGUARD_GITHUB_REF` il ramo
   (default `main`). Senza tag resta il nome dello schedule; per i cron Lambda serve `lambda:ListTags`.
-  La vista **Andamento** dice com'è andata negli ultimi 7 o 30 giorni (corse riuscite, fallite, saltate,
+  La vista **Nel tempo** dice com'è andata negli ultimi 7 o 30 giorni (corse riuscite, fallite, saltate,
   durata di solito per cron) senza leggere righe di log: metriche di Lambda e stream dei job ECS
   (`GET /api/runs/storico`, `logs:DescribeLogStreams`)
 - **Liveness** + latenza
@@ -75,9 +75,9 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
   morte, indici mai usati, lock (`DADAGUARD_PG_URLS` con `account/id=postgresql://…`, utente con
   `pg_read_all_stats`, `DADAGUARD_PG_CA` per verificare il certificato; anche Postgres fuori da RDS)
 - **Budget** e **anomalie di costo**: consumo *e* proiezione a fine periodo (un budget al 65% con la proiezione al 123% è il momento in cui c'è ancora tempo per intervenire)
-- **Tempi dei rilasci**: la vista **Andamento** della pagina Deploy è una dashboard sugli ultimi 7, 30 o 90 giorni, servizio per
+- **Tempi dei rilasci**: la vista **Nel tempo** di Rilasci è una dashboard sugli ultimi 7, 30 o 90 giorni, servizio per
   servizio: dove va il tempo (CI, attese, build, deploy), dal push a in produzione con la fascia fino al p90,
-  rilasci riusciti e falliti, un piccolo grafico per servizio e la tabella con ripristino dopo un fallimento,
+  rilasci riusciti e falliti, e una riga per servizio con la sua curva con ripristino dopo un fallimento,
   attesa fra staging e produzione e i servizi **più lenti del solito**. Lo storico si rilegge da CodeBuild e
   dai run di GitHub Actions (la GitHub App del quadro, con un tetto di letture per giro); niente database.
   Le stesse misure in `/metrics`, con una dashboard Grafana pronta in `deploy/grafana/`
@@ -97,7 +97,7 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 |---|---|---|
 | **Adesso** | Cosa c'è da sistemare? | Due elenchi: **rotto adesso** e **da guardare**, una riga per cosa: dove, cosa succede, cosa fare. Accanto c'è la scheda di quella scelta (sul telefono si apre con un tocco): il bottone che porta nel posto giusto, l'ultimo errore, chi ne soffre, cosa è cambiato prima. In cima, richieste, errori e tempo di risposta dei servizi web nelle ultime 24 ore: passando su un picco si leggono l'ora, chi ha fatto gli errori e il rilascio di quel momento |
 | **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
-| **Tempo** | Cosa è successo, e quando? | Rilasci e cron sulla stessa riga di 24 ore, poi le pagine Deploy e Cron |
+| **Tempo** | Cosa è successo, e quando? | Un elenco solo di rilasci e cron, prima quello che è fallito: com'è andata, i segni sulla linea del tempo (24 ore, 7 o 30 giorni) e, con un clic, il motivo, il comando e i log. **Rilasci** e **Cron** sono lo stesso elenco ristretto, con la vista «Nel tempo» |
 | **Soldi** | Quanto costa, e cosa si recupera? | Una coda di cose da fare, dalla voce più grande, poi Spesa, Efficienza e Limiti |
 | **Accessi** | Quali porte sono aperte? | Una coda sola fra sicurezza, login e permessi, divisa per urgenza, poi le pagine di dettaglio |
 
