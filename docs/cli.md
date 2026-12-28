@@ -34,6 +34,33 @@ npm run -s dadaguard -- scan --out scan.json
 
 After the table it says what could not be listed or read, and why. That is not the same as healthy: with `--fail-on unknown` it crosses the threshold.
 
+## `inspect`
+
+Shows one service: every check with its reason, what it depends on, who depends on it, and what could not be read.
+
+```bash
+npm run -s dadaguard -- inspect api --account production
+npm run -s dadaguard -- inspect api --from scan.json      # no AWS call, no credentials
+```
+
+| Option | What it does |
+| --- | --- |
+| `<service>` | The exact name, or the identifier of the resource. With more than one match it exits with 2 and lists them |
+| `--account <key>` | The account, when a name repeats |
+| `--from <file>` | Reads a scan file and does not call AWS |
+| `--lang <code>` | Language of the texts of the checks. Not with `--from`: a scan keeps its own |
+| `--json` | The result as JSON |
+
+Each dependency says how it is known:
+
+| Word | Meaning |
+| --- | --- |
+| `configured` | AWS says it: a target group, an event source, a state machine, the listener of an address the service names |
+| `declared` | Someone wrote it in `dependsOn` |
+| `inferred` | A name in an environment variable, or a security group that lets the other in: possible, not proven |
+
+A chain is as good as its weakest step. `no known dependents` alone means that everything was read. Otherwise the line says that something is missing. In the JSON, `dependents` is `null` when the dependencies could not be read at all.
+
 ## The scan file
 
 `--out` saves the results of the checks and the inventory of the fleet, so that another job can write the report without credentials.
