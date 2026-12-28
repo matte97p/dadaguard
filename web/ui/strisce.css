@@ -274,6 +274,14 @@ button.gx-evento:hover,
   color: var(--mute);
   white-space: nowrap;
 }
+/* Le date sui bordi si scrivono verso l'interno: centrate uscirebbero dal riquadro. */
+.gx-asse .gx-prima {
+  transform: none;
+  padding-left: 4px;
+}
+.gx-asse .gx-ultima {
+  transform: translateX(-100%);
+}
 @media (max-width: 760px) {
   /* Sul telefono il testo sta sopra al suo disegno: la colonna a sinistra mangerebbe meta' schermo. */
   .gx {

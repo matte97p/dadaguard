@@ -1,77 +1,11 @@
-// Le regole delle pagine Deploy e Cron, fuori dai .jsx: i test girano con `node --test`, che non carica
-// JSX, e queste sono le righe che decidono cosa si vede (in che fascia cade un deploy, quanto dura di
-// solito un cron, perche' una corsa e' fallita). Tutto puro.
-import { esitoBuild } from './adattatori.js'
-import { isByHand } from './deployKinds.js'
+// Quello che si sa di un rilascio e di un cron oltre alla sua riga: i link, il comando per i log, quanto dura di
+// solito, perche' e' fallito. Le righe stanno in elencoTempo.js. Tutto puro.
 import { statoCron, motivoCorsa, statoReaper } from '../shared/cron.js'
 import { comandoAws, linkAws } from '../shared/accessoAws.js'
 import { filtriTag } from '../shared/tagFiltro.js'
 import { accessoPer } from './accesso.js'
 
 // ── Deploy ──────────────────────────────────────────────────────────────────────────────────────
-
-// L'istogramma: `n` fasce uguali che coprono le ultime `ore`, dalla piu' vecchia alla piu' recente.
-// Ogni fascia conta riusciti, falliti, in corso e fatti a mano. «A mano» e' un conteggio a parte e non
-// un quarto esito: un hotfix riuscito e' riuscito, e il colore deve dire anche quello.
-export function fasceDeploy(builds = [], { now = Date.now(), ore = 24, n = 24 } = {}) {
-  const span = ore * 3600_000
-  const passo = span / n
-  const inizio = now - span
-  const fasce = Array.from({ length: n }, (_, i) => ({ da: inizio + i * passo, ok: 0, crit: 0, info: 0, off: 0, aMano: 0 }))
-  for (const b of builds) {
-    const at = b?.startedAt ? new Date(b.startedAt).getTime() : NaN
-    if (!Number.isFinite(at) || at < inizio || at > now) continue
-    const f = fasce[Math.min(n - 1, Math.floor((at - inizio) / passo))]
-    f[esitoBuild(b)]++
-    if (isByHand(b)) f.aMano++
-  }
-  return fasce
-}
-
-// Le ultime `max` build di un servizio come quadratini, dalla piu' vecchia (sinistra) alla piu'
-// recente (destra), che e' il verso in cui si legge il tempo in tutto il resto dell'interfaccia.
-export function ultimiDeploy(builds = [], max = 5) {
-  return [...builds]
-    .sort((a, b) => new Date(b.startedAt ?? 0) - new Date(a.startedAt ?? 0))
-    .slice(0, max)
-    .reverse()
-    .map((b) => ({ build: b, livello: esitoBuild(b), aMano: isByHand(b) }))
-}
-
-// I conteggi in cima, sulle build VISIBILI: con i totali fissi della flotta il filtro sembrava inerte.
-export function contaDeploy(builds = []) {
-  const out = { ok: 0, crit: 0, info: 0, off: 0, aMano: 0 }
-  for (const b of builds) {
-    out[esitoBuild(b)]++
-    if (isByHand(b)) out.aMano++
-  }
-  return out
-}
-
-// Quanti servizi hanno l'ULTIMO deploy finito male: e' la domanda di chi apre la pagina. Contare le build
-// fallite diceva cinque anche con tre servizi da sistemare, e restava rosso dopo che erano tutti ripartiti.
-export function serviziRotti(builds = []) {
-  const ultimo = new Map()
-  for (const b of builds) {
-    const esito = esitoBuild(b)
-    if (esito !== 'ok' && esito !== 'crit') continue
-    const k = `${b.accountKey ?? ''}|${b.service ?? b.project ?? b.id}`
-    const t = new Date(b.startedAt ?? 0).getTime()
-    if (!ultimo.has(k) || t > ultimo.get(k).t) ultimo.set(k, { t, esito })
-  }
-  return [...ultimo.values()].filter((x) => x.esito === 'crit').length
-}
-
-// Le etichette sotto l'istogramma: cinque orari equidistanti, l'ultimo e' «adesso». Sopra le 48 ore
-// l'orario da solo non dice in che giorno si e', quindi si scrive la data.
-export function asseDeploy({ now = Date.now(), ore = 24, adesso = 'adesso', locale } = {}) {
-  const span = ore * 3600_000
-  const fmt = (ms) =>
-    ore > 48
-      ? new Date(ms).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })
-      : new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-  return [0, 1, 2, 3].map((i) => fmt(now - span + (i * span) / 4)).concat(adesso)
-}
 
 // I link «Apri altrove» di una build. Il server li mandera' composti in `altrove` (commit su GitHub,
 // progetto CodeBuild); finche' non arrivano restano i due link che la build porta gia': i log di
@@ -98,38 +32,6 @@ export { livelloCorsa, statoCron, motivoCorsa } from '../shared/cron.js'
 // Il nome da leggere di un cron: il percorso del suo codice (il tag `Codice`, vedi shared/codice.js),
 // che il server mette in `etichetta`; senza tag, lo schedule di sempre. Pura.
 export const nomeCron = (c) => c?.etichetta ?? c?.name ?? ''
-
-// Un nome lungo accorciato dal CENTRO, non dalla coda: nei cron la parte che distingue sta in fondo
-// (`cartella/sotto/script`), e il taglio di CSS in coda la toglieva proprio. Resta l'inizio, che dice
-// di chi e', e la fine, che dice quale. Il nome intero va nel `title`. Pura.
-export function accorciaDalCentro(testo, max = 38) {
-  const s = String(testo ?? '')
-  if (s.length <= max) return s
-  const coda = Math.ceil((max - 1) * 0.6)
-  const testa = max - 1 - coda
-  return `${s.slice(0, testa)}…${s.slice(s.length - coda)}`
-}
-
-// Da quale vista parte la pagina Cron: l'ANDAMENTO (com'e' andata nei giorni) o l'ELENCO delle corse
-// (cosa gira adesso, com'e' finita ognuna). Si parte dall'ELENCO, come nella pagina Deploy: chi apre
-// Cron di solito cerca la corsa fallita di stanotte, non un grafico di sette giorni. Un link con una
-// domanda precisa (`?cron=` dal canvas delle corse in Slack, `?q=` da una ricerca) apre l'elenco anche
-// se l'ultima volta si era scelto l'andamento, e cosi' `?problems=1`. `?vista=` vince su tutto; poi
-// l'ultima scelta. Pura.
-export const VISTE_CRON = ['elenco', 'andamento']
-export function vistaIniziale(search = '', salvata = null) {
-  const q = new URLSearchParams(search || '')
-  if (VISTE_CRON.includes(q.get('vista'))) return q.get('vista')
-  if (q.get('cron') || q.get('q') || soloProblemiDaUrl(search) || filtriTagDaUrl(search).length) return 'elenco'
-  return VISTE_CRON.includes(salvata) ? salvata : 'elenco'
-}
-
-// `?problems=1` apre l'elenco dei cron col chip «solo problemi» acceso: e' il link di un riepilogo che ha
-// gia' trovato qualcosa da guardare, e chi lo apre deve vedere quei cron, non tutti. Stesso parametro
-// della pagina Servizi (`filters.js`). Pura.
-export function soloProblemiDaUrl(search = '') {
-  return new URLSearchParams(search || '').get('problems') === '1'
-}
 
 // `?tag=<chiave>:<valore>` (anche ripetuto, e valgono insieme) apre l'elenco dei soli cron coi tag
 // indicati: e' il link di un riepilogo che riguarda un gruppo di cron, per esempio quelli di un team.

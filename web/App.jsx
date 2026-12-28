@@ -19,10 +19,8 @@ import { impostaAccessi } from './accesso.js'
 // La home sta nel pacchetto che si scarica subito, il resto arriva aprendolo (vedi pigra.jsx).
 const ServizioPage = pigra(() => import('./pages/ServizioPage.jsx'))
 const ServiziPage = pigra(() => import('./pages/ServiziPage.jsx'))
-const RunsPage = pigra(() => import('./pages/RunsPage.jsx'))
 const SpendPage = pigra(() => import('./pages/SpendPage.jsx'))
 const LimitsPage = pigra(() => import('./pages/LimitsPage.jsx'))
-const DeploysPage = pigra(() => import('./pages/DeploysPage.jsx'))
 const MappaPage = pigra(() => import('./pages/MappaPage.jsx'))
 const IamPage = pigra(() => import('./pages/IamPage.jsx'))
 const AccessiPage = pigra(() => import('./pages/AccessiPage.jsx'))
@@ -35,7 +33,7 @@ const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [ServiziPage, RunsPage, SpendPage, LimitsPage, DeploysPage, MappaPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -732,11 +730,6 @@ export default function App() {
                   }
                 />
                 <Route
-                  path="/cron"
-                  element={<RunsPage t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} />}
-                />
-                <Route path="/deploy" element={<DeploysPage t={t} lang={lang} refreshKey={refreshKey} accountFilter={accountFilter} />} />
-                <Route
                   path="/spesa"
                   element={<SpendPage accountLabels={aggregateLabels} tabs={tabsOf(vistaDi('spend'))} t={t} lang={lang} />}
                 />
@@ -762,7 +755,9 @@ export default function App() {
                     />
                   }
                 />
-                <Route path="/tempo" element={<TempoPage deploys={deploys} deploysErrore={deploysErrore} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+                <Route path="/tempo" element={<TempoPage tipo="tutto" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+                <Route path="/deploy" element={<TempoPage tipo="deploy" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
+                <Route path="/cron" element={<TempoPage tipo="cron" services={services} deploys={deploys} accountFilter={accountFilter} refreshKey={refreshKey} t={t} lang={lang} />} />
                 <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
                 <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
                 <Route path="/efficienza" element={<EfficienzaPage t={t} lang={lang} accountFilter={accountFilter} />} />

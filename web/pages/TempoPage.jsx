@@ -1,119 +1,271 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { NonLetto, Tabs, Verdetto, useSchermoLargo } from '../ui/index.js'
-import Striscia from '../components/Striscia.jsx'
-import { corsieDelTempo } from '../tempo.js'
-import { accorciaDalCentro } from '../rilasci.js'
-import { leggi } from './spesaKit.js'
-import './tempo.css'
+import { NonLetto, Tabs, Verdetto, Vista, seTuttoLetto } from '../ui/index.js'
+import ElencoTempo from '../components/ElencoTempo.jsx'
+import DettaglioTempo from '../components/DettaglioTempo.jsx'
+import AndamentoTempo from './AndamentoTempo.jsx'
+import { usePoll } from '../usePoll.js'
+import { queryCerca } from '../filters.js'
+import { filtriTagDaUrl } from '../rilasci.js'
+import { indirizzoServizio, trovaServizio } from '../servizioVista.js'
+import { MOSTRA, ORE, contaMostra, filtraVoci, mostraDaIndirizzo, passaMostra, prefectComeCron, verdettoTempo, voceDaIndirizzo, vociCron, vociRilasci } from '../elencoTempo.js'
 
-// Il posto «Tempo»: tutto quello che si e' mosso nelle ultime 24 ore, una riga per servizio e per cron,
-// sulla stessa scala. Deploy e Cron restano accanto per i dettagli.
-const ORE = 24
-const QUANTE = 30
-// Con niente di rotto da mostrare per primo, le piu' recenti bastano a dire cosa si e' mosso.
-const POCHE = 8
-const FILTRI = ['tutto', 'falliti', 'deploy', 'cron']
+// Il posto «Tempo»: cosa si e' mosso, com'e' finito, e cosa e' rimasto rotto. Una pagina sola per i suoi tre indirizzi:
+// `/tempo` (tutto), `/deploy` (i rilasci) e `/cron`. Tutto quello che si sceglie sta nell'indirizzo, cosi' una riga
+// aperta o un filtro si mandano a un collega.
+const AVANTI = { 24: 3, 168: 0, 720: 0 }
+// Una build dura un minuto: dove si guarda uscire un rilascio si rilegge spesso.
+const RITMO = { deploy: 15_000, tutto: 60_000 }
+// La ricerca va anche al server: si aspetta che chi scrive si fermi.
+const ATTESA_CERCA = 400
 
-export default function TempoPage({ deploys = null, deploysErrore = null, accountFilter = [], refreshKey, t = (k) => k, lang }) {
-  const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
-  const [corse, setCorse] = useState(null)
-  const largo = useSchermoLargo('(min-width: 861px)')
-  const [tutte, setTutte] = useState(false)
-  const [cerca, setCerca] = useState('')
-
+function useFermo(valore, ms) {
+  const [fermo, setFermo] = useState(valore)
   useEffect(() => {
-    let vivo = true
-    leggi(`/api/runs?minutes=1440&lang=${lang ?? ''}`).then((r) => vivo && setCorse(r))
-    return () => {
-      vivo = false
-    }
-  }, [lang, refreshKey])
+    const timer = setTimeout(() => setFermo(valore), ms)
+    return () => clearTimeout(timer)
+  }, [valore, ms])
+  return fermo
+}
 
-  const { da, now, fino, corsie } = useMemo(
-    () => corsieDelTempo({ deploys: deploys ?? {}, crons: corse?.dati?.crons ?? [], accountFilter, ore: ORE, avanti: 3, perCron: corse?.dati?.perCron }),
-    [deploys, corse, accountFilter],
+// Un orologio che batte solo con qualcosa in corso: su una pagina di cose finite i numeri sono fermi.
+function useAdesso(vivo) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), vivo ? 1000 : 30_000)
+    return () => clearInterval(timer)
+  }, [vivo])
+  return now
+}
+
+const chiaveTag = (f) => f.slice(0, f.lastIndexOf(':')).toLowerCase()
+
+// Un menu per ogni chiave di tag scelta da chi installa; un tag arrivato da un link che non ha un menu resta visibile
+// e si toglie: un filtro attivo che non si vede e' il primo motivo per cui «la pagina e' vuota».
+function Tag({ menu, attivi, scrivi, t }) {
+  const scegli = (chiave, valore) =>
+    scrivi((p) => {
+      p.delete('tag')
+      for (const f of attivi) if (chiaveTag(f) !== chiave.toLowerCase()) p.append('tag', f)
+      if (valore) p.append('tag', `${chiave}:${valore}`)
+    })
+  return (
+    <>
+      {Object.entries(menu).map(([chiave, valori]) => {
+        const attivo = attivi.find((f) => chiaveTag(f) === chiave.toLowerCase())
+        const scelto = attivo ? attivo.slice(attivo.lastIndexOf(':') + 1) : ''
+        const uguale = (v) => v.toLowerCase() === scelto.toLowerCase()
+        const lista = scelto && !valori.some(uguale) ? [...valori, scelto] : valori
+        return (
+          <select key={chiave} className="ui-select" aria-label={chiave} value={lista.find(uguale) ?? ''} onChange={(e) => scegli(chiave, e.target.value)}>
+            <option value="">{t('runs.tagTutti', { chiave })}</option>
+            {lista.map((v) => (
+              <option key={v} value={v}>
+                {chiave}: {v}
+              </option>
+            ))}
+          </select>
+        )
+      })}
+      {attivi
+        .filter((f) => !Object.keys(menu).some((k) => k.toLowerCase() === chiaveTag(f)))
+        .map((f) => (
+          <button key={f} type="button" className="ui-kbd tl-chip" title={t('rilasci.togliFiltro')} onClick={() => scegli(chiaveTag(f), null)}>
+            {f} <span aria-hidden="true">×</span>
+          </button>
+        ))}
+    </>
   )
-  const passa = { tutto: () => true, falliti: (c) => c.falliti > 0, deploy: (c) => c.tipo === 'deploy', cron: (c) => c.tipo === 'cron' }
-  const filtro = FILTRI.includes(params.get('mostra')) ? params.get('mostra') : 'tutto'
-  const q = cerca.trim().toLowerCase()
-  const viste = corsie.filter(passa[filtro]).filter((c) => !q || c.nome.toLowerCase().includes(q))
-  // Aprendo la pagina si vede chi e' andato male o sta girando; chi e' andato bene sta dietro il bottone.
-  const daVedere = viste.filter((c) => c.rotta || c.corso || c.falliti > 0)
-  const mostrate = tutte ? viste : filtro === 'tutto' && !q ? (daVedere.length ? daVedere : viste).slice(0, daVedere.length ? QUANTE : POCHE) : viste.slice(0, QUANTE)
+}
 
-  const apri = (c) => navigate(c.tipo === 'cron' ? `/cron?cron=${encodeURIComponent(c.cron)}` : `/deploy?service=${encodeURIComponent(c.nome)}`)
-  const righe = [
-    ...mostrate.map((c) => ({
-      ...c,
-      dati: c.tipo === 'cron' ? { 'data-cron': c.nome } : { 'data-build': c.nome },
-      nome: (
-        <button type="button" onClick={() => apri(c)} title={c.nome}>
-          <span>{accorciaDalCentro(c.nome, 32)}</span>
-          <small>{[t(c.tipo === 'cron' ? 'striscia.cron' : 'tempo.rilascio'), c.accountLabel].filter(Boolean).join(' · ')}</small>
-        </button>
-      ),
-    })),
-  ]
-
-  const rotte = corsie.filter((c) => c.rotta).length
-  const ripresi = corsie.filter((c) => c.falliti > 0 && !c.rotta).length
-  const mosse = corsie.reduce((n, c) => n + c.eventi.filter((e) => !e.futuro).length, 0)
-  // Un rilascio non letto si aspetta solo finche' la lettura e' in volo: se e' caduta la pagina mostra
-  // quello che ha e lo dice.
-  const pronta = Boolean((deploys || deploysErrore) && corse)
-  const muta = !deploys && deploysErrore && corse?.errore
-  const verdetto = !pronta
-    ? { resto: t('tempo.v.attesa') }
-    : rotte
-      ? { livello: 'crit', forte: t('tempo.v.rotte', { n: rotte }), resto: ripresi ? t('tempo.v.eRipresi', { n: ripresi }) : null }
-      : corse.errore || deploysErrore
-        ? { livello: 'warn', forte: t(corse.errore ? 'tempo.v.cronNonLetti' : 'nonLetto.deploy') }
-        : { livello: 'ok', forte: t(mosse ? 'tempo.v.bene' : 'tempo.v.fermo'), resto: ripresi ? t('tempo.v.eRipresi', { n: ripresi }) : null }
-
-  if (muta)
-    return (
-      <div className="sp-col">
-        <NonLetto cosa="tempo" errore={corse.errore} t={t} />
-      </div>
+export default function TempoPage({ tipo = 'tutto', services = [], deploys = null, accountFilter = [], refreshKey, t = (k) => k, lang }) {
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const scrivi = (cambia) =>
+    setParams(
+      (p) => {
+        cambia(p)
+        return p
+      },
+      { replace: true },
     )
+  // `mostra=deploy|cron` erano due filtri di `/tempo`: oggi sono le due viste accanto.
+  const vecchio = tipo === 'tutto' && ['deploy', 'cron'].includes(params.get('mostra')) ? params.get('mostra') : null
+  useEffect(() => {
+    if (vecchio) navigate(`/${vecchio}`, { replace: true })
+  }, [vecchio, navigate])
+
+  const nelTempo = tipo !== 'tutto' && params.get('vista') === 'andamento'
+  const extra =
+    tipo === 'tutto' ? null : (
+      <Vista
+        nome={t('svc.vista')}
+        voci={['elenco', 'andamento'].map((k) => ({ key: k, label: t(`tl.vista.${k}`) }))}
+        attiva={nelTempo ? 'andamento' : 'elenco'}
+        onCambia={(k) => scrivi((p) => (k === 'andamento' ? p.set('vista', k) : p.delete('vista')))}
+      />
+    )
+  const comuni = { tipo, params, scrivi, accountFilter, refreshKey, extra, t, lang }
+  return nelTempo ? <AndamentoTempo key={tipo} {...comuni} /> : <Elenco key={tipo} {...comuni} services={services} deploys={deploys} navigate={navigate} />
+}
+
+function Elenco({ tipo, params, scrivi, services, deploys, accountFilter, refreshKey, extra, navigate, t, lang }) {
+  const conRilasci = tipo !== 'cron'
+  const conCron = tipo !== 'deploy'
+  const ore = ORE.includes(Number(params.get('ore'))) ? Number(params.get('ore')) : 24
+  const mostra = mostraDaIndirizzo(params)
+  const inOra = params.get('ordine') === 'tempo'
+  const q = params.get('q') ?? ''
+  const cercata = useFermo(q, ATTESA_CERCA)
+  const servizi = useMemo(() => (params.get('service') ?? '').split(',').filter(Boolean), [params])
+  const tag = useMemo(() => filtriTagDaUrl(`?${params}`), [params])
+
+  const dep = usePoll(`/api/deploys?lang=${lang}&ore=${ore}`, { intervalMs: RITMO[tipo] ?? RITMO.tutto, enabled: conRilasci })
+  const cr = usePoll(`/api/runs?minutes=${ore * 60}&lang=${lang}${conCron ? queryCerca(cercata) : ''}${tag.map((f) => `&tag=${encodeURIComponent(f)}`).join('')}`, { intervalMs: 30_000, enabled: conCron })
+  const visto = useRef(refreshKey)
+  useEffect(() => {
+    if (visto.current === refreshKey) return
+    visto.current = refreshKey
+    if (conRilasci) dep.refresh()
+    if (conCron) cr.refresh()
+  })
+
+  // L'app ha gia' letto i rilasci di oggi per la home: si parte da quelli mentre arrivano i propri.
+  const datiDep = conRilasci ? dep.data ?? deploys : null
+  const crons = useMemo(() => {
+    if (!cr.data) return []
+    // L'orchestratore non ha un account AWS: con un ambiente scelto le sue corse non sono di nessuno di quelli.
+    return [...cr.data.crons, ...(accountFilter?.length ? [] : prefectComeCron(cr.data.prefect))]
+  }, [cr.data, accountFilter])
+  const vivo = crons.some((c) => c.runs?.some((r) => r.running))
+  const now = useAdesso(vivo)
+  const avanti = AVANTI[ore]
+  const asse = { da: now - ore * 3_600_000, fino: now + avanti * 3_600_000, now, ore }
+
+  const tutte = useMemo(
+    () => [
+      ...vociRilasci(datiDep, { now, ore, conti: accountFilter, t }),
+      ...(conCron ? vociCron(crons, { now, ore, avanti, conti: accountFilter, perCron: cr.data?.perCron, t }) : []),
+    ],
+    [datiDep, crons, conCron, cr.data, now, ore, avanti, accountFilter, t],
+  )
+  const cercate = useMemo(() => filtraVoci(tutte, { q, servizi }), [tutte, q, servizi])
+  const conta = contaMostra(cercate)
+  const viste = cercate.filter((v) => passaMostra(v, mostra))
+
+  // ── La riga aperta ──
+  const [chiusa, setChiusa] = useState(null)
+  const [evento, setEvento] = useState(null)
+  const chiave = voceDaIndirizzo(params, tutte)
+  // Un cron che l'elenco non ha (ce ne sono troppi, o e' di un altro ambiente) si apre lo stesso: il pannello se lo legge.
+  const daFuori = chiave?.startsWith('cron|') && cr.data && !tutte.some((v) => v.key === chiave) ? chiave.slice(5) : null
+  const aperta = chiave === chiusa ? null : tutte.find((v) => v.key === chiave) ?? (daFuori ? vociCron([{ key: daFuori, name: daFuori.split('/').slice(1).join('/'), runs: [], corsaAttesa: false }], { now, ore, t })[0] : null)
+  const apri = (v, id) => {
+    setEvento(id)
+    setChiusa(null)
+    scrivi((p) => {
+      p.delete('apri')
+      p.delete('cron')
+      if (v.tipo === 'cron') p.set('cron', v.cron.key)
+      else p.set('apri', v.key)
+    })
+  }
+  const chiudi = () => {
+    // Con `service=` nell'indirizzo la riga si riaprirebbe da sola: si ricorda che e' stata chiusa.
+    setChiusa(servizi.length === 1 && aperta?.nome === servizi[0] ? aperta.key : null)
+    scrivi((p) => {
+      p.delete('apri')
+      p.delete('cron')
+    })
+  }
+  const servizio = aperta && aperta.tipo !== 'porta' ? trovaServizio(services, { conto: aperta.account, nome: aperta.nome }) : null
+
+  // ── Cosa non si e' letto ──
+  const conti = Object.entries(datiDep ?? {}).filter(([k]) => !accountFilter?.length || accountFilter.includes(k))
+  const nonLetti = [
+    ...(dep.error ? [t('tl.rilasciNonLetti', { errore: dep.error })] : []),
+    ...conti.filter(([, a]) => a.error).map(([k, a]) => t('rilasci.nonLeggibile', { conto: a.label ?? k, errore: a.error })),
+    ...(cr.error ? [t('tl.cronNonLetti', { errore: cr.error })] : []),
+    ...(conCron ? (cr.data?.problems ?? []).map((p) => t('rilasci.nonLeggibile', { conto: p.account, errore: p.error })) : []),
+    ...(conCron && cr.data?.prefect?.error ? [t('rilasci.nonLeggibile', { conto: 'Prefect', errore: cr.data.prefect.error })] : []),
+    ...(conCron && cr.data?.truncated ? [t('runs.tooMany', { n: cr.data.crons.length, tot: cr.data.total ?? '?' })] : []),
+  ]
+  const pronti = (!conRilasci || datiDep || dep.error) && (!conCron || cr.data || cr.error)
+  if ((!conRilasci || (dep.error && !datiDep)) && (!conCron || (cr.error && !cr.data))) return <NonLetto cosa={{ tutto: 'tempo', deploy: 'deploy', cron: 'cron' }[tipo]} errore={dep.error ?? cr.error} extra={extra} t={t} />
+
+  // Con una ricerca il server manda solo i cron trovati: il verdetto vale per quelli, e lo dice.
+  const giudizio = verdettoTempo(tutte, tipo)
+  const parziale = q || tag.length
+  const verdetto = !pronti
+    ? { resto: t(`tl.v.${{ tutto: 'tutto', deploy: 'dep', cron: 'cron' }[tipo]}.attesa`) }
+    : {
+        ...seTuttoLetto({ livello: giudizio.livello, forte: t(...giudizio.forte), resto: giudizio.resto ? t(...giudizio.resto) : null }, nonLetti.length, t),
+        dettaglio: [t(`tl.finestra.${ore}`), parziale ? t('tl.v.filtrati', { n: cercate.length }) : null].filter(Boolean).join(' · '),
+      }
+  // Il server non ha ancora cercato questa parola: «niente» sarebbe falso per un cron oltre il tetto.
+  const cerco = conCron && cr.data?.query !== undefined && queryCerca(q) && cr.data.query !== q.trim().toLowerCase().slice(0, 64)
+  const vuoti = conti.filter(([, a]) => a.noProjects && !(a.builds ?? []).length).map(([k, a]) => a.label ?? k)
 
   return (
-    <div className="sp-col">
-      <Verdetto {...verdetto} dettaglio={mosse ? t('tempo.v.dettaglio', { n: mosse, m: corsie.length }) : null} />
-      {corse?.errore && <div className="ui-readwarn">{t('tempo.erroreCron', { e: corse.errore })}</div>}
-      <div className="st-comandi">
-        <Tabs
-          voci={FILTRI.map((k) => ({ key: k, label: t(`tempo.f.${k}`), n: corsie.filter(passa[k]).length }))}
-          attiva={filtro}
-          onCambia={(k) => {
-            setTutte(false)
-            setParams(k === 'tutto' ? {} : { mostra: k }, { replace: true })
-          }}
-        />
-        <input type="search" className="ui-campo" placeholder={t('tempo.cerca')} aria-label={t('tempo.cerca')} value={cerca} onChange={(e) => setCerca(e.target.value)} />
-      </div>
-      <Striscia className="st-larga" stretto={!largo} da={da} now={now} fino={fino} corsie={righe} onSegno={(g, c) => apri(c)} t={t} />
-      {pronta && viste.length === 0 && <p className="ui-note">{t('tempo.vuoto')}</p>}
-      {viste.length > mostrate.length && (
-        <button type="button" className="ui-kbd st-altre" onClick={() => setTutte(true)}>
-          {t('tempo.altre', { n: viste.length - mostrate.length })}
-        </button>
-      )}
-      <ul className="st-legenda">
-        {['ok', 'crit', 'info', 'off', 'futuro'].map((l) => (
-          <li key={l}>
-            <i className={`st-segno st-${l}`} /> {t(l === 'futuro' ? 'striscia.previsto' : `striscia.${l}`)}
-          </li>
+    <>
+      <Verdetto {...verdetto} extra={extra} />
+      {nonLetti.map((x) => (
+        <div key={x} className="ui-readwarn" role="status">
+          {x}
+        </div>
+      ))}
+      <div className="tl-comandi">
+        <Tabs voci={MOSTRA.filter((k) => k !== 'mano' || conRilasci).map((k) => ({ key: k, label: t(`tl.mostra.${k}`), n: pronti ? conta[k] : null }))} attiva={mostra} onCambia={(k) => scrivi((p) => (p.delete('problems'), p.delete('status'), k === 'tutto' ? p.delete('mostra') : p.set('mostra', k)))} />
+        <input type="search" className="tl-campo" value={q} placeholder={t(`tl.cerca.${tipo}`)} aria-label={t(`tl.cerca.${tipo}`)} onChange={(e) => scrivi((p) => (e.target.value ? p.set('q', e.target.value) : p.delete('q')))} />
+        {servizi.map((s) => (
+          <button key={s} type="button" className="ui-kbd tl-chip" title={t('rilasci.togliFiltro')} onClick={() => scrivi((p) => (servizi.length > 1 ? p.set('service', servizi.filter((x) => x !== s).join(',')) : p.delete('service')))}>
+            {s} <span aria-hidden="true">×</span>
+          </button>
         ))}
-        {corsie.some((c) => c.lettaDa) && (
-          <li>
-            <i className="st-nonletto" /> {t('tempo.nonLetto', { n: corse?.dati?.perCron })}
-          </li>
-        )}
-        <li>{t('tempo.numero')}</li>
-      </ul>
-    </div>
+        {conCron && <Tag menu={cr.data?.filtriTag ?? {}} attivi={tag} scrivi={scrivi} t={t} />}
+        <div className="ui-seg tl-periodo" role="group" aria-label={t('tl.ordine')}>
+          {[false, true].map((x) => (
+            <button key={String(x)} type="button" aria-pressed={inOra === x} onClick={() => scrivi((p) => (x ? p.set('ordine', 'tempo') : p.delete('ordine')))}>
+              {t(x ? 'tl.ordine.tempo' : 'tl.ordine.stato')}
+            </button>
+          ))}
+        </div>
+        <div className="ui-seg" role="group" aria-label={t('rilasci.finestra')}>
+          {ORE.map((o) => (
+            <button key={o} type="button" aria-pressed={ore === o} onClick={() => scrivi((p) => (o === 24 ? p.delete('ore') : p.set('ore', String(o))))}>
+              {t(`sl.finestra.${o}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(pronti || tutte.length > 0) && (
+        <ElencoTempo
+          voci={viste}
+          mostra={mostra}
+          inOraDiTempo={inOra}
+          asse={asse}
+          scelta={aperta?.key}
+          onApri={apri}
+          perCron={cr.data?.perCron}
+          vuoto={cerco ? t('runs.cerco', { q: q.trim() }) : t(tutte.length ? 'tempo.vuoto' : 'tl.vuoto')}
+          t={t}
+          lang={lang}
+        />
+      )}
+      {vuoti.length > 0 && <p className="ui-note">{t('rilasci.dep.senzaProgetti', { conti: vuoti.join(', ') })}</p>}
+
+      <DettaglioTempo
+        key={aperta?.key ?? ''}
+        voce={aperta}
+        evento={evento}
+        onEvento={setEvento}
+        onChiudi={chiudi}
+        onServizio={servizio ? () => navigate(indirizzoServizio(servizio, { tra: services })) : null}
+        ore={ore}
+        t={t}
+        lang={lang}
+      />
+    </>
   )
 }

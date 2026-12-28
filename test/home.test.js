@@ -4,7 +4,6 @@ import test from 'node:test'
 import { cambiatoPrima } from '../web/casi.js'
 import { casiDellaHome } from '../web/home.js'
 import { frasePorta, nomePorta } from '../web/porte.js'
-import { serviziRotti } from '../web/rilasci.js'
 
 // i18n.jsx non contiene JSX, ma node non carica l'estensione: si legge come modulo dal suo testo.
 const { makeT } = await import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL('../web/i18n.jsx', import.meta.url), 'utf8'))}`)
@@ -25,19 +24,6 @@ test('le cose da sistemare: chi sviluppa ha le sue in fila e le altre contate a 
 test('le cose da sistemare seguono il filtro degli ambienti e reggono le fonti che mancano', () => {
   const r = casiDellaHome({ services: [giu('shop-api')], accountFilter: ['altro'], t: makeT('it') })
   assert.deepEqual([r.tutti.length, r.gruppi.rotti.length], [0, 0])
-})
-
-test('i servizi rotti si contano sull\'ultimo deploy finito, non sulle build fallite', () => {
-  const b = (service, status, startedAt, extra) => ({ accountKey: 'prod', service, status, startedAt, ...extra })
-  const builds = [
-    b('api', 'FAILED', '2026-01-01T10:00:00Z'),
-    b('api', 'FAILED', '2026-01-01T11:00:00Z'),
-    b('web', 'FAILED', '2026-01-01T10:00:00Z'),
-    b('web', 'SUCCEEDED', '2026-01-01T12:00:00Z'),
-    b('api', 'IN_PROGRESS', '2026-01-01T12:00:00Z', { inProgress: true }),
-  ]
-  assert.equal(serviziRotti(builds), 1)
-  assert.equal(serviziRotti([]), 0)
 })
 
 test('il deploy fallito della scheda non compare fra le cose cambiate prima', () => {

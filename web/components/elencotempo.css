@@ -1,0 +1,428 @@
+/* Le righe del posto «Tempo»: la stessa tabella dei servizi, con la linea del tempo dentro ogni riga. */
+.tl {
+  --tl-col: minmax(210px, 1.15fr) minmax(200px, 1.25fr) minmax(260px, 1.6fr) 118px 14px;
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.tl-testa,
+.tl-riga {
+  display: grid;
+  grid-template-columns: var(--tl-col);
+  gap: 18px;
+  align-items: center;
+  padding: 11px 18px;
+}
+.tl-testa {
+  padding-block: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.tl-dx {
+  text-align: right;
+}
+.tl-gruppo {
+  margin: 0;
+  padding: 9px 18px;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--off-soft);
+  color: var(--mute);
+}
+.tl-gruppo span {
+  margin-left: 6px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tl-gruppo.tl-crit {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.tl-gruppo.tl-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.tl-gruppo.tl-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.tl-gruppo.tl-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.tl-giorno::first-letter {
+  text-transform: uppercase;
+}
+.tl-riga {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.tl-gruppo + .tl-riga,
+.tl-gruppo + .tl-evento {
+  border-top: 0;
+}
+.tl-riga:hover,
+.tl-evento:hover {
+  background: var(--hover);
+}
+.tl-riga.tl-scelta {
+  background: var(--brand-soft);
+}
+.tl-nome {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.tl-nome > span:last-child {
+  min-width: 0;
+}
+.tl-apri {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* Tutta la riga apre il pannello: il bottone e' il nome, la sua area copre la riga. I segni stanno sopra. */
+.tl-apri::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tl-apri:focus-visible {
+  outline: 0;
+}
+.tl-apri:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.tl-nome small,
+.tl-evento-nome small,
+.tl-quando small {
+  display: block;
+  font-size: 13px;
+  color: var(--mute);
+}
+.tl-quando small {
+  white-space: nowrap;
+}
+.tl-cosa b::first-letter,
+.tl-evento b::first-letter {
+  text-transform: uppercase;
+}
+.tl-nome small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-crit .ui-kicon {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.tl-warn .ui-kicon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.tl-cosa {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tl-cosa b {
+  display: block;
+  font-weight: 500;
+}
+.tl-crit .tl-cosa b,
+.tl-warn .tl-cosa b {
+  font-weight: 650;
+}
+.tl-crit .tl-cosa b {
+  color: var(--crit);
+}
+.tl-warn .tl-cosa b {
+  color: var(--warn);
+}
+.tl-cosa > span:not(.tl-quota) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--mute);
+}
+/* Quanto e' passato rispetto al solito: piena vuol dire «di solito a quest'ora ha finito». */
+.tl-quota {
+  display: block;
+  max-width: 180px;
+  height: 6px;
+  margin: 5px 0;
+  border-radius: 3px;
+  background: var(--info-soft);
+  overflow: hidden;
+}
+.tl-quota i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--info);
+}
+.tl-quota i.tl-oltre {
+  background: var(--warn-pieno);
+}
+.tl-pista,
+.tl-asse {
+  position: relative;
+  display: block;
+  height: 26px;
+}
+.tl-pista {
+  border-radius: 4px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+.tl-asse {
+  height: 20px;
+}
+.tl-asse i {
+  position: absolute;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-weight: 500;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tl-asse i.tl-asse-ora {
+  color: var(--ink);
+  font-weight: 700;
+}
+.tl-segno {
+  position: absolute;
+  top: 3px;
+  height: 20px;
+  min-width: 5px;
+  border-radius: 2px;
+  background: var(--off);
+  z-index: 1;
+}
+.tl-s-ok {
+  background: var(--ok);
+}
+.tl-s-crit {
+  background: var(--crit-pieno);
+  z-index: 2;
+}
+.tl-s-warn {
+  background: var(--warn-pieno);
+}
+.tl-s-info {
+  background: var(--info);
+}
+.tl-poi {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--off);
+}
+.tl-pista .tl-segno:not(.tl-poi) {
+  cursor: pointer;
+}
+.tl-pista .tl-segno:not(.tl-poi):hover {
+  outline: 2px solid var(--ink);
+  z-index: 3;
+}
+.tl-nonletto {
+  position: absolute;
+  top: 8px;
+  height: 10px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--line-2) 0 2px, var(--panel) 2px 7px);
+}
+.tl-adesso {
+  position: absolute;
+  top: -11px;
+  bottom: -11px;
+  width: 1px;
+  background: var(--ink);
+  opacity: 0.35;
+}
+.tl-quando {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tl-quando b {
+  font-weight: 500;
+}
+.tl-freccia {
+  color: var(--faint);
+  font-size: 12px;
+}
+.tl-altre {
+  display: block;
+  width: 100%;
+  padding: 11px 18px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+}
+.tl-altre:hover {
+  background: var(--hover);
+}
+.tl-evento {
+  display: grid;
+  grid-template-columns: 48px 12px minmax(190px, 1fr) minmax(200px, 1.6fr) 90px 14px;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 9px 18px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.tl-evento:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.tl-evento-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tl-evento-nome b {
+  font-weight: 650;
+}
+.tl-ora,
+.tl-durata {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.tl-punto {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.tl-punto:not([class*='tl-s-']) {
+  background: var(--off);
+}
+.tl-comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.tl-comandi > .ui-tabs {
+  flex-basis: 100%;
+}
+.tl-campo {
+  width: 260px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+.tl-periodo {
+  margin-left: auto;
+}
+.tl-chip {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.tl-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.tl-legenda li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tl-legenda i {
+  position: static;
+  width: 10px;
+  height: 14px;
+}
+.tl-legenda i.tl-nonletto {
+  width: 24px;
+  height: 10px;
+}
+
+@media (max-width: 1180px) {
+  .tl {
+    --tl-col: minmax(180px, 1.1fr) minmax(170px, 1.1fr) minmax(200px, 1.2fr) 104px;
+  }
+  .tl-testa,
+  .tl-riga {
+    gap: 14px;
+  }
+  .tl-testa > span:last-child,
+  .tl-riga > .tl-freccia {
+    display: none;
+  }
+}
+/* Sul telefono la riga diventa una scheda: nome e quando, cosa e' successo, la linea a tutta larghezza. */
+@media (max-width: 860px) {
+  .tl-testa {
+    display: none;
+  }
+  .tl-riga {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 13px 16px;
+  }
+  .tl-riga > .tl-cosa,
+  .tl-riga > .tl-pista {
+    grid-column: 1 / -1;
+  }
+  .tl-riga > .tl-cosa,
+  .tl-riga > .tl-pista {
+    order: 1;
+  }
+  .tl-riga > .tl-quando {
+    align-self: start;
+  }
+  .tl-quando small {
+    display: none;
+  }
+  .tl-adesso {
+    top: 0;
+    bottom: 0;
+  }
+  .tl-evento {
+    grid-template-columns: 44px 12px minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 12px 16px;
+  }
+  .tl-evento > .tl-cosa {
+    grid-column: 3 / -1;
+    order: 1;
+  }
+  .tl-evento > .tl-freccia {
+    display: none;
+  }
+  .tl-campo {
+    width: 100%;
+  }
+  .tl-periodo {
+    margin-left: 0;
+  }
+  .tl-altre {
+    min-height: 44px;
+  }
+}

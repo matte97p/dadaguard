@@ -162,7 +162,7 @@ export function story(lang = 'en') {
       { type: 'wait', selector: '[data-cron]' },
       {
         type: 'caption',
-        text: say('Time: every release and every cron on one line of 24 hours.', 'Tempo: ogni rilascio e ogni cron sulla stessa riga di 24 ore.'),
+        text: say('Time: every release and every cron in one list, what failed first.', 'Tempo: ogni rilascio e ogni cron in un elenco solo, prima quello che è fallito.'),
         duration: 3200,
       },
       { type: 'click', selector: nav('/deploy') },
@@ -180,15 +180,13 @@ export function story(lang = 'en') {
       { type: 'highlightHide' },
       { type: 'scroll', y: 0, duration: 400 },
       { type: 'click', selector: nav('/cron') },
-      // La storia racconta l'elenco delle corse: lo sceglie, nel caso l'ultima vista fosse l'andamento.
-      { type: 'click', selector: '[data-tab="elenco"]' },
       { type: 'wait', selector: '[data-cron="catalog-crawler"]' },
       { type: 'highlight', selector: '[data-cron="catalog-crawler"]', pad: 4 },
       {
         type: 'caption',
         text: say(
-          'One block per run: green ended fine, red did not. Open a cron to read the logs of one single run.',
-          'Un blocco per corsa: verde è finita bene, rosso no. Apri un cron e leggi i log di quella corsa.',
+          'One mark per run: green ended fine, red did not. Open a cron to read the logs of one single run.',
+          'Un segno per corsa: verde è finita bene, rosso no. Apri un cron e leggi i log di quella corsa.',
         ),
         duration: 3800,
       },

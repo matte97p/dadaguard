@@ -17,9 +17,8 @@ import {
   totaliGiorno,
   COLORE_ALTRI,
 } from '../../shared/spesaSerie.js'
-// Le celle della tabella (numero grande, spiegazione sotto) sono quelle della tabella dei Tempi.
 import { useSchermoPieno } from '../ui/useSchermoPieno.js'
-import './rilasci.css'
+import './spesa.css'
 
 // La spesa GIORNO PER GIORNO (Spesa, scheda Andamento): una dashboard nello stile di quella dei Tempi,
 // scritta per leggersi al volo. «Di solito» invece di mediana, soldi scritti come nel resto della
@@ -44,11 +43,11 @@ const SALE_TROPPO = 0.25
 const SETTIMANA_MINIMA = 7
 
 // Una cella della tabella: il numero grande, la spiegazione sotto. L'etichetta serve sul telefono, dove
-// l'intestazione delle colonne non c'e'. Stesse classi della tabella dei Tempi.
+// l'intestazione delle colonne non c'e'.
 function Cella({ etichetta, valore, sotto, livello }) {
   return (
-    <span className="rl-tempo">
-      <small className="rl-tempo-et">{etichetta}</small>
+    <span className="sp-cella">
+      <small className="sp-cella-et">{etichetta}</small>
       <b className={livello ? `ui-t-${livello}` : undefined}>{valore ?? '-'}</b>
       {sotto && <small className="ui-mute">{sotto}</small>}
     </span>

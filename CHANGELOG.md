@@ -36,6 +36,11 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Tempo, Rilasci e Cron sono una pagina sola** (28/12/2026). I tre indirizzi (`/tempo`, `/deploy`, `/cron`) mostrano lo
+  stesso elenco: prima quello che è fallito, poi il resto, una riga per servizio o cron con cosa è successo e i suoi
+  segni sulla linea del tempo. Un clic apre un pannello con il motivo, il comando, le ultime volte e i log di quella
+  corsa. La vista «Nel tempo» è la stessa per rilasci e cron, con una tabella che si ordina. I link di prima, compresi
+  quelli già mandati su Slack, aprono la stessa cosa.
 - **Servizi è una tabella sola** (28/12/2026). Prima c'erano un elenco e una vista «Andamento» con gli stessi servizi. Ora
   ogni riga ha stato, traffico con la sua curva, errori, tempo di risposta e ultimo rilascio, e si ordina per ognuno.
   Prima chi è rotto, poi chi è da guardare; ordine e periodo stanno nell'indirizzo.
