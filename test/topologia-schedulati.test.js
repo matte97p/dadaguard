@@ -126,3 +126,15 @@ test('dal piano al report: il cron è fra chi soffre se il database sparisce, e 
   assert.deepEqual(Object.keys(toccati).sort(), ['p::acme-orders', 'p::acme-report'])
   assert.deepEqual(toccati['p::acme-orders'].dependents.map((d) => d.id), ['p::acme-report'])
 })
+
+test('nessuno si collega alla rete di una Lambda: il security group in comune con un\'app non la rende una dipendenza', async () => {
+  const lambda = (name) => ({ name, account: 'p', aws: { type: 'lambda', function: name } })
+  const app = { name: 'acme-app', account: 'p', aws: { type: 'ecs', cluster: 'acme', service: 'acme-app' } }
+  const { archi } = await giro([app, lambda('acme-cleanup'), lambda('acme-client'), db], {
+    GetFunctionConfigurationCommand: ({ FunctionName }) => ({ VpcConfig: { SecurityGroupIds: [FunctionName === 'acme-cleanup' ? 'sg-app' : 'sg-client'] } }),
+    ListEventSourceMappingsCommand: {},
+    regole: [['sg-app', 'sg-client'], ['sg-db', 'sg-app']],
+  })
+  // Chi chiama l'app dipende dall'app; e la Lambda resta fra chi dipende dal database.
+  assert.deepEqual(archi, { 'p::acme-client>p::acme-app': 'net', 'p::acme-app>p::acme-orders': 'net', 'p::acme-cleanup>p::acme-orders': 'net' })
+})
