@@ -901,7 +901,11 @@ const networkMemo = swrMemo({
 const networkCached = () =>
   networkMemo('network', async () => {
     const { accounts, services } = await resolveServices()
-    return networkTopology(services, accounts)
+    const rete = await networkTopology(services, accounts)
+    for (const g of raggruppaLetture(rete.unread)) {
+      log.warn('rete: lettura non riuscita', { ...g, services: g.services.slice(0, 5), quanti: g.services.length })
+    }
+    return rete
   })
 
 app.get('/api/network', async (_req, res) => {

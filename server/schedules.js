@@ -6,7 +6,9 @@
 // Permessi: events:ListRules, events:ListTargetsByRule.
 import { EventBridgeClient, ListRulesCommand, ListTargetsByRuleCommand } from '@aws-sdk/client-eventbridge'
 import { SchedulerClient, ListSchedulesCommand, GetScheduleCommand } from '@aws-sdk/client-scheduler'
-import { clientOpts } from './runtime/awsClient.js'
+import { awsReasonText, clientOpts } from './runtime/awsClient.js'
+import { registroLetture } from './topology/letture.js'
+import { raggruppaLetture } from '../shared/letture.js'
 import { mapLimit } from './util/pool.js'
 
 // Espressione di schedule EventBridge → cadenza in MINUTI (null se non interpretabile). Pura/testabile.
@@ -72,40 +74,36 @@ export function minutesToSchedule(min) {
 }
 
 // Nome funzione (dal target ARN) → { expr, minutes, state } per le Lambda con una EventBridge Rule
-// schedulata. Best-effort: su errore/permesso mancante ritorna una mappa vuota.
-export async function scheduleForLambdas(aws) {
+// schedulata. Quello che non si legge finisce nel registro `letture`: un cron che manca dall'elenco è uguale a un
+// cron che non esiste.
+export async function scheduleForLambdas(aws, letture = registroLetture()) {
   const map = new Map()
-  try {
-    const eb = new EventBridgeClient(clientOpts(aws))
-    const rules = []
+  const eb = new EventBridgeClient(clientOpts(aws))
+  const rules = await letture.leggi('schedules', {}, async () => {
+    const tutte = []
     let token
     do {
       const out = await eb.send(new ListRulesCommand({ NextToken: token, Limit: 100 }))
-      for (const r of out.Rules ?? []) if (r.ScheduleExpression) rules.push(r)
+      for (const r of out.Rules ?? []) if (r.ScheduleExpression) tutte.push(r)
       token = out.NextToken
     } while (token)
+    return tutte
+  }, [])
 
-    await mapLimit(rules, 8, async (rule) => {
-      try {
-        const out = await eb.send(
-          new ListTargetsByRuleCommand({ Rule: rule.Name, EventBusName: rule.EventBusName }),
-        )
-        for (const tgt of out.Targets ?? []) {
-          const m = /:function:([^:]+)/.exec(tgt.Arn ?? '') // arn:aws:lambda:…:function:NAME[:alias]
-          if (!m || map.has(m[1])) continue // 1 schedule per cron: la prima rule vince
-          map.set(m[1], {
-            expr: rule.ScheduleExpression,
-            minutes: scheduleExpressionToMinutes(rule.ScheduleExpression),
-            state: rule.State === 'DISABLED' ? 'DISABLED' : 'ENABLED',
-          })
-        }
-      } catch {
-        /* target di questa rule non leggibili */
-      }
-    })
-  } catch {
-    /* events:ListRules assente o EventBridge non disponibile → nessuna cron dedotta */
-  }
+  await mapLimit(rules, 8, async (rule) => {
+    const out = await letture.leggi('schedules', { service: rule.Name }, () =>
+      eb.send(new ListTargetsByRuleCommand({ Rule: rule.Name, EventBusName: rule.EventBusName })),
+    )
+    for (const tgt of out?.Targets ?? []) {
+      const m = /:function:([^:]+)/.exec(tgt.Arn ?? '') // arn:aws:lambda:…:function:NAME[:alias]
+      if (!m || map.has(m[1])) continue // 1 schedule per cron: la prima rule vince
+      map.set(m[1], {
+        expr: rule.ScheduleExpression,
+        minutes: scheduleExpressionToMinutes(rule.ScheduleExpression),
+        state: rule.State === 'DISABLED' ? 'DISABLED' : 'ENABLED',
+      })
+    }
+  })
   return map
 }
 
@@ -132,54 +130,53 @@ export function classifyScheduleTarget(target) {
 // Schedule da EventBridge SCHEDULER (`aws_scheduler_schedule`) — il servizio "moderno", DIVERSO dalle
 // vecchie Rules. È ciò che usano i nostri cron: Lambda (gruppo `acme-<env>-cron`) ed ECS RunTask. La
 // summary di ListSchedules non porta l'espressione → serve GetSchedule per cadenza/stato/target.
-// Best-effort. Permessi: scheduler:ListSchedules, scheduler:GetSchedule.
+// Permessi: scheduler:ListSchedules, scheduler:GetSchedule.
 // Ritorna { lambdas: Map(name→{expr,minutes,state}), ecs: [{name,cluster,taskDefArn,expr,minutes,state,rete?}] }.
-export async function schedulesFromScheduler(aws) {
+export async function schedulesFromScheduler(aws, letture = registroLetture()) {
   const out = { lambdas: new Map(), ecs: [] }
-  try {
-    const sc = new SchedulerClient(clientOpts(aws))
-    const summaries = []
+  const sc = new SchedulerClient(clientOpts(aws))
+  const summaries = await letture.leggi('schedules', {}, async () => {
+    const tutti = []
     let token
     do {
       const r = await sc.send(new ListSchedulesCommand({ NextToken: token, MaxResults: 100 }))
-      summaries.push(...(r.Schedules ?? []))
+      tutti.push(...(r.Schedules ?? []))
       token = r.NextToken
     } while (token)
+    return tutti
+  }, [])
 
-    await mapLimit(summaries, 8, async (s) => {
-      try {
-        const d = await sc.send(new GetScheduleCommand({ Name: s.Name, GroupName: s.GroupName }))
-        const expr = d.ScheduleExpression
-        const state = d.State === 'DISABLED' ? 'DISABLED' : 'ENABLED'
-        const minutes = scheduleExpressionToMinutes(expr)
-        // Fuso dell'espressione (i nostri cron sono su Europe/Rome): senza, `cron(0 17 …)` viene letto
-        // come 17:00 UTC e ogni calcolo — prossima run, finestra del dead-man — sbaglia di 1-2 ore.
-        const tz = d.ScheduleExpressionTimezone ?? null
-        const tgt = classifyScheduleTarget(d.Target)
-        if (tgt.kind === 'lambda') {
-          if (!out.lambdas.has(tgt.name)) out.lambdas.set(tgt.name, { expr, minutes, state, tz }) // 1 schedule per cron
-        } else if (tgt.kind === 'ecs') {
-          out.ecs.push({ name: s.Name, cluster: tgt.cluster, taskDefArn: tgt.taskDefArn, expr, minutes, state, tz, ...(tgt.rete ? { rete: tgt.rete } : {}) })
-        }
-      } catch {
-        /* GetSchedule di questo schedule non leggibile → salta */
-      }
-    })
-  } catch {
-    /* scheduler:ListSchedules assente o servizio non disponibile → niente */
-  }
+  await mapLimit(summaries, 8, async (s) => {
+    const d = await letture.leggi('schedules', { service: `${s.GroupName ?? 'default'}/${s.Name}` }, () =>
+      sc.send(new GetScheduleCommand({ Name: s.Name, GroupName: s.GroupName })),
+    )
+    if (!d) return
+    const expr = d.ScheduleExpression
+    const state = d.State === 'DISABLED' ? 'DISABLED' : 'ENABLED'
+    const minutes = scheduleExpressionToMinutes(expr)
+    // Fuso dell'espressione (i nostri cron sono su Europe/Rome): senza, `cron(0 17 …)` viene letto
+    // come 17:00 UTC e ogni calcolo (prossima run, finestra del dead-man) sbaglia di 1-2 ore.
+    const tz = d.ScheduleExpressionTimezone ?? null
+    const tgt = classifyScheduleTarget(d.Target)
+    if (tgt.kind === 'lambda') {
+      if (!out.lambdas.has(tgt.name)) out.lambdas.set(tgt.name, { expr, minutes, state, tz }) // 1 schedule per cron
+    } else if (tgt.kind === 'ecs') {
+      out.ecs.push({ name: s.Name, cluster: tgt.cluster, taskDefArn: tgt.taskDefArn, expr, minutes, state, tz, ...(tgt.rete ? { rete: tgt.rete } : {}) })
+    }
+  })
   return out
 }
 
 // Unione delle DUE fonti di schedule: EventBridge Rules (classiche) + EventBridge Scheduler (moderno).
 // I nostri cron stanno tutti sullo Scheduler; le Rules restano supportate per altri account/legacy.
-// Ritorna { lambdas: Map(name→{expr,minutes,state}), ecs: [...] }.
-export async function discoverSchedules(aws) {
-  const [rules, sched] = await Promise.all([
-    scheduleForLambdas(aws).catch(() => new Map()),
-    schedulesFromScheduler(aws).catch(() => ({ lambdas: new Map(), ecs: [] })),
-  ])
+// Ritorna { lambdas: Map(name→{expr,minutes,state}), ecs: [...], problems }. `problems` = ciò che non si è letto,
+// un gruppo per motivo: chi mostra l'elenco deve dire anche questo.
+export async function discoverSchedules(aws, letture = registroLetture()) {
+  const [rules, sched] = await Promise.all([scheduleForLambdas(aws, letture), schedulesFromScheduler(aws, letture)])
   const lambdas = new Map(rules)
   for (const [k, v] of sched.lambdas) if (!lambdas.has(k)) lambdas.set(k, v) // Rule esistente vince
-  return { lambdas, ecs: sched.ecs }
+  return { lambdas, ecs: sched.ecs, problems: raggruppaLetture(letture.elenco()) }
 }
+
+// Un problema in una riga. A parte, perché l'elenco resta in cache e la lingua è di chi lo legge. Pura.
+export const testoProblema = (g, t) => (g.services.length ? `${g.services.length} × ${awsReasonText(g, t)}` : awsReasonText(g, t))

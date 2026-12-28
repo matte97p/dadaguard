@@ -25,7 +25,7 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
   const gruppi = []
   for (const acc of net.accounts ?? []) {
     for (const v of acc.vpcs ?? []) {
-      const egress = [v.igw ? 'IGW' : null, v.nat > 0 ? `NAT×${v.nat}` : null].filter(Boolean).join(' · ')
+      const egress = [v.igw ? 'IGW' : null, v.nat > 0 ? `NAT×${v.nat}` : null, v.nat === null || v.igw === null ? t('topo.netEgressUnread') : null].filter(Boolean).join(' · ')
       const risorse = (v.subnets ?? []).flatMap((sn) =>
         (sn.services ?? []).map((x) => ({
           // Il payload della rete portava solo i nomi: ora porta anche il tipo, che è quello che serve
@@ -45,15 +45,20 @@ function buildNetworkGraph(net, dark, t, statoDi = new Map()) {
         risorse,
       })
     }
-    if ((acc.noVpc ?? []).length) {
+    // Due gruppi, perché sono due fatti: «non è in una VPC» lo ha detto AWS, «non letta» vuol dire che non si sa.
+    for (const [id, elenco, chiave] of [
+      ['novpc', acc.noVpc ?? [], 'topo.noVpc'],
+      ['nonletti', acc.nonLetti ?? [], 'topo.netUnread'],
+    ]) {
+      if (!elenco.length) continue
       gruppi.push({
-        id: `novpc:${acc.account}`,
+        id: `${id}:${acc.account}`,
         account: acc.account,
-        titolo: t('topo.noVpc'),
-        sotto: `${acc.label} · ${t('topo.noVpcSub')}`,
+        titolo: t(chiave),
+        sotto: `${acc.label} · ${t(`${chiave}Sub`)}`,
         colore: acc.color || '#8c8c8c',
         tratteggiato: true,
-        risorse: (acc.noVpc ?? []).map((x) => ({
+        risorse: elenco.map((x) => ({
           nome: typeof x === 'string' ? x : x.name,
           tipo: typeof x === 'string' ? null : x.type,
           zona: null,

@@ -15,6 +15,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un cron non letto non sparisce più in silenzio, e la pagina Rete non inventa «senza VPC»** (28/12/2026). Se
+  AWS limitava le richieste o negava un permesso, uno schedule mancava dall'elenco senza che nessuno lo dicesse, e
+  un servizio non letto finiva fra quelli fuori da ogni VPC. Ora la lettura si riprova, e se non riesce lo dicono la
+  pagina, la discovery e il report di `plan:impact`. La pagina Rete colloca anche load balancer e task schedulati.
 - **Una richiesta di credenziali per account, non una per lettura** (27/12/2026). Ogni client AWS chiedeva le sue:
   un `AssumeRole` a testa con un ruolo, una richiesta al portale SSO con un profilo. Con molti servizi il
   portale rispondeva 429, e una lettura falliva per un limite che non era del servizio letto. Ora le credenziali

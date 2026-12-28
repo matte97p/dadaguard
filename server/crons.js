@@ -10,7 +10,7 @@
 //     qualcuno deve ricordarsi di aggiornare.
 //
 // Read-only, e niente chiamate nuove rispetto a quelle che la dashboard già fa.
-import { discoverSchedules, scheduleExpressionToMinutes } from './schedules.js'
+import { discoverSchedules, scheduleExpressionToMinutes, testoProblema } from './schedules.js'
 import { nextRun } from './util/nextrun.js'
 import { familyOfTaskDef } from './runs.js'
 import { queryableAccounts } from './accounts.js'
@@ -88,6 +88,7 @@ export async function listCrons(accounts, { t = (k) => k } = {}) {
     const aws = { profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, region: a.region }
     try {
       const { value: sched } = await memoSched(`crons:${key}:${a.region ?? ''}`, () => discoverSchedules(aws))
+      for (const g of sched.problems ?? []) problems.push({ account: key, error: `schedule: ${testoProblema(g, t)}` })
       for (const s of sched.ecs ?? []) crons.push(ecsCron(s, key, a.region))
       for (const [name, s] of sched.lambdas ?? []) crons.push(lambdaCron(name, s, key, a.region))
     } catch (err) {
