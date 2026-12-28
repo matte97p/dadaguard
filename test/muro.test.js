@@ -44,7 +44,7 @@ test('un segnale senza servizio trova il suo per nome, ma fra due omonimi non sc
 
 test('un conto che il selettore non elenca ha la sua zona, e il filtro ambiente vale per tutto', () => {
   const righe = [segnale('login-negati', 'crit', { kind: 'alarm', accountKey: 'audit', accountLabel: 'Audit' })]
-  assert.deepEqual(zoneDelMuro({ ambienti, righe }).zone.map((z) => z.label), ['Production', 'Staging', 'Audit'])
+  assert.deepEqual(zoneDelMuro({ ambienti, righe }).zone.map((z) => z.label), ['Audit', 'Production', 'Staging'], 'chi ha un guasto viene prima')
   const soloStaging = zoneDelMuro({ ambienti, services: [svc('a'), svc('b', 'up', 'staging')], accountFilter: ['staging'] })
   assert.deepEqual(soloStaging.zone.map((z) => [z.key, z.tessere.length]), [['staging', 1]])
 })
@@ -106,4 +106,26 @@ test('le tacche cadono sulle ore intere dentro la finestra', () => {
   const da = new Date(2030, 0, 1, 10, 20).getTime()
   const out = tacche({ da, fino: da + 9 * 3_600_000, ogni: 3 }).map((x) => new Date(x).getHours())
   assert.deepEqual(out, [12, 15, 18])
+})
+
+test('un ambiente con un guasto viene prima di uno sano, e la casella dice la parte del nome che distingue', () => {
+  const nomi = ['acme-prod-cron-export', 'acme-prod-cron-digest', 'acme-prod-cron-sync']
+  const services = [svc('web', 'up', 'prod'), ...nomi.map((n) => svc(n, n.endsWith('sync') ? 'down' : 'up', 'staging'))]
+  const { zone } = zoneDelMuro({ ambienti, services, righe: [segnale('acme-prod-cron-sync', 'crit', { accountKey: 'staging' })] })
+  assert.deepEqual(zone.map((z) => z.key), ['staging', 'prod'])
+  assert.equal(zone[0].casi[0].corto, 'sync')
+  assert.equal(zone[0].casi[0].titolo, 'acme-prod-cron-sync', 'il nome intero resta')
+  assert.deepEqual(zone[0].tessere.map((x) => x.corto), ['digest', 'export'])
+  assert.equal(zone[1].tessere[0].corto, 'web')
+})
+
+test('un cron di cui si leggono solo le ultime corse dice da quando si sa, e sta in fondo', () => {
+  const now = Date.UTC(2030, 0, 2, 12)
+  const corse = (n, passo) => Array.from({ length: n }, (_, i) => ({ id: `${passo}-${i}`, startedAt: new Date(now - (i + 1) * passo).toISOString(), outcome: 'ok' }))
+  const crons = [
+    { key: 'minuto', name: 'minuto', account: 'prod', runs: corse(6, 60_000) },
+    { key: 'raro', name: 'raro', account: 'prod', runs: corse(2, 6 * 3_600_000) },
+  ]
+  const { corsie } = corsieDelTempo({ crons, now, perCron: 6 })
+  assert.deepEqual(corsie.map((c) => [c.cron, c.lettaDa]), [['raro', null], ['minuto', now - 6 * 60_000]])
 })

@@ -64,3 +64,9 @@ test('l’altezza segue il contenuto nei due versi', () => {
   // Un nome che va a capo alza la card: sennò la seconda riga finisce fuori dal bordo.
   assert.ok(altezzaCard('teleport-app-internal-staging') > altezzaCard('backend'))
 })
+
+test('una pila troppo alta si spezza in due colonne vicine, e il livello dopo parte a destra di tutte e due', () => {
+  const box = (id, livello) => ({ id, livello, w: 200, h: 150 })
+  const pos = colonne([box('a', 0), box('b', 0), box('c', 0), box('d', 1)], { gapX: 40, gapY: 20, altezzaMax: 350 })
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((k) => pos.get(k)), [{ x: 0, y: 0 }, { x: 0, y: 170 }, { x: 240, y: 0 }, { x: 480, y: 0 }])
+})

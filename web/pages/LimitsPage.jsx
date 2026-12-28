@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Verdetto, Sezione } from '../ui/index.js'
 import QuotasPage, { quoteVisibili } from './QuotasPage.jsx'
 import FreeTierPage from './FreeTierPage.jsx'
-import { leggi, livelloTetto } from './spesaKit.js'
+import { leggi, livelloTetto, parolaFree } from './spesaKit.js'
 import './spesa.css'
 
 // "Limiti" = Quote di servizio + Free Tier.
@@ -36,10 +36,10 @@ export default function LimitsPage({ accountLabels, tabs = ['quotas', 'freetier'
   const q = quoteVisibili(quote?.dati, accountLabels)
   const f = free?.dati?.items ?? []
   const livelliQ = q.map((x) => livelloTetto(x.pct, 90, 80))
-  const livelliF = f.map((x) => livelloTetto(x.pct, 100, 85))
-  const rossi = [...livelliQ, ...livelliF].filter((l) => l === 'crit').length
+  const livelliF = f.map((x) => parolaFree(x.pct))
+  const quoteAlTetto = livelliQ.filter((l) => l === 'crit').length
+  const finite = livelliF.filter((l) => l === 'crit').length
   const arancio = [...livelliQ, ...livelliF].filter((l) => l === 'warn').length
-  const quotaRossa = livelliQ.includes('crit')
   // Un account o una lettura che non rispondono non sono «lontani dal tetto»: la fascia non diventa verde.
   const nonLetto = Boolean(quote?.errore || free?.errore || free?.dati?.error || (quote?.dati?.accounts ?? []).some((a) => a.error && (!accountLabels || accountLabels.has(a.label))))
   const pronti = (!tabs.includes('quotas') || quote) && (!tabs.includes('freetier') || free)
@@ -52,8 +52,10 @@ export default function LimitsPage({ accountLabels, tabs = ['quotas', 'freetier'
     <div className="sp-col">
       {!pronti ? (
         <Verdetto resto={t('limits.title')} dettaglio={t('spend.carico')} />
-      ) : rossi ? (
-        <Verdetto livello={quotaRossa ? 'crit' : 'warn'} forte={t('lim.v.rossi', { n: rossi })} resto={` ${t('lim.v.alTetto')}`} dettaglio={t('lim.v.dettaglio')} />
+      ) : quoteAlTetto ? (
+        <Verdetto livello="crit" forte={t('lim.v.quote', { n: quoteAlTetto })} resto={finite ? `, ${t('lim.v.finite', { n: finite })}` : null} dettaglio={t('lim.v.dettaglio')} />
+      ) : finite ? (
+        <Verdetto livello="warn" forte={t('lim.v.finite', { n: finite })} dettaglio={t('lim.v.dettaglio')} />
       ) : arancio ? (
         <Verdetto livello="warn" forte={t('lim.v.vicini', { n: arancio })} resto={` ${t('lim.v.alTetto')}`} dettaglio={t('lim.v.dettaglio')} />
       ) : nonLetto ? (

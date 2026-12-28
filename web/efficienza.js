@@ -270,14 +270,6 @@ export function semaforo(f) {
   return { spreco, tappo, sani, nodati, tutti: [...tappo, ...spreco, ...sani, ...nodati] }
 }
 
-// «Da dove partire»: le poche cose da fare, in ordine. Prima i rischi (chi è a tappo), poi le leve di
-// risparmio dalla più redditizia, fino a `max` voci in tutto.
-export function partenza(f, sem, max = 5) {
-  const rischi = sem.tappo.slice(0, 2)
-  const risparmi = [...f.leve].sort((a, b) => b.usdMese - a.usdMese).slice(0, Math.max(0, max - rischi.length))
-  return { rischi, risparmi, usd: risparmi.reduce((a, l) => a + l.usdMese, 0) }
-}
-
 // L'ultimo mese CHIUSO fatturato (quello in corso è `partial` e non conta), sommato sugli account che
 // Spesa legge. Torna { mese: 'YYYY-MM', usage, invoiced } oppure null senza dati.
 export function ultimoMeseChiuso(trend) {

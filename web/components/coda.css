@@ -224,6 +224,9 @@ a.ca-pieno {
     flex-direction: column;
     height: auto;
   }
+  .so-barra b {
+    flex: none;
+  }
   .so-barra > div {
     flex: none !important;
     flex-direction: row !important;

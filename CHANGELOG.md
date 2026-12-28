@@ -45,6 +45,8 @@ All notable changes to Dadaguard are documented here. Format based on
 - **Una pagina che non riesce a leggere non è più verde** (28/12/2026). Col server in errore la pagina Cron diceva «tutti i
   cron sono a posto», e una flotta senza servizi «tutto a posto». Ora la fascia è ambra e dice cosa non si è letto,
   oppure che non c'è niente da controllare.
+- **Un'offerta gratuita finita non è più rossa** (28/12/2026). Da lì in poi si paga, ma non si ferma niente: è ambra. Il rosso
+  resta alle quote AWS, che bloccano davvero.
 - **Un bucket non letto non è più un bucket pubblico** (28/12/2026). Se la lettura del Public Access Block era negata, la
   pagina Sicurezza segnalava il bucket come senza blocco, con gravità alta. Ora dice che non l'ha letto e perché.
 - **L'header non nasconde più pagine che funzionano** (28/12/2026). Se l'organizzazione vieta alcune region,

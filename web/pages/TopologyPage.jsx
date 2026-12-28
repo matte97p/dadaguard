@@ -409,8 +409,9 @@ export default function TopologyPage({ services = [], accountLabels, dark, statu
   const nodes = dentro ? dentro.nodes : mappa.nodes
   const edges = dentro ? dentro.edges : mappa.edges
   // `fitView` inquadra solo al mount: cambiando livello o ambiente l'insieme cambia e la vista
-  // resterebbe dov'era, spesso fuori dal disegno. Rimontando su una firma si reinquadra.
-  const firma = useMemo(() => `${contoAttivo}|${gruppoAperto}|${nodes.map((n) => n.id).join(',')}`, [contoAttivo, gruppoAperto, nodes])
+  // resterebbe dov'era, spesso fuori dal disegno. Rimontando su una firma si reinquadra. Nella firma c'e'
+  // anche l'altezza: quando arriva lo stato i riquadri crescono di una riga e l'ultimo finiva tagliato.
+  const firma = useMemo(() => `${contoAttivo}|${gruppoAperto}|${nodes.map((n) => `${n.id}:${n.style?.height ?? ''}`).join(',')}`, [contoAttivo, gruppoAperto, nodes])
 
   const apriGruppo = (key) => {
     setGruppoAperto(key)

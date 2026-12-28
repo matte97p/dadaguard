@@ -56,8 +56,10 @@ export function livelli(chiavi = [], edges = []) {
 
 // Posizioni a colonne: una colonna per livello, i riquadri impilati con la loro ALTEZZA VERA. L'altezza
 // fissa era il difetto visibile a occhio: un gruppo con quattro nomi e due righe di riassunto sfondava il
-// riquadro, e il testo finiva scritto fuori dal bordo. Pura/testabile.
-export function colonne(elementi = [], { gapX = 44, gapY = 28 } = {}) {
+// riquadro, e il testo finiva scritto fuori dal bordo.
+// Una pila piu' alta di `altezzaMax` si spezza in colonne vicine dello stesso livello: la tela e' larga e
+// bassa, e una pila di quattro riquadri faceva rimpicciolire tutto il disegno. Pura/testabile.
+export function colonne(elementi = [], { gapX = 44, gapY = 28, altezzaMax = Infinity } = {}) {
   const perLivello = new Map()
   for (const el of elementi) {
     if (!perLivello.has(el.livello)) perLivello.set(el.livello, [])
@@ -69,11 +71,18 @@ export function colonne(elementi = [], { gapX = 44, gapY = 28 } = {}) {
   for (const lv of livelliOrdinati) {
     const lista = perLivello.get(lv)
     let y = 0
+    let largo = 0
     for (const el of lista) {
+      if (y > 0 && y + el.h > altezzaMax) {
+        x += largo + gapX
+        y = 0
+        largo = 0
+      }
       out.set(el.id, { x, y })
       y += el.h + gapY
+      largo = Math.max(largo, el.w)
     }
-    x += Math.max(...lista.map((el) => el.w)) + gapX
+    x += largo + gapX
   }
   return out
 }

@@ -4,6 +4,7 @@ import { NonLetto, Tabs, Verdetto, useSchermoLargo } from '../ui/index.js'
 import Striscia from '../components/Striscia.jsx'
 import { corsieDelTempo } from '../muro.js'
 import { storicoPer } from '../adattatori.js'
+import { accorciaDalCentro } from '../rilasci.js'
 import { leggi } from './spesaKit.js'
 import './muro.css'
 
@@ -31,7 +32,7 @@ export default function TempoPage({ deploys = null, deploysErrore = null, storic
   }, [lang, refreshKey])
 
   const { da, now, fino, corsie } = useMemo(
-    () => corsieDelTempo({ deploys: deploys ?? {}, crons: corse?.dati?.crons ?? [], accountFilter, ore: ORE, avanti: 3 }),
+    () => corsieDelTempo({ deploys: deploys ?? {}, crons: corse?.dati?.crons ?? [], accountFilter, ore: ORE, avanti: 3, perCron: corse?.dati?.perCron }),
     [deploys, corse, accountFilter],
   )
   const passa = { tutto: () => true, falliti: (c) => c.falliti > 0, deploy: (c) => c.tipo === 'deploy', cron: (c) => c.tipo === 'cron' }
@@ -52,7 +53,7 @@ export default function TempoPage({ deploys = null, deploysErrore = null, storic
       dati: c.tipo === 'cron' ? { 'data-cron': c.nome } : { 'data-build': c.nome },
       nome: (
         <button type="button" onClick={() => apri(c)} title={c.nome}>
-          <span>{c.nome}</span>
+          <span>{accorciaDalCentro(c.nome, 32)}</span>
           <small>{[t(c.tipo === 'cron' ? 'striscia.cron' : 'tempo.rilascio'), c.accountLabel].filter(Boolean).join(' · ')}</small>
         </button>
       ),
@@ -109,6 +110,11 @@ export default function TempoPage({ deploys = null, deploysErrore = null, storic
             <i className={`st-segno st-${l}`} /> {t(l === 'futuro' ? 'striscia.previsto' : `striscia.${l}`)}
           </li>
         ))}
+        {corsie.some((c) => c.lettaDa) && (
+          <li>
+            <i className="st-nonletto" /> {t('tempo.nonLetto', { n: corse?.dati?.perCron })}
+          </li>
+        )}
         <li>{t('tempo.numero')}</li>
       </ul>
     </div>

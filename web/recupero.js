@@ -8,7 +8,7 @@
 // Quello che non ha un prezzo certo resta in un gruppo a parte («da verificare»): sommarlo al resto
 // darebbe un totale che nessuno sa giustificare.
 import { buildItems } from './pages/wasteKit.js'
-import { livelloTetto } from './pages/spesaKit.js'
+import { livelloFree, livelloTetto } from './pages/spesaKit.js'
 
 const vcpu = (cpu) => (cpu == null ? '-' : `${(cpu / 1024).toLocaleString(undefined, { maximumFractionDigits: 2 })} vCPU`)
 const gb = (mem) => (mem == null ? '-' : `${(mem / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`)
@@ -91,6 +91,6 @@ export function viciniAlTetto({ quote = null, freetier = null, accountLabels = n
   const q = (quote?.accounts ?? [])
     .filter((a) => !a.error && (!accountLabels || accountLabels.has(a.label)))
     .flatMap((a) => (a.quotas ?? []).map((x) => ({ key: `quota:${a.account ?? a.label}:${x.name}`, tipo: 'quota', nome: x.name, conto: a.label, usato: x.used, tetto: x.limit, pct: x.pct, livello: livelloTetto(x.pct, 90, 80) })))
-  const f = (freetier?.items ?? []).map((x) => ({ key: `free:${x.service}:${x.usageType}:${x.region ?? ''}`, tipo: 'freetier', nome: x.service, conto: null, unita: x.unit, usato: x.used, tetto: x.limit, pct: x.pct, livello: livelloTetto(x.pct, 100, 85) }))
+  const f = (freetier?.items ?? []).map((x) => ({ key: `free:${x.service}:${x.usageType}:${x.region ?? ''}`, tipo: 'freetier', nome: x.service, conto: null, unita: x.unit, usato: x.used, tetto: x.limit, pct: x.pct, livello: livelloFree(x.pct) }))
   return [...q, ...f].filter((x) => x.livello !== 'ok').sort((a, b) => b.pct - a.pct)
 }

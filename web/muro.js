@@ -7,7 +7,7 @@
 // casella sola che porta le due cose, perche' si va a guardare una volta.
 import { livelloServizio, rangoLivello, peggiore, buildRecenti, esitoBuild } from './adattatori.js'
 import { areaDi } from './nowSignals.js'
-import { displayName, serviceKey } from './serviceName.js'
+import { displayName, familyPrefixes, serviceKey, splitFamily } from './serviceName.js'
 import { nomeNodo } from './topoImpact.js'
 import { chiaveDi } from './topoGraph.js'
 import { adiacenze, dipendentiConPercorso, raggiungibili } from '../shared/topologia.js'
@@ -20,7 +20,8 @@ const chiaveConto = (s) => (typeof s?.account === 'string' ? s.account : s?.acco
 // centinaia di Lambda i nomi uno accanto all'altro sono un elenco del telefono, non un colpo d'occhio.
 export const MURO_COMPATTO = 36
 
-// Il muro: una zona per ambiente, nell'ordine del selettore in alto. `righe` sono i segnali gia'
+// Il muro: una zona per ambiente, nell'ordine del selettore in alto, con prima quelle che hanno un guasto:
+// sul telefono un ambiente sano in testa spingeva la produzione rotta sotto lo schermo. `righe` sono i segnali gia'
 // filtrati per ruolo; i servizi si passano tutti, perche' il colore di una casella e' un fatto e non
 // dipende da chi guarda: un guaio di DevOps resta colorato anche per chi sviluppa, ma piccolo.
 export function zoneDelMuro({ ambienti = [], righe = [], services = [], accountFilter = [], compatto = MURO_COMPATTO } = {}) {
@@ -87,10 +88,17 @@ export function zoneDelMuro({ ambienti = [], righe = [], services = [], accountF
     const livelli = [...z.casi, ...z.tessere].map((x) => x.livello)
     const conta = { crit: 0, warn: 0, info: 0, ok: 0, off: 0 }
     for (const l of livelli) conta[l]++
+    // La testa che i nomi dell'ambiente hanno in comune (`acme-production-cron-`) nella casella non dice
+    // niente e toglie posto alla parte che distingue. Il nome intero resta nel `title` e nel caso aperto.
+    const nomi = [...z.casi.map((c) => String(c.titolo ?? '')), ...z.tessere.filter((x) => x.tipo !== 'bedrock').map((x) => x.nome)]
+    const prefissi = familyPrefixes(nomi)
+    for (const c of z.casi) c.corto = splitFamily(c.titolo, prefissi).tail
+    for (const x of z.tessere) x.corto = splitFamily(x.nome, prefissi).tail
     // Quanto spazio chiede: una casella grande ne vale quattro. Le zone piccole stanno due per riga.
     const peso = z.casi.length * 4 + z.tessere.length
     return { ...z, livello: peggiore(livelli), conta, compatta: z.tessere.length > compatto, stretta: peso <= 20 }
   })
+  out.sort((a, b) => Number(b.livello === 'crit') - Number(a.livello === 'crit'))
   return { zone: out, casi: out.flatMap((z) => z.casi).sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello)), spese }
 }
 const ordineTessera = (x) => (x.livello === 'off' ? 5 : rangoLivello(x.livello))
@@ -185,7 +193,11 @@ const segniCron = (c, da, fino) => {
 
 // Le corsie di «Tempo»: una per servizio rilasciato e una per cron, con i loro eventi. In cima chi ha
 // l'ultimo evento andato male, poi chi si e' mosso piu' di recente.
-export function corsieDelTempo({ deploys = {}, crons = [], accountFilter = [], now = Date.now(), ore = 24, avanti = 3 } = {}) {
+//
+// `perCron` e' quante corse il server legge al massimo per ogni cron. Chi gira ogni minuto ne ha molte di
+// piu': `lettaDa` dice da quando si sa, e prima di li' il vuoto e' «non letto», non «non ha girato».
+// Queste corsie vanno in fondo, perche' mostrano pochi minuti di una giornata.
+export function corsieDelTempo({ deploys = {}, crons = [], accountFilter = [], now = Date.now(), ore = 24, avanti = 3, perCron = null } = {}) {
   const da = now - ore * 3_600_000
   const fino = now + avanti * 3_600_000
   const passa = (k) => !accountFilter?.length || accountFilter.includes(k)
@@ -208,7 +220,9 @@ export function corsieDelTempo({ deploys = {}, crons = [], accountFilter = [], n
     if (!passa(c.account)) continue
     const eventi = segniCron(c, da, fino)
     if (!eventi.length) continue
-    m.set(`cron|${c.key}`, { key: `cron|${c.key}`, tipo: 'cron', nome: nomeCron(c), account: c.account, accountLabel: c.accountLabel, cron: c.key, eventi })
+    const primo = Math.min(...eventi.filter((e) => !e.futuro).map((e) => e.t))
+    const lettaDa = perCron && (c.runs ?? []).length >= perCron && primo > da ? primo : null
+    m.set(`cron|${c.key}`, { key: `cron|${c.key}`, tipo: 'cron', nome: nomeCron(c), account: c.account, accountLabel: c.accountLabel, cron: c.key, eventi, lettaDa })
   }
   const corsie = [...m.values()].map((c) => {
     c.eventi.sort((a, b) => a.t - b.t)
@@ -216,7 +230,7 @@ export function corsieDelTempo({ deploys = {}, crons = [], accountFilter = [], n
     const ultimo = finiti.at(-1) ?? null
     return { ...c, ultimo, rotta: ultimo?.livello === 'crit', falliti: finiti.filter((e) => e.livello === 'crit').length, corso: finiti.some((e) => e.livello === 'info') }
   })
-  corsie.sort((a, b) => Number(b.rotta) - Number(a.rotta) || Number(b.corso) - Number(a.corso) || (b.ultimo?.t ?? 0) - (a.ultimo?.t ?? 0))
+  corsie.sort((a, b) => Number(b.rotta) - Number(a.rotta) || Number(b.corso) - Number(a.corso) || Number(Boolean(a.lettaDa)) - Number(Boolean(b.lettaDa)) || (b.ultimo?.t ?? 0) - (a.ultimo?.t ?? 0))
   return { da, now, fino, corsie }
 }
 

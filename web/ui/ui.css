@@ -823,6 +823,10 @@
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 12px;
 }
+/* Per card che contengono una lista di nomi: sotto i 330px un nome e cognome va a capo a meta'. */
+.ui-envgrid-larga {
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+}
 .ui-legend {
   display: flex;
   gap: 14px;

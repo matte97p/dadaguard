@@ -58,7 +58,7 @@ export default function Muro({ zone = [], aperto, soffrono, onCaso, onServizio, 
               >
                 <span className="mu-nome">
                   <IconaTipo tipo={c.servizio?.type ?? c.righe[0].kind} />
-                  <b>{c.titolo}</b>
+                  <b>{c.corto}</b>
                 </span>
                 <span className="mu-causa">{c.righe[0].detail || etichetta(c.righe[0])}</span>
               </button>
@@ -75,7 +75,7 @@ export default function Muro({ zone = [], aperto, soffrono, onCaso, onServizio, 
                   onClick={() => onServizio(x)}
                 >
                   <IconaTipo tipo={x.tipo} />
-                  <span>{x.nome}</span>
+                  <span>{x.corto}</span>
                 </button>
               ))}
           </div>

@@ -68,7 +68,7 @@ function Entities({ entities, nuda, t }) {
 // non sono stati, sono due tipi diversi di chi.
 function Assignments({ items, t }) {
   return (
-    <Lista nuda griglia="96px minmax(0, 1fr)" grigliaMobile="96px minmax(0, 1fr)">
+    <Lista nuda griglia="72px minmax(0, 1fr)" grigliaMobile="72px minmax(0, 1fr)">
       {items.map((a, i) => (
         <div key={i} className="ui-row">
           <Pill livello={a.type === 'group' ? 'info' : 'off'}>{a.type === 'group' ? t('iam.group') : t('iam.persona')}</Pill>
@@ -343,7 +343,7 @@ function SsoView({ t, data, error }) {
   return (
     <>
       <p className="ui-note">{t('iam.ssoDesc')}</p>
-      <div className="ui-envgrid" style={{ alignItems: 'start' }}>
+      <div className="ui-envgrid ui-envgrid-larga" style={{ alignItems: 'start' }}>
         {ps.map((p) => (
           <Card key={p.name} titolo={p.name} nota={t('iam.assegnazioni', { n: p.assignments.length })}>
             <Assignments items={p.assignments} t={t} />

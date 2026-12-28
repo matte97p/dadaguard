@@ -18,6 +18,7 @@ export default function Striscia({ stretto = false, da, now, fino, corsie = [], 
               {c.stato?.map((f) => (
                 <i key={f.da} className={`st-stato ui-bg-${f.livello}`} style={{ left: perc(f.da), width: `calc(${quota(f.a, da, fino) - quota(f.da, da, fino)}% - 1px)` }} title={`${ora(f.da)} · ${t(`home.liv.${f.livello}`)}${f.motivi?.length ? `: ${f.motivi.join(', ')}` : ''}`} />
               ))}
+              {c.lettaDa && <i className="st-nonletto" style={{ left: 0, width: `calc(${perc(c.lettaDa)} - 10px)` }} title={t('striscia.nonLetto')} />}
               {c.eventi?.filter((e) => e.fine && e.fine - e.t > (fino - da) / fasce).map((e) => (
                 <i key={`d${e.id ?? e.t}`} className={`st-durata st-${e.livello}`} style={{ left: perc(e.t), width: `${quota(e.fine, da, fino) - quota(e.t, da, fino)}%` }} />
               ))}

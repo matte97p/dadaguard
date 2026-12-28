@@ -14,7 +14,6 @@ import {
   filtra,
   importo,
   queryDaStato,
-  partenza,
   semaforo,
   squadreDisponibili,
   statoDaQuery,
@@ -258,7 +257,6 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
 
   const avvisi = Object.entries(data?.accounts ?? {}).flatMap(([k, a]) => (a.avvisi ?? []).map((x) => ({ ...x, account: a.label ?? k })))
   const sem = semaforo(f)
-  const par = partenza(f, sem)
 
   const nomeCompleto = (r) => `${r.nome} (${data?.accounts?.[r.account]?.label ?? r.account})`
   const voce = (key, { tag, titolo, ora, fare, cifra, cifraEt }) => (
@@ -339,9 +337,9 @@ export default function EfficienzaPage({ t = (k) => k, lang, accountFilter = [] 
       ) : (
         <Verdetto
           // Un servizio al limite e' un rischio, non un guasto: ambra.
-          livello={par.rischi.length ? 'warn' : par.risparmi.length ? 'ok' : undefined}
-          forte={par.rischi.length + par.risparmi.length ? t('eff.par.forte', { n: par.rischi.length + par.risparmi.length }) : t('eff.verdetto.niente')}
-          resto={par.rischi.length + par.risparmi.length ? ` ${t('eff.par.resto', { r: par.rischi.length, usd: usd(par.usd), per })}` : ''}
+          livello={sem.tappo.length ? 'warn' : f.recuperabile > 0 ? 'ok' : undefined}
+          forte={f.recuperabile > 0 ? t('eff.v.recuperi', { usd: usd(f.recuperabile), per }) : sem.tappo.length ? t('eff.v.alLimite', { n: sem.tappo.length }) : t('eff.verdetto.niente')}
+          resto={f.recuperabile > 0 && sem.tappo.length ? `, ${t('eff.v.alLimite', { n: sem.tappo.length })}` : ''}
           dettaglio={t(stato.prezzo === 'netto' ? 'eff.verdetto.netto' : 'eff.verdetto.listino')}
           extra={fresco}
         />

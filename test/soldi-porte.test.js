@@ -67,3 +67,8 @@ test('una riga di log in JSON si riduce a livello e messaggio; il resto passa co
   assert.equal(rigaLeggibile('{rotto'), '{rotto')
   assert.equal(rigaLeggibile('{"durata":3}'), '{"durata":3}')
 })
+
+test('un\'offerta gratuita finita e\' un conto da pagare, mai un guasto', () => {
+  const [x] = viciniAlTetto({ freetier: { items: [{ service: 'S', usageType: 'u', used: 200, limit: 100, pct: 200 }] } })
+  assert.equal(x.livello, 'warn')
+})

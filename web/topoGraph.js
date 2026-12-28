@@ -353,7 +353,7 @@ export function buildMap(services = [], topo = {}, t = (k) => k, { now = Date.no
     dati.set(key, { r, nomiBox, frasi, lista, h })
   }
 
-  const pos = colonne(elementi, { gapX: GAP_X, gapY: GAP_Y })
+  const pos = colonne(elementi, { gapX: GAP_X, gapY: GAP_Y, altezzaMax: 420 })
   const nodes = elementi.map((el) => {
     const key = el.id.slice(2)
     const { r, nomiBox, frasi, lista } = dati.get(key)
