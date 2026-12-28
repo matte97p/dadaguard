@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CostReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DescribeListeners",
+        "ec2:DescribeNatGateways",
+        "ce:GetCostAndUsage",
+        "ce:GetCostCategories",
+        "ce:GetSavingsPlansCoverage",
+        "ce:GetAnomalies",
+        "budgets:ViewBudget",
+        "freetier:GetFreeTierUsage",
+        "pricing:GetProducts",
+        "application-autoscaling:DescribeScalableTargets",
+        "application-autoscaling:DescribeScheduledActions",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeVolumes",
+        "servicequotas:ListServiceQuotas"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

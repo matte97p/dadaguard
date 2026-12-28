@@ -6,6 +6,7 @@ import { CHECKS, cfServiceResult, computeOverall } from '../server/status.js'
 import { TIPI } from '../server/checks/runtime.js'
 import { CONTRACT_VERSION, OMISSIONS, REGISTRY, STATUSES } from '../server/checks/contract.js'
 import { arricchisciServizio } from '../server/meta/stato.js'
+import { ACTIONS } from '../server/permissions.js'
 import { renderMetrics } from '../server/metrics.js'
 import { demoStatus } from '../server/demo.js'
 import { aggiorna } from '../scripts/docs-checks.js'
@@ -35,12 +36,20 @@ const comeApi = (r, service = {}) =>
   JSON.parse(JSON.stringify(arricchisciServizio({ checks: { [r.key]: r }, overall: r.status, cause: r.key, type: service.aws?.type ?? null }, { aws: service.aws }).checks[r.key]))
 const verifica = (r, dove) => assert.ok(conforme(r), `${dove}: ${ajv.errorsText(conforme.errors)}\n${JSON.stringify(r)}`)
 
+// I permessi che il registro dichiara per un check: una lista, o una per tipo di risorsa.
+const dichiarati = (key, tipo) => {
+  const p = REGISTRY[key].permissions
+  return Array.isArray(p) ? p : (p[tipo] ?? [])
+}
+
 async function esegui(check, c, lang = 'en') {
   const finto = awsFinto(c.aws)
   try {
     return await check.run({ name: 'x', ...c.service }, contesto(c.ctx, lang))
   } finally {
     finto.ripristina()
+    const nonDette = [...finto.azioni].filter((a) => !dichiarati(check.key, c.service?.aws?.type).includes(a))
+    assert.deepEqual(nonDette, [], `${check.key} / ${c.nome}: permessi usati e non dichiarati nel registro`)
   }
 }
 
@@ -86,6 +95,12 @@ for (const check of CHECKS) {
     assert.deepEqual([...omessi].sort(), Object.keys(voce.omission).sort())
   })
 }
+
+test('runtime: ogni tipo di risorsa dichiara i suoi permessi, e tutti i permessi dichiarati esistono', () => {
+  assert.deepEqual(Object.keys(REGISTRY.runtime.permissions).sort(), [...TIPI].sort())
+  const tutti = Object.values(REGISTRY).flatMap((c) => Object.values(c.permissions).flat())
+  assert.deepEqual(tutti.filter((a) => !ACTIONS[a]), [])
+})
 
 test('runtime: ogni tipo di risorsa ha un campione sano', () => {
   const sani = new Set(CAMPIONI.runtime.filter((c) => c.atteso === 'up').map((c) => c.service.aws.type))

@@ -172,7 +172,7 @@ In alternativa al build locale c'è l'**immagine pubblicata**: togli il commento
 
 Accesso AWS, a scelta: profili `~/.aws` (montati) + `AWS_PROFILE`, chiavi in `.env`, o il ruolo dell'istanza se giri dentro AWS (EC2/ECS). Cross-account: gli account in `services.yaml` usano `roleArn` (AssumeRole). Read-only by design: zero scritture sull'infra.
 
-Ogni account monitorato concede a Dadaguard un ruolo IAM di sola lettura — [esempio Terraform](deploy/dadaguard-readonly-role.example.tf) o la stessa [policy in JSON](deploy/dadaguard-readonly-policy.json) se non usi Terraform (niente `kms:Decrypt`: i valori dei secret restano inaccessibili).
+Ogni account monitorato concede a Dadaguard un ruolo IAM di sola lettura: [esempio Terraform](deploy/dadaguard-readonly-role.example.tf) o la stessa [policy in JSON](deploy/dadaguard-readonly-policy.json) se non usi Terraform (niente `kms:Decrypt`: i valori dei secret restano inaccessibili). Vuoi dare meno permessi? [`docs/permissions.md`](docs/permissions.md) dice a cosa serve ognuno, cosa si perde senza, e ha una policy per ogni gruppo di funzioni.
 
 > **«Chi ha deployato»** — opzionale, nessun permesso extra. La colonna si popola se la tua pipeline di deploy esporta la variabile CodeBuild `DEPLOYER` (letta da `BatchGetBuilds`) oppure tagga la revision della task-def ECS con `deployedBy` (es. l'autore del commit); senza, resta vuota.
 

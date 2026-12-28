@@ -13,6 +13,8 @@ Dadaguard is designed to be safe to point at production infrastructure.
   values. The example read-only IAM role grants **no `kms:Decrypt`** — secret
   values stay inaccessible to Dadaguard. See
   [`deploy/dadaguard-readonly-role.example.tf`](deploy/dadaguard-readonly-role.example.tf).
+  [`docs/permissions.md`](docs/permissions.md) lists every permission, why it is
+  there, and which ones can show sensitive data.
 - **No credentials in the repo.** AWS access comes from the instance role
   (EC2/ECS), local AWS profiles (`~/.aws`), or environment variables — never
   committed. Cross-account access uses `roleArn` (AssumeRole) with an optional

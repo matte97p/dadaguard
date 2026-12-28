@@ -19,6 +19,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "docs:checks": "node scripts/docs-checks.js",
+    "docs:permissions": "node scripts/docs-permissions.js",
     "test": "node --test",
     "smoke": "node scripts/smoke.js"
   },
