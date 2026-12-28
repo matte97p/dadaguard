@@ -1,6 +1,6 @@
 # RFC 0002: One command line for scan, inspect and report
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Issue:** [#409](https://github.com/matte97p/dadaguard/issues/409)
 - **Decision sought:** Agree on the commands, the exit codes and the scan file before writing code.
 
@@ -186,8 +186,7 @@ One pull request for each step, after this RFC: `scan` with the file, then `insp
 
 ## Decision
 
-Leave blank while Draft. When decided, record:
-- **Outcome:**
-- **Date:**
-- **Rationale:**
-- **Follow-up issues/PRs:**
+- **Outcome:** Accepted
+- **Date:** 2026-12-28
+- **Rationale:** the design is additive, it reuses the engine as it is, and it gives the GitHub Action one stable output to read. The two open questions do not block it: both would add an option, without changing the ones described here.
+- **Follow-up issues/PRs:** [#409](https://github.com/matte97p/dadaguard/issues/409)

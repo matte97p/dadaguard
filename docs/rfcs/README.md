@@ -47,7 +47,7 @@ Prefer additive evolution. A breaking change requires an explicit migration path
 ## RFC index
 
 - [RFC 0001: Check result contract](0001-check-result-contract.md) — Draft
-- [RFC 0002: One command line for scan, inspect and report](0002-command-line.md): Draft
+- [RFC 0002: One command line for scan, inspect and report](0002-command-line.md): Accepted
 
 ## Status meanings
 
