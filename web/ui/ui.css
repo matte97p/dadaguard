@@ -1990,13 +1990,11 @@
   .ui-shell :is(.ui-logo, .ui-cerca, .ui-pref-btn, .ui-env, .ui-kbd, .ui-seg button, .ui-tabs button),
   .ui-drawer :is(.ui-x, .ui-kbd, .ui-azione, .ui-tabs button, .ui-cmd button, .ui-lnk a),
   .ui-pieno,
-  .ca-x,
   .cs-nomi button {
     min-height: 40px;
   }
   .ui-pref-btn,
-  .ui-x,
-  .ca-x {
+  .ui-x {
     min-width: 40px;
   }
 }

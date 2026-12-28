@@ -67,6 +67,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **La linea del tempo di «Tempo» è di nuovo leggibile** (28/12/2026). I segni finivano tutti a sinistra, uno sopra
+  l'altro: i grafici della pagina di un servizio usavano gli stessi nomi di classe. Un test ora ferma due fogli di stile
+  che definiscono la stessa classe.
 - **Il traffico non è più contato due volte** (28/12/2026). Con un bilanciatore monitorato insieme ai servizi che gli
   stanno dietro, la home e la vista «Andamento» sommavano le stesse richieste e gli stessi errori due volte. Ora conta il
   bilanciatore, che vede anche i servizi non monitorati, e gli errori portano il nome del servizio che li ha fatti.
