@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **I grafici della flotta nella home** (28/12/2026). In cima ad «Adesso» ci sono richieste, errori e tempo di risposta
+  dei servizi web nelle ultime 24 ore, con lo stesso mirino e i rilasci segnati sopra. Passando su un picco si leggono
+  l'ora, il servizio che ha fatto gli errori e il rilascio di quel momento. Un account non letto è scritto per nome, mai
+  contato come zero. Usa la stessa lettura della vista «Andamento», con la stessa cache di 5 minuti; con la home aperta
+  si paga quello che si pagava con quella vista aperta (il conto è in `server/andamentoServizi.js`).
 - **Guida per scrivere un check** (28/12/2026). `docs/writing-a-check.md` ne aggiunge uno dall'inizio alla fine, con un
   esempio che i test eseguono davvero. `npm test` ora dice ogni posto dove manca un check nuovo. Ci sono anche i modelli
   per le issue e per le PR.
