@@ -114,7 +114,7 @@ export function analyzePlanImpact(plan, { services = [], accounts = {}, edges = 
 }
 
 // ── For people ────────────────────────────────────────────────────────────────────────────────────
-const LABEL = {
+export const LABEL = {
   destroyed: 'DESTROYED',
   replaced: 'REPLACED',
   unknown: 'UNKNOWN ACTION',
@@ -123,8 +123,8 @@ const LABEL = {
   unmanaged: 'no longer managed by Terraform, unchanged in AWS',
   none: 'not affected (only a leftover object is removed)',
 }
-const ORDER = { 'destroy-first': ', removed before the new one exists', 'create-first': ', the new one is created first' }
-const REASON = {
+export const ORDER = { 'destroy-first': ', removed before the new one exists', 'create-first': ', the new one is created first' }
+export const REASON = {
   'unsupported-type': 'resource type not supported',
   'identity-unknown': 'identity unknown or sensitive in the plan',
   'not-monitored': 'no monitored service with this identity',
@@ -136,7 +136,7 @@ const REASON = {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const MAX_ATTRIBUTES = 5
 
-const LINK = { aws: 'used in AWS', 'aws-rule': 'has a network rule to it, in AWS', 'aws-host': 'has its address in an environment variable', 'aws-source': 'is triggered by it, or names it in an environment variable' }
+export const LINK = { aws: 'used in AWS', 'aws-rule': 'has a network rule to it, in AWS', 'aws-host': 'has its address in an environment variable', 'aws-source': 'is triggered by it, or names it in an environment variable' }
 
 // How a change reaches the service: the plan resources in between, and whether the last step was read from
 // AWS because the service is not in this plan.
@@ -147,7 +147,7 @@ const via = ({ through, link }) => {
 
 // «Many services depend on it» would sound like a fact. Most links are deduced, and most reach the service
 // through another one: the line says how many of each.
-function dependentsLine(dependents) {
+export function dependentsLine(dependents) {
   const n = dependents.length
   const by = count(dependents, 'evidence')
   const proof = ['configured', 'declared', 'inferred'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(', ')

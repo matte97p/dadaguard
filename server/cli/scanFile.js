@@ -1,8 +1,9 @@
 // The scan file: the result of the checks and the inventory of the fleet, together. Who has the credentials writes
 // it, who writes the report reads it without calling AWS. It holds real names and account ids, and no value of an
 // environment variable: internal data all the same, so only its owner can read it.
-import { open, readFile } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { buildInventory, readInventory } from '../terraform/inventory.js'
+import { readJson } from './input.js'
 
 export const SCAN_KIND = 'dadaguard-scan'
 export const SCAN_VERSION = 1
@@ -34,13 +35,4 @@ export async function saveScan(path, scan) {
   }
 }
 
-export async function loadScan(path) {
-  const raw = await readFile(path, 'utf8')
-  let data
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    throw new Error('the scan is not valid JSON') // never the original message: V8 quotes the input
-  }
-  return readScan(data)
-}
+export const loadScan = async (path) => readScan(await readJson(path, 'the scan'))

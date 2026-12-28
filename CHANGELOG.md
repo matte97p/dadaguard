@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **`dadaguard report --from scan.json`** (28/12/2026). Scrive una scansione salvata in testo, Markdown o JSON, e con
+  `--plan` ci aggiunge l'impatto di un piano Terraform. Non chiama mai AWS: il job che commenta una PR non ha bisogno di
+  credenziali. Con `--fail-on-plan destroy` esce con 1 se il piano distrugge un servizio monitorato.
 - **`dadaguard inspect <servizio>`** (28/12/2026). Mostra un servizio solo: ogni controllo col suo motivo, da cosa
   dipende, chi dipende da lui e con quale prova, e cosa non si è riuscito a leggere. Con `--from` legge un file salvato
   da `scan`, senza chiamare AWS. Se il nome è di più servizi li elenca, invece di sceglierne uno.

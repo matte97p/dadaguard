@@ -23,8 +23,9 @@ export function serviceTable(services) {
 }
 
 const ORDER = ['down', 'degraded', 'unknown', 'idle', 'disabled', 'up']
+export const count = (list, key) => list.reduce((m, x) => ((m[x[key]] = (m[x[key]] ?? 0) + 1), m), {})
 export function tally(services) {
-  const n = services.reduce((m, s) => ((m[s.overall] = (m[s.overall] ?? 0) + 1), m), {})
+  const n = count(services, 'overall')
   return [plural(services.length, 'service'), ...ORDER.filter((k) => n[k]).map((k) => `${n[k]} ${k}`)].join(' · ')
 }
 
