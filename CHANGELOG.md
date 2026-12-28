@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **Guida per scrivere un check** (28/12/2026). `docs/writing-a-check.md` ne aggiunge uno dall'inizio alla fine, con un
+  esempio che i test eseguono davvero. `npm test` ora dice ogni posto dove manca un check nuovo. Ci sono anche i modelli
+  per le issue e per le PR.
 - **GitHub Action** (28/12/2026). Scrive il report di un piano Terraform nel riepilogo del job e, se richiesto, in un
   commento sulla PR che resta uno solo e si aggiorna. Legge una scansione salvata: niente credenziali AWS. Su un repo
   pubblico si rifiuta di scrivere, perché il report ha i nomi veri dell'infrastruttura.

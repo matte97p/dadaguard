@@ -102,7 +102,7 @@ const SEVERITY = { up: 0, idle: 1, disabled: 1, unknown: 1, degraded: 2, down: 3
 const CONCURRENCY = Number(process.env.DADAGUARD_CONCURRENCY) || 6
 
 // A parità di gravità, quale segnale nominare per primo nel badge (dal più "urgente da guardare").
-const CAUSE_PRIORITY = ['liveness', 'runtime', 'alarms', 'security', 'secrets', 'drift', 'version', 'backups']
+export const CAUSE_PRIORITY = ['liveness', 'runtime', 'alarms', 'security', 'secrets', 'drift', 'version', 'backups']
 function causeRank(k) {
   const i = CAUSE_PRIORITY.indexOf(k)
   return i === -1 ? CAUSE_PRIORITY.length : i

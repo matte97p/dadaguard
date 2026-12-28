@@ -1,0 +1,50 @@
+name: Something is wrong
+description: A wrong status, a missing or invented dependency, an error.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This repository is public.** Replace the names of your accounts, services and hosts with invented ones, such as `acme`. Do not attach a scan, an inventory or a Terraform plan.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What Dadaguard shows, and what is true instead. For an error, the message.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to see it
+      description: The command or the page, the type of resource, and the part of `services.yaml` that matters, with invented names.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Which kind of mistake
+      options:
+        - It says healthy, and it is not
+        - It says unhealthy, and it is fine
+        - It says unknown, and it could know
+        - A dependency that does not exist
+        - A dependency that is missing
+        - An error, or a page that does not work
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The tag of the image or the commit, and how you run it (Docker, clone, cloud).
+    validations:
+      required: true
+  - type: checkboxes
+    id: names
+    attributes:
+      label: Before sending
+      options:
+        - label: There are no real names, account ids, addresses or secrets in this issue.
+          required: true
