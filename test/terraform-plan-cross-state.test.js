@@ -264,3 +264,44 @@ test('cross-state: a database nobody monitors is linked to who has its address',
   const monitored = { ...f, services: [...services, { name: 'orders', account: 'p', aws: { type: 'rds', instance: 'orders' } }] }
   assert.deepEqual(ids(one(res('aws_db_instance', database, 'x', ['delete']), monitored)), ['p::orders'])
 })
+
+test('cross-state: a queue nobody monitors is linked to who reads it and who writes to it', () => {
+  const queue = arn('sqs', 'acme-jobs')
+  const f = { ...fleet, refs: { ...refs, 'p::jobs': serviceRefs({ source: [queue] }), 's::api': serviceRefs({ source: [arn('sqs', 'acme-jobs-v2')] }) } }
+  const m = one(res('aws_sqs_queue', { name: 'acme-jobs', arn: queue }, 'x', ['delete']), f)
+  assert.deepEqual([m.status, ids(m), m.targets[0].link], ['mapped', ['p::jobs'], 'aws-source'])
+  // What configures the queue knows only its URL.
+  const url = `https://sqs.eu-west-1.amazonaws.com/${ACCOUNT}/acme-jobs`
+  assert.deepEqual(ids(one(res('aws_sqs_queue_policy', { queue_url: url }), f)), ['p::jobs'])
+  assert.equal(one(res('aws_sqs_queue_policy', { queue_url: 'acme-jobs' }), f).reason, 'not-monitored')
+
+  // A stream of a table is the table; a stream and a topic have their own ARN.
+  const uses = (source) => ({ ...fleet, refs: { 'p::jobs': serviceRefs({ source: [source] }) } })
+  for (const [type, own, used] of [
+    ['aws_dynamodb_table', arn('dynamodb', 'table/Acme'), arn('dynamodb', 'table/Acme/stream/2026-01-01T00:00:00.000')],
+    ['aws_kinesis_stream', arn('kinesis', 'stream/acme'), arn('kinesis', 'stream/acme')],
+    ['aws_sns_topic', arn('sns', 'acme'), arn('sns', 'acme')],
+  ]) assert.deepEqual(ids(one(res(type, { name: 'acme', arn: own }), uses(used))), ['p::jobs'], type)
+
+  const report = analyzePlanImpact({ resource_changes: [res('aws_sqs_queue', { name: 'acme-jobs', arn: queue }, 'x', ['delete'])] }, { ...f, edges: [] })
+  assert.match(formatPlanImpact(report), /delete aws_sqs_queue\.x {2}\(is triggered by it, or names it in an environment variable\)/)
+
+  // When it is monitored, its users are its dependents: the topology lists them.
+  const monitored = { ...f, services: [...services, { name: 'acme-jobs', account: 'p', aws: { type: 'sqs', queue: 'acme-jobs' } }] }
+  assert.deepEqual(ids(one(res('aws_sqs_queue', { name: 'acme-jobs', arn: queue }), monitored)), ['p::acme-jobs'])
+})
+
+test('topology: who is triggered by a queue and who names it are both kept, the rest of the environment is not', async () => {
+  const queue = arn('sqs', 'acme-jobs')
+  const finto = awsFinto({
+    GetFunctionConfigurationCommand: ({ FunctionName }) => ({ Environment: { Variables: FunctionName === 'writer' ? { QUEUE_URL: `https://sqs.eu-west-1.amazonaws.com/${ACCOUNT}/acme-jobs`, TOKEN: 'not-to-be-kept' } : {} } }),
+    ListEventSourceMappingsCommand: ({ FunctionName }) => ({ EventSourceMappings: FunctionName === 'reader' ? [{ EventSourceArn: queue }] : [] }),
+  })
+  const lambda = (name) => ({ name, account: 'p', aws: { type: 'lambda', function: name } })
+  const flotta = [lambda('reader'), lambda('writer'), lambda('other')]
+  const t = await deduceTopology(flotta, { p: { accountId: ACCOUNT } }, { iam: false, riferimenti: true }).finally(() => finto.ripristina())
+  const file = JSON.stringify(buildInventory({ services: flotta, accounts: { p: { accountId: ACCOUNT } }, edges: t.edges, refs: t.refs }))
+  assert.doesNotMatch(file, /not-to-be-kept/)
+  const m = one(res('aws_sqs_queue', { name: 'acme-jobs', arn: queue }), readInventory(JSON.parse(file)))
+  assert.deepEqual(ids(m), ['p::reader', 'p::writer'])
+})

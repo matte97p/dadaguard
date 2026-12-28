@@ -209,6 +209,11 @@ export function arnCitati(env) {
   return out
 }
 
+// Fra gli ARN citati, quelli di code, stream, tabelle e topic: sono l'indirizzo con cui li si usa. Come gli host, dicono
+// chi usa una risorsa che nessuno monitora. Pura/testabile.
+const SORGENTE = /^arn:aws[a-z-]*:(?:sqs|kinesis|dynamodb|sns):/
+export const sorgentiCitate = (env) => [...arnCitati(env)].filter((a) => SORGENTE.test(a))
+
 // I ruoli IAM che il servizio assume o passa ad altri: il loro ARN sta in una variabile. Con le maiuscole
 // originali, a differenza di tutto il resto qui dentro: il nome di un ruolo le distingue. Pura/testabile.
 const RUOLO = /arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=.@/-]+/g
