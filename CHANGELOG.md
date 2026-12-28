@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **`dadaguard scan`, il primo comando della nuova riga di comando** (28/12/2026). Fa gli stessi controlli della
+  dashboard, dice cosa non è riuscito a elencare o a leggere, e con `--out` salva controlli e dipendenze in un file che
+  si può leggere senza credenziali. Funziona anche dall'immagine Docker. `check` e gli altri comandi non cambiano.
 - **`plan:impact` dice chi usa un database che nessuno monitora** (27/12/2026). Se il piano tocca un database, una
   cache, un dominio di ricerca o un load balancer fuori dai servizi monitorati, il report elenca chi ne ha
   l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.

@@ -11,10 +11,10 @@
 // `-` reads the plan from stdin. Exit code: 0 analyzed, 2 could not be analyzed. What to do with the
 // result is up to whoever reads it.
 import { readFile, writeFile } from 'node:fs/promises'
-import { analyzePlanImpact, formatPlanImpact, unreadLine } from '../server/terraform/planImpact.js'
+import { readFleet } from '../server/cli/fleet.js'
+import { analyzePlanImpact, formatPlanImpact } from '../server/terraform/planImpact.js'
 import { serviceRefs } from '../server/terraform/planMapping.js'
 import { buildInventory, readInventory } from '../server/terraform/inventory.js'
-import { raggruppaLetture } from '../shared/letture.js'
 
 // The logger writes info lines to stdout: here stdout is the report, everything else goes to stderr.
 const print = console.log.bind(console)
@@ -56,47 +56,19 @@ async function readJson(path, what) {
   }
 }
 
-// Imported only when needed: the offline path must not load the AWS SDK, nor look for a configuration.
-async function readFleet() {
-  const [{ resolveServices }, { deduceTopology }] = await Promise.all([import('../server/status.js'), import('../server/topology/deduce.js')])
-  // On a large fleet this takes minutes, almost all spent waiting for AWS: say where it is.
-  const step = async (what, work) => {
-    const from = performance.now()
-    console.error(`dadaguard plan-impact: reading ${what}…`)
-    const result = await work()
-    console.error(`dadaguard plan-impact: ${what} read in ${Math.round((performance.now() - from) / 1000)} s`)
-    return result
-  }
-  const { services, accounts, discoveryProblems } = await step('services', resolveServices)
-  if (!services.length) throw new Error('no service found: check the AWS credentials, or use --inventory')
-  // An IAM permission alone is not a dependency here, so the slowest pass would be read to be thrown away.
-  const topology = await step('dependencies', () => deduceTopology(services, accounts, { iam: false, riferimenti: true })).then(
-    (t) => t,
-    (err) => {
-      console.error(`dadaguard plan-impact: topology not read: ${err.message}`)
-      return { edges: null, refs: null, unread: [] }
-    },
-  )
-  // The reasons are already on stderr, from the logger. What could not be read goes in the report: a
-  // resource nobody could list must not look like a resource nobody monitors.
-  const unread = (discoveryProblems ?? []).flatMap((d) => (d.problems ?? []).map((p) => ({ account: d.account ?? null, what: p.what })))
-  // Said here too, and not only in the report: an exported inventory is read later, by someone else.
-  for (const g of raggruppaLetture(topology.unread)) console.error(`dadaguard plan-impact: not read: ${unreadLine(g)}`)
-  return { services, accounts, edges: topology.edges, refs: topology.refs, unread: [...unread, ...topology.unread] }
-}
-
 // The inventory stores the references already in the form the mapping compares.
+const fromAws = () => readFleet({ who: 'dadaguard plan-impact', empty: 'no service found: check the AWS credentials, or use --inventory' })
 const canonical = (fleet) => ({ ...fleet, refs: fleet.refs && Object.fromEntries(Object.entries(fleet.refs).map(([k, r]) => [k, serviceRefs(r)])) })
 
 try {
   const args = parseArgs(process.argv.slice(2))
   if (args.exportTo) {
-    const inventory = buildInventory(await readFleet())
+    const inventory = buildInventory(await fromAws())
     await writeFile(args.exportTo, `${JSON.stringify(inventory, null, 2)}\n`, { mode: 0o600 })
     console.error(`${inventory.services.length} services, ${inventory.edges?.length ?? 'unknown'} dependencies → ${args.exportTo}`)
   } else {
     const plan = await readJson(args.plan, 'the plan')
-    const fleet = args.inventory ? readInventory(await readJson(args.inventory, 'the inventory')) : canonical(await readFleet())
+    const fleet = args.inventory ? readInventory(await readJson(args.inventory, 'the inventory')) : canonical(await fromAws())
     if (args.account && !(args.account in fleet.accounts)) {
       throw new Error(`unknown account '${args.account}' (known: ${Object.keys(fleet.accounts).join(', ') || 'none'})`)
     }

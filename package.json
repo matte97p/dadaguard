@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Dadaguard — the watchdog for your stack. Local-first: is my stack up AND coherent? across AWS + Doppler + Terraform.",
+  "bin": {
+    "dadaguard": "server/cli/index.js"
+  },
   "scripts": {
     "dev": "concurrently -n server,web -c green,cyan \"node --watch server/index.js\" \"vite\"",
     "server": "node server/index.js",
+    "dadaguard": "node server/cli/index.js",
     "discover": "node scripts/discover.js",
     "check": "node scripts/check.js",
     "plan:json": "node scripts/plan.js",
