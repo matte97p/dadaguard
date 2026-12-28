@@ -32,9 +32,9 @@ All notable changes to Dadaguard are documented here. Format based on
 
 ### Changed
 - **Interfaccia ripensata: cinque posti invece di dodici pagine** (28/12/2026). Adesso, Mappa, Tempo, Soldi e Accessi: ogni
-  posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un muro con tutta la flotta, una casella
-  per servizio, e accanto il problema più grave già aperto: cosa succede, chi ne soffre, cosa è cambiato prima, cosa
-  fare. Indirizzi, parametri e API non cambiano, quindi i link già mandati funzionano.
+  posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un elenco: prima
+  quello che è rotto, poi quello da guardare. Un clic su una riga dice cosa succede, cosa fare, chi ne soffre e cosa è
+  cambiato prima. Indirizzi, parametri e API non cambiano, quindi i link già mandati funzionano.
 - **Tre pagine nuove** (28/12/2026). `/tempo` mette rilasci e cron sulla stessa riga di 24 ore. `/soldi` mette in fila
   quello che si può smettere di pagare, dalla voce più grande. `/porte` unisce sicurezza, login e firewall in una coda
   divisa per urgenza.

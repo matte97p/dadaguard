@@ -1,6 +1,4 @@
-/* La coda: voci a sinistra, quella aperta a destra. Usata da Soldi e Porte. Il pannello e' `.ca`, lo
-   stesso della home (muro.css). */
-@import '../pages/muro.css';
+/* La coda: voci a sinistra, quella aperta a destra. Usata da Soldi e Porte. */
 
 .cd {
   display: grid;
@@ -234,4 +232,173 @@ a.ca-pieno {
     align-items: baseline;
     gap: 12px;
   }
+}
+
+.cd-altrove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cd-altrove button {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  text-align: left;
+}
+.cd-altrove button > .anticon {
+  margin-left: auto;
+  color: var(--brand);
+}
+.cd-altrove button:hover {
+  background: color-mix(in srgb, var(--brand) 20%, var(--panel));
+}
+
+/* ── la voce aperta ── */
+.ca {
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+}
+.ca > header {
+  padding: 14px 18px 15px;
+  background: #2a3648;
+  color: #fff;
+}
+.ca.ca-crit > header {
+  background: var(--crit-pieno);
+}
+.ca.ca-warn > header {
+  background: #f0b23a;
+  color: #2b1a00;
+}
+.ca.ca-ok > header {
+  background: #14694a;
+}
+.ca.ca-info > header {
+  background: #2f6fc9;
+}
+.ca-riga {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  min-height: 24px;
+}
+.ca-riga .ui-pill {
+  background: rgba(255, 255, 255, 0.94);
+  color: #101828;
+}
+.ca-x {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+}
+.ca-x:hover {
+  background: rgba(0, 0, 0, 0.14);
+}
+.ca > header h2 {
+  margin: 8px 0 2px;
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.ca > header h2 .ui-kicon {
+  font-size: 18px;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+.ca > header p {
+  margin: 0;
+  font-size: 13.5px;
+}
+.ca-corpo {
+  overflow: auto;
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ca-corpo h3,
+.ca-corpo .ui-sezione h2 {
+  margin: 0 0 5px;
+  font-size: 13.5px;
+  letter-spacing: 0;
+  font-weight: 700;
+  color: var(--brand);
+}
+.ca-corpo .ui-sezione h2 small {
+  display: none;
+}
+.ca-cosa {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.38;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ca-anche {
+  margin: 6px 0 0;
+  color: var(--mute);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+h3 + .ca-anche {
+  margin-top: 0;
+}
+.ca-corpo .ui-cmd {
+  margin-top: 8px;
+}
+.ca > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 18px 16px;
+}
+.ca > footer:empty {
+  display: none;
+}
+.ca-pieno {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--brand);
+  color: var(--panel);
+  font-weight: 650;
+}
+.ca-pieno:hover {
+  filter: brightness(1.12);
+}
+.ui-drawer-nudo .ca {
+  position: static;
+  max-height: none;
+  min-height: 100%;
+  border-radius: 0;
+}
+.ui-drawer-nudo .ca > header {
+  display: block;
+}
+.ca h2 .ui-kicon {
+  width: auto;
+  height: auto;
+  background: none;
+  color: inherit;
+  display: inline-flex;
 }

@@ -13,7 +13,6 @@
 // soglie qui dentro sono decisioni di prodotto, non dettagli.
 
 import { compactBuildReason } from './format.js'
-import { familyPrefixes, splitFamily } from './serviceName.js'
 import { kpiAndamento, livelloErrori } from '../shared/serviziSerie.js'
 import { unisciConti, tabellaServizi } from '../shared/spesaSerie.js'
 import { statoRilascio } from '../shared/rilascio.js'
@@ -549,9 +548,8 @@ function serieServizio(sig, services = [], web = null) {
   return alb?.p50?.some((v) => v != null) ? alb.p50 : null
 }
 
-// L'AREA di un segnale, per le tessere di «Solo da sistemare»: dove guardare, nelle parole delle
-// pagine. Un segnale di servizio va con il suo tipo solo quando e' un servizio web; il resto e' «servizi».
-export const AREE = ['servizi', 'deploy', 'cron', 'web', 'spesa', 'sicurezza']
+// L'AREA di un segnale: dove guardare, nelle parole delle pagine. Alla home serve per tenere la spesa
+// fuori dai guasti.
 export function areaDi(sig) {
   const k = sig?.kind
   if (k === 'deploy' || k === 'slow-build' || k === 'restart') return 'deploy'
@@ -562,44 +560,9 @@ export function areaDi(sig) {
   return 'servizi'
 }
 
-// Quanti per area e per livello, nell'ordine delle aree. Puro/testabile.
-export function contaPerArea(righe = []) {
-  const out = Object.fromEntries(AREE.map((a) => [a, { crit: 0, warn: 0 }]))
-  for (const r of righe) {
-    const a = out[areaDi(r)]
-    if (r.livello === 'crit') a.crit++
-    else if (r.livello === 'warn') a.warn++
-  }
-  return out
-}
-
 // Quanti per livello, per la banda in cima. Puro/testabile.
 export function countByLevel(signals = []) {
   const n = { crit: 0, bad: 0, warn: 0, fixed: 0, info: 0 }
   for (const s of signals) if (s.level in n) n[s.level] += 1
   return n
-}
-
-// Teste di famiglia delle righe di «Adesso», per account: le stesse regole della lista dei servizi
-// (familyPrefixes), applicate ai titoli. Mescolando gli account il prefisso comune si riduce al minimo
-// e la testa non compatta più niente. I modelli Bedrock hanno un nome parlante e restano fuori dal
-// conteggio, come nella lista dei servizi.
-export function famiglieDelleRighe(righe = []) {
-  const perAccount = new Map()
-  for (const r of righe) {
-    if (r?.servizio?.type === 'bedrock') continue
-    const k = r?.accountKey ?? '-'
-    if (!perAccount.has(k)) perAccount.set(k, [])
-    perAccount.get(k).push(String(r?.title ?? ''))
-  }
-  for (const [k, titoli] of perAccount) perAccount.set(k, familyPrefixes(titoli))
-  return perAccount
-}
-
-// Il titolo di una riga diviso in { famiglia, coda }; senza famiglia la coda è il titolo intero.
-export function nomeDivisoInFamiglia(riga, famiglie) {
-  const titolo = String(riga?.title ?? '')
-  if (riga?.servizio?.type === 'bedrock') return { famiglia: null, coda: titolo }
-  const { family, tail } = splitFamily(titolo, famiglie?.get(riga?.accountKey ?? '-'))
-  return { famiglia: family, coda: tail }
 }

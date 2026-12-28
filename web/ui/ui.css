@@ -47,7 +47,7 @@
   --tinta-ink: #c9d7ea;
   --tinta-velo: #5f7aa6;
 }
-.ui-shell:has(.ui-main-muro) {
+.ui-shell:has(.ui-main-home) {
   --bordo: 28px;
 }
 .ui-shell:has(.ui-main .ui-v-crit) {

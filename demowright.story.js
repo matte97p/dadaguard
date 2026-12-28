@@ -3,7 +3,7 @@
 // Perché sta qui: un video girato a mano racconta la UI del giorno in cui l'hai girato, e da lì in poi
 // mente. Questo si ri-registra con un comando: `demowright` pilota il browser sui dati della MODALITÀ
 // DEMO (zero AWS, zero credenziali) e cuce caption, cursore e zoom dentro i frame. Riscritto il
-// 28/12/2026 per i cinque posti: il muro con tutta la flotta e il caso aperto accanto, poi Mappa, Tempo,
+// 28/12/2026 per i cinque posti: l'elenco delle cose rotte e il pannello che dice cosa fare, poi Mappa, Tempo,
 // Soldi e Accessi, switch Sviluppo/DevOps e palette ⌘K.
 //
 // Registrare (server demo su :3001, poi un comando per lingua):
@@ -27,7 +27,7 @@
 // ⚠️ I selettori di `zoom`/`highlight`/`click` si risolvono con `document.querySelector` DENTRO la
 // pagina: solo CSS. Niente testo (è tradotto) e niente `nth-child` (cambia al primo riordino): ci si
 // aggancia alle ancore `data-posto` (i cinque posti), `data-nav` (le viste del posto aperto), `data-ruolo` e
-// `data-view` (`cerca`, `muro`, `caso`, `scheda`), `data-signal`/`data-service` (caselle del muro e righe),
+// `data-view` (`cerca`, `cose`), `data-gruppo` (rotto, da guardare), `data-signal`/`data-service` (righe),
 // `data-tab` (schede), `data-build` e `data-cron`, più le classi dei componenti di `web/ui/`
 // (`.ui-verdetto`, `.ui-drawer`, `.ui-fix`, `.ui-cmd`, `.ui-pal`), che sono il design system e non
 // cambiano a ogni pagina. Un selettore mancante non ferma `zoom`/`highlight` ma ferma `wait`/`click`: se il
@@ -83,7 +83,7 @@ export function story(lang = 'en') {
     init,
     steps: [
       // ── Adesso: la domanda che viene prima di tutte ──────────────────────────────────────────
-      { type: 'wait', selector: '[data-view="muro"] [data-signal]' },
+      { type: 'wait', selector: '[data-view="cose"] [data-signal]' },
       {
         type: 'caption',
         text: say('A 200 OK only tells you the endpoint answers.', 'Un 200 OK ti dice solo che l’endpoint risponde.'),
@@ -97,25 +97,27 @@ export function story(lang = 'en') {
         ),
         duration: 3000,
       },
-      { type: 'highlight', selector: '[data-view="muro"]', pad: 4 },
+      { type: 'highlight', selector: '[data-gruppo="crit"]', pad: 4 },
       {
         type: 'caption',
-        text: say('One wall, the whole fleet: a tile per service, and the broken ones get big.', 'Un muro solo, tutta la flotta: una casella per servizio, e quelle rotte diventano grandi.'),
-        duration: 3400,
+        text: say('Now: first what is broken, in plain words.', 'Adesso: prima quello che è rotto, in parole semplici.'),
+        duration: 3200,
       },
-      { type: 'highlight', selector: '[data-view="caso"]', pad: 4 },
+      { type: 'highlightHide' },
+      { type: 'click', selector: '[data-gruppo="crit"] [data-signal="service"]' },
+      { type: 'wait', selector: '.ui-drawer .ui-fix' },
       {
         type: 'caption',
-        text: say('Next to it the worst case, already open: what happens, who suffers, what to do.', 'Accanto il caso più grave, già aperto: cosa succede, chi ne soffre, cosa fare.'),
-        duration: 3400,
+        text: say('Click a row: what is happening, what to do, who suffers.', 'Clicchi una riga: cosa succede, cosa fare, chi ne soffre.'),
+        duration: 3200,
       },
-      { type: 'click', selector: '[data-view="caso"] .ui-cmd button' },
+      { type: 'click', selector: '.ui-drawer .ui-cmd button' },
       {
         type: 'caption',
         text: say('Start from a read-only command, ready to copy.', 'Si parte da un comando di sola lettura, pronto da copiare.'),
         duration: 2600,
       },
-      { type: 'highlightHide' },
+      { type: 'key', key: 'Escape' },
 
       // ── Sviluppo / DevOps: la stessa flotta, due mestieri ────────────────────────────────────
       { type: 'click', selector: '[data-ruolo="ops"]' },
@@ -124,18 +126,18 @@ export function story(lang = 'en') {
         text: say('Switch to DevOps: infrastructure, spend and access join in.', 'Passa a DevOps: entrano infrastruttura, spesa e accessi.'),
         duration: 2800,
       },
-      { type: 'click', selector: '[data-view="muro"] [data-service="web"]' },
-      { type: 'highlight', selector: '[data-view="muro"] [data-service="web"]', pad: 4 },
+      { type: 'scroll', selector: '[data-view="cose"] [data-service="web"]', duration: 600 },
+      { type: 'highlight', selector: '[data-view="cose"] [data-service="web"]', pad: 4 },
       {
         type: 'caption',
         text: say('Take web. It answers 200, so an uptime monitor calls it green.', 'Prendi web. Risponde 200, quindi per un uptime monitor è verde.'),
         duration: 2800,
       },
       { type: 'highlightHide' },
-      { type: 'click', selector: '[data-view="scheda"]' },
-      { type: 'wait', selector: '.ui-drawer .ui-lista' },
-      // Il primo `.ui-lista` del pannello è l'elenco dei controlli: online ok, versione e Terraform no.
-      { type: 'highlight', selector: '.ui-drawer .ui-lista', pad: 4 },
+      { type: 'click', selector: '[data-view="cose"] [data-service="web"]' },
+      { type: 'wait', selector: '.ui-drawer .cs' },
+      // «Cosa succede», in cima al pannello: una riga per controllo che non va, versione e Terraform.
+      { type: 'highlight', selector: '.ui-drawer .cs', pad: 4 },
       {
         type: 'caption',
         text: say(

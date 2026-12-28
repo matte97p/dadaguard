@@ -45,12 +45,13 @@ export function ComandoInline({ comando, t = (k) => k }) {
 
 // Il riquadro «cosa fare»: titolo, spiegazione e il comando. Prende il colore del livello, cosi' il
 // rimedio di un guasto rosso si vede rosso anche dentro al pannello.
-export function Rimedio({ livello, titolo, testo, comando, t }) {
+export function Rimedio({ livello, titolo, testo, comando, t, children }) {
   return (
     <div className={`ui-fix ${livello ? `ui-fix-${livello}` : ''}`}>
       {titolo && <b>{titolo}</b>}
       {testo && <span>{testo}</span>}
       <BloccoComando comando={comando} t={t} />
+      {children}
     </div>
   )
 }

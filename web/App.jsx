@@ -12,9 +12,10 @@ import DriftDrawer from './components/DriftDrawer.jsx'
 import MetaHealthDrawer from './components/MetaHealthDrawer.jsx'
 import CommandPalette from './components/CommandPalette.jsx'
 import ServiceDetailDrawer from './components/ServiceDetailDrawer.jsx'
-import { serviceKey } from './serviceName.js'
-import { ambienti as raggruppaAmbienti, livelloServizio, ownerServizio, peggiore } from './adattatori.js'
-import { lastSuccessBySvc } from './nowSignals.js'
+import { displayName, serviceKey } from './serviceName.js'
+import { ambienti as raggruppaAmbienti, livelloSegnale, livelloServizio, ownerSegnale, peggiore } from './adattatori.js'
+import { buildSignals } from './nowSignals.js'
+import { casiDi, casoDelServizio, dividiCasi } from './casi.js'
 import DashboardPage from './pages/DashboardPage.jsx'
 import NowPage from './pages/NowPage.jsx'
 import RunsPage from './pages/RunsPage.jsx'
@@ -127,8 +128,8 @@ export default function App() {
   const [deploys, setDeploys] = useState(null)
   const [deploysErrore, setDeploysErrore] = useState(null)
   const [storico, setStorico] = useState(null)
-  // Solo per chi guarda da DevOps: spesa del giorno e login falliti, per il riquadro «Oggi».
-  const [metaOps, setMetaOps] = useState(null)
+  // Le cose da sistemare come le ha lette la home, finche' e' aperta: ha piu' fonti (cron, WAF, budget).
+  const [casiHome, setCasiHome] = useState(null)
 
   // Filtri: account singolo (switch) + region/type/status multi. Lo stato vive qui e persiste
   // mentre si naviga tra le pagine; ogni pagina mostra solo il sottoinsieme di controlli sensato.
@@ -270,19 +271,6 @@ export default function App() {
       vivo = false
     }
   }, [lang, refreshKey])
-
-  // Spesa di oggi e login falliti si leggono solo con il ruolo DevOps, perche' solo li' si mostrano:
-  // Cost Explorer si paga a chiamata. Un endpoint che risponde errore (permesso o surface spenta)
-  // lascia il riquadro senza quel numero, non e' un guasto da mostrare.
-  useEffect(() => {
-    if (ruolo !== 'ops') return setMetaOps(null)
-    let vivo = true
-    const leggiJson = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    Promise.all([leggiJson('/api/meta/spesa-giornaliera'), leggiJson('/api/meta/login-falliti?ore=24')]).then(([spesa, login]) => vivo && setMetaOps({ spesa, login }))
-    return () => {
-      vivo = false
-    }
-  }, [ruolo, refreshKey])
 
   // Riceve il SERVIZIO, non il suo nome: la voce di services.yaml da cancellare si sceglie con
   // l'identità della risorsa, perché due voci omonime sono due monitoraggi diversi e cancellare
@@ -554,19 +542,8 @@ export default function App() {
 
   const themeConfig = antdTheme(dark ? theme.darkAlgorithm : theme.defaultAlgorithm, dark)
 
-  // La home ha due viste sullo stesso indirizzo: il muro e l'elenco. `?vista=` vince, poi l'ultima
-  // scelta (la chiave e' quella di «Solo da sistemare», che era lo stesso elenco).
-  const [homeVista, setHomeVista] = useState(() => (leggi('dadaguard-home-solo') === '1' ? 'lista' : 'muro'))
-  const vistaUrl = location.pathname === '/' ? new URLSearchParams(location.search).get('vista') : null
-  const activeNav = vistaAttiva(location.pathname, vistaUrl ?? homeVista)
-  const vai = (v) => {
-    if (!v) return
-    if (v.vista) {
-      setHomeVista(v.vista)
-      scrivi('dadaguard-home-solo', v.vista === 'lista' ? '1' : '0')
-    }
-    navigate(v.to)
-  }
+  const activeNav = vistaAttiva(location.pathname)
+  const vai = (v) => v && navigate(v.to)
   // La navigazione nasconde le superfici a cui il ruolo assunto non ha accesso (deciso lato server via
   // SimulatePrincipalPolicy → health.surfaces): 'denied' = negato in tutti gli account → via.
   // 'allowed'/'unknown'/assente (selfcheck non ancora arrivato) → mostra: default sicuro, mai una
@@ -600,33 +577,30 @@ export default function App() {
     [listaAmbienti],
   )
 
-  // Badge del menu: quante cose chiedono attenzione dentro ogni pagina, nell'ambiente scelto e per il
-  // ruolo scelto. Si contano solo cose che la pagina poi mostra davvero, o il numero tradisce.
+  // Le cose da sistemare, con le fonti che App ha gia' (servizi, allarmi, deploy). Sulla home vincono le sue,
+  // che ne legge di piu': il numero accanto a «Adesso» e' quello che la pagina scrive in cima.
+  const casiApp = useMemo(() => {
+    const righe = buildSignals({ services, deploys: deploys ?? {}, alarmi: data?.alarmiOrfani, t, nameOf: displayName })
+      .filter((r) => r.accountKey == null || matchesAny(r.accountKey, accountFilter))
+      .map((r) => {
+        const servizio = r.kind === 'service' ? services.find((x) => `svc:${x.account?.key ?? '-'}:${x.resourceId ?? x.name}` === r.id) : null
+        return { ...r, servizio, livello: livelloSegnale(r), owner: ownerSegnale(r, servizio) }
+      })
+      .filter((r) => r.livello === 'crit' || r.livello === 'warn' || r.level === 'fixed')
+    const mie = dividiCasi(casiDi({ righe: righe.filter((r) => ruolo === 'ops' || r.owner === 'dev'), services }))
+    return { casi: casiDi({ righe, services }), rotti: mie.rotti.length, guardare: mie.guardare.length }
+  }, [services, deploys, data, accountFilter, ruolo, t])
+  const { casi, rotti: nRotti, guardare: nGuardare } = casiHome ?? casiApp
+
+  // Badge del menu: quante cose chiedono attenzione dentro ogni posto. Si contano solo cose che la pagina
+  // poi mostra davvero, o il numero tradisce. «Adesso» conta i rotti; senza rotti, quelli da guardare.
   const badge = useMemo(() => {
-    const visibili = services.filter((s) => matchesAny(s.account?.key ?? '__none__', accountFilter) && (ruolo === 'ops' || ownerServizio(s) === 'dev'))
-    const problemi = visibili.filter((s) => ['crit', 'warn'].includes(livelloServizio(s)))
-    const rotti = problemi.some((s) => livelloServizio(s) === 'crit')
-    const cron = problemi.filter((s) => s.checks?.runtime?.schedule || s.type === 'ecs-scheduled')
-    // Un deploy fallito conta solo se dopo non ne e' passato uno riuscito per lo stesso servizio:
-    // e' la stessa regola di «Adesso», un guasto superato non morde piu'.
-    const ok = lastSuccessBySvc(deploys ?? {})
-    const conFallito = new Set()
-    for (const [key, acc] of Object.entries(deploys ?? {})) {
-      if (!matchesAny(key, accountFilter)) continue
-      for (const b of acc?.builds ?? []) {
-        if (!['FAILED', 'FAULT', 'TIMED_OUT'].includes(b.status)) continue
-        const at = new Date(b.endedAt ?? b.startedAt ?? 0).getTime()
-        if ((ok.get(`${key}/${b.service ?? ''}`) ?? -Infinity) > at) continue
-        if (Date.now() - at <= 24 * 3600_000) conFallito.add(`${key}/${b.service ?? ''}`)
-      }
-    }
-    const falliti = conFallito.size
-    const cronRotti = cron.filter((s) => livelloServizio(s) === 'crit').length
+    const andati = casiApp.casi.filter((c) => c.livello === 'crit' && (c.righe.some((r) => r.kind === 'deploy') || c.righe.some((r) => r.schedulato)))
     return {
-      now: { n: problemi.length + falliti, livello: rotti || falliti ? 'crit' : 'warn' },
-      tempo: { n: falliti + cronRotti, livello: 'crit' },
+      now: { n: nRotti || nGuardare, livello: nRotti ? 'crit' : 'warn' },
+      tempo: { n: andati.length, livello: 'crit' },
     }
-  }, [services, deploys, accountFilter, ruolo])
+  }, [casiApp, nRotti, nGuardare])
 
   const posti = useMemo(
     () => postiVisibili({ ruolo, concessa: allowed, aperto: activeNav.posto }).map((p) => ({ ...p, ...(badge[p.key] ?? {}) })),
@@ -713,14 +687,14 @@ export default function App() {
           t={t}
         />
         <div className="ui-body">
-          <main className={`ui-main ${home ? 'ui-main-muro' : ''}`}>
+          <main className={`ui-main ${home ? 'ui-main-home' : ''}`}>
             <Routes>
               <Route
                 path="/"
                 element={
                   <NowPage
                     services={services}
-                    alarmiOrfani={data?.alarmiOrfani ?? []}
+                    alarmiOrfani={data?.alarmiOrfani}
                     // `data` presente = la flotta è stata letta almeno una volta. Il flag `loading`
                     // non basta: parte da `false`, e in quella finestra "vuoto" e "non guardato"
                     // sarebbero indistinguibili.
@@ -733,12 +707,11 @@ export default function App() {
                     deploysErrore={deploysErrore}
                     scopertaParziale={(data?.discoveryProblems ?? []).length > 0}
                     storico={storico}
-                    metaOps={metaOps}
                     ruolo={ruolo}
-                    vista={activeNav.key}
                     ambienti={listaAmbienti}
                     onAmbiente={scegliAmbiente}
-                    onApriServizio={(svc, tab) => openDetail(svc, tab ?? 'overview')}
+                    onApriServizio={(svc) => openDetail(svc, 'overview')}
+                    onCasi={setCasiHome}
                     t={t}
                     lang={lang}
                   />
@@ -850,6 +823,11 @@ export default function App() {
           logsDefaultMinutes={logsDefaultMinutes}
           logsDefaultErrorsOnly={logsDefaultErrorsOnly}
           onClose={() => setDetailKey(null)}
+          caso={casoDelServizio(casi, detailService)}
+          services={services}
+          deploys={deploys}
+          storico={storico}
+          onServizio={(s) => openDetail(s, 'overview')}
           onNavigate={navigate}
           onDrift={caps.fullDrift ? () => (setDetailKey(null), setDriftOpen(true)) : undefined}
           onRemove={caps.watchlist ? (s) => (removeService(s), setDetailKey(null)) : undefined}

@@ -1,11 +1,10 @@
-import { quota, raggruppaSegni, tacche } from '../muro.js'
+import { quota, raggruppaSegni, tacche } from '../tempo.js'
 
 const ora = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 // Il tempo, in orizzontale: una corsia per cosa, le ore sotto, e una riga verticale su «adesso». A
 // destra di adesso ci sono le prossime ore: i giri dei cron gia' in programma, vuoti perche' non sono
-// ancora successi. La usano la home (tre corsie: stato, rilasci, cron) e la pagina Tempo (una corsia
-// per servizio), cosi' le due scale si leggono allo stesso modo.
+// ancora successi. Una corsia per servizio.
 export default function Striscia({ stretto = false, da, now, fino, corsie = [], ogni = 3, fasce = 108, onSegno, className = '', t = (k) => k }) {
   const perc = (x) => `${quota(x, da, fino)}%`
   return (
@@ -15,9 +14,6 @@ export default function Striscia({ stretto = false, da, now, fino, corsie = [], 
           <div key={c.key} className={`st-corsia${c.rotta ? ' st-rotta' : ''}`} {...(c.dati ?? {})}>
             <div className="st-nome">{c.nome}</div>
             <div className="st-pista">
-              {c.stato?.map((f) => (
-                <i key={f.da} className={`st-stato ui-bg-${f.livello}`} style={{ left: perc(f.da), width: `calc(${quota(f.a, da, fino) - quota(f.da, da, fino)}% - 1px)` }} title={`${ora(f.da)} · ${t(`home.liv.${f.livello}`)}${f.motivi?.length ? `: ${f.motivi.join(', ')}` : ''}`} />
-              ))}
               {c.lettaDa && <i className="st-nonletto" style={{ left: 0, width: `calc(${perc(c.lettaDa)} - 10px)` }} title={t('striscia.nonLetto')} />}
               {c.eventi?.filter((e) => e.fine && e.fine - e.t > (fino - da) / fasce).map((e) => (
                 <i key={`d${e.id ?? e.t}`} className={`st-durata st-${e.livello}`} style={{ left: perc(e.t), width: `${quota(e.fine, da, fino) - quota(e.t, da, fino)}%` }} />

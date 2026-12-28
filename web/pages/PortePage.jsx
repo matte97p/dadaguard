@@ -84,7 +84,7 @@ export default function PortePage({ accountFilter = [], concessa = () => true, t
       {!pronta && voci.length === 0 && <Attesa />}
       <Coda key={scelta} gruppi={gruppi} onVai={navigate} t={t} vuoto={null} />
       {mac > 0 && (
-        <div className="mu-altrove">
+        <div className="cd-altrove">
           <button type="button" onClick={() => navigate('/flotta')}>
             <b>{t('vista.flotta')}</b>
             <span>{t('porte.mac', { n: mac })}</span>

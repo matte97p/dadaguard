@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { NonLetto, Tabs, Verdetto, useSchermoLargo } from '../ui/index.js'
 import Striscia from '../components/Striscia.jsx'
-import { corsieDelTempo } from '../muro.js'
+import { corsieDelTempo } from '../tempo.js'
 import { storicoPer } from '../adattatori.js'
 import { accorciaDalCentro } from '../rilasci.js'
 import { leggi } from './spesaKit.js'
-import './muro.css'
+import './tempo.css'
 
 // Il posto «Tempo»: tutto quello che si e' mosso nelle ultime 24 ore, una riga per servizio e per cron,
 // sulla stessa scala. In cima lo stato della flotta: si vede a occhio cosa e' successo subito prima che

@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Dadaguard in azione: il muro con tutta la flotta e il caso aperto accanto, e un servizio che risponde 200 ma non è coerente" width="700"><br>
+  <img src="assets/demo.gif" alt="Dadaguard in azione: l'elenco delle cose rotte, il pannello che dice cosa fare, e un servizio che risponde 200 ma non è coerente" width="700"><br>
   <sub>I primi 30 secondi · <a href="assets/demo.mp4">▶ tour completo (74s)</a> · girato con <a href="https://github.com/matte97p/demowright">demowright</a> da <a href="demowright.story.js">uno script che vive qui</a>: cambia la UI, si ri-registra</sub>
 </p>
 
@@ -32,10 +32,10 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/muro-dark.jpeg">
-    <img src="assets/muro-light.jpeg" alt="Adesso: il verdetto in una riga, il muro con una piastrella per servizio divise per ambiente, e accanto il caso aperto con cosa succede, chi ne soffre e cosa fare" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/adesso-dark.jpeg">
+    <img src="assets/adesso-light.jpeg" alt="Adesso: quante cose sono rotte, l'elenco di quelle rotte e di quelle da guardare, e il pannello di una riga con cosa succede e cosa fare" width="820">
   </picture><br>
-  <sub><b>Adesso</b> · una piastrella per servizio, e chi è rotto si allarga. Accanto il caso aperto: <b>cosa succede</b>, <b>chi ne soffre</b>, <b>cosa fare adesso</b>.</sub>
+  <sub><b>Adesso</b> · prima quello che è rotto, poi quello da guardare. Un clic su una riga dice <b>cosa succede</b>, <b>cosa fare adesso</b> e <b>chi ne soffre</b>.</sub>
 </p>
 
 <p align="center">
@@ -95,7 +95,7 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 
 | Posto | La domanda | Cosa c'è dentro |
 |---|---|---|
-| **Adesso** | Cosa c'è da sistemare? | Il **muro**: tutta la flotta in una schermata, una casella per servizio. Quelle rotte sono grandi, col nome e la causa. Accanto il caso aperto: cosa succede, chi ne soffre, cosa è cambiato prima e un comando **di sola lettura** da copiare. Sotto, le ultime 24 ore |
+| **Adesso** | Cosa c'è da sistemare? | Due elenchi: **rotto adesso** e **da guardare**, una riga per cosa, in parole semplici. Un clic apre un pannello solo: cosa succede, cosa fare (con un comando **di sola lettura** da copiare), chi ne soffre, cosa è cambiato prima |
 | **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
 | **Tempo** | Cosa è successo, e quando? | Rilasci e cron sulla stessa riga di 24 ore, poi le pagine Deploy e Cron |
 | **Soldi** | Quanto costa, e cosa si recupera? | Una coda di cose da fare, dalla voce più grande, poi Spesa, Efficienza e Limiti |

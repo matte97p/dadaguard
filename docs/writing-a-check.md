@@ -95,7 +95,7 @@ From these the tests also try what you did not write: every permission denied, t
 | `server/meta/stato.js` | `OWNER_CHECK`: `dev` if a commit fixes it, `ops` if the infrastructure does |
 | `web/servizi.js` | `CONTROLLI`: the order on the page |
 | `server/i18n.js` | The texts of the check, and `notify.cause.<key>` |
-| `web/i18n.jsx` | `cause.<key>`, `svc.causa.<key>`, `svc.ck.<key>`, `svc.ckSpiega.<key>` |
+| `web/i18n.jsx` | `cause.<key>`, `svc.ck.<key>`, `svc.ckSpiega.<key>` |
 
 Each text in both languages. For the example, in `server/i18n.js`:
 

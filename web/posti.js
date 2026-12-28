@@ -13,10 +13,7 @@
 export const POSTI = [
   {
     key: 'now',
-    viste: [
-      { to: '/', key: 'muro', vista: 'muro', surfaces: [] },
-      { to: '/', key: 'lista', vista: 'lista', surfaces: [] },
-    ],
+    viste: [{ to: '/', key: 'now', surfaces: [] }],
   },
   {
     key: 'mappa',
@@ -64,12 +61,8 @@ export const VISTE = POSTI.flatMap((p) => p.viste.map((v) => ({ ...v, posto: p.k
 export const vistaDi = (key) => VISTE.find((v) => v.key === key)
 
 // La vista aperta, dall'indirizzo e non da uno stato da tenere in sincrono: e' cosi' che un menu
-// finisce a evidenziare la pagina sbagliata. `vista` conta solo dove due viste hanno lo stesso
-// indirizzo (la home).
-export function vistaAttiva(pathname, vista = null) {
-  const qui = VISTE.filter((v) => v.to === pathname)
-  return qui.find((v) => v.vista && v.vista === vista) ?? qui[0] ?? VISTE[0]
-}
+// finisce a evidenziare la pagina sbagliata.
+export const vistaAttiva = (pathname) => VISTE.find((v) => v.to === pathname) ?? VISTE[0]
 
 // I posti che chi guarda vede: senza le viste negate dal server, e senza i posti di DevOps per chi ha
 // scelto Sviluppo. Non e' un permesso (gli indirizzi restano raggiungibili): e' togliere dal campo

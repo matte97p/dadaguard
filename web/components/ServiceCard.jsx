@@ -1,7 +1,7 @@
 import { Card, IconaTipo, Pill } from '../ui/index.js'
 import { livelloServizio, ownerServizio, teamServizio } from '../adattatori.js'
-import { controlliDi, cosaSuccede } from '../servizi.js'
-import { etichettaServizio, NomeServizio, tipoLabel, latenzaTesto } from './ServicesTable.jsx'
+import { controlliDi } from '../servizi.js'
+import { CosaServizio, NomeServizio, tipoLabel, latenzaTesto } from './ServicesTable.jsx'
 import './servizi.css'
 
 // La card di un servizio, per chi preferisce la griglia alla lista. Dice le stesse cose della riga
@@ -15,14 +15,14 @@ export default function ServiceCard({ service: s, famiglie, onOpen, t }) {
   return (
     <Card onClick={onOpen ? () => onOpen(s) : undefined} data-service={s.name}>
       <span className="sv-card-h">
-        <Pill livello={livello}>{etichettaServizio(s, t)}</Pill>
+        <Pill livello={livello}>{t(`home.liv.${livello}`)}</Pill>
         <IconaTipo tipo={s.type} />
       </span>
       <span className="ui-name">
         <NomeServizio s={s} famiglie={famiglie} t={t} />
         <small>{[tipoLabel(s.type, t), teamServizio(s) ?? t(`home.owner.${ownerServizio(s)}`)].filter(Boolean).join(' · ')}</small>
       </span>
-      <span className="ui-what">{cosaSuccede(s) ?? <span className="ui-faint">{t('svc.nienteDaDire')}</span>}</span>
+      <CosaServizio s={s} t={t} />
       <span className="sv-card-h">
         <span className="sv-checks">
           {controlli.map((c) => (

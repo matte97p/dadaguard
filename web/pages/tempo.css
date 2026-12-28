@@ -1,0 +1,230 @@
+/* La pagina «Tempo»: rilasci e cron sulla stessa scala. */
+
+.st {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 12px 16px 8px;
+  --st-nome: 120px;
+}
+.st-corsie {
+  position: relative;
+}
+.st-corsia {
+  display: grid;
+  grid-template-columns: var(--st-nome) minmax(0, 1fr);
+  align-items: center;
+  min-height: 34px;
+}
+.st-corsia + .st-corsia {
+  border-top: 1px solid var(--line);
+}
+.st-nome {
+  font-size: 13.5px;
+  font-weight: 600;
+  padding-right: 12px;
+  min-width: 0;
+}
+.st-pista {
+  position: relative;
+  height: 22px;
+}
+.st-segno {
+  position: absolute;
+  top: 1px;
+  height: 20px;
+  min-width: 12px;
+  padding: 0 3px;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 700;
+  text-align: center;
+  background: var(--off);
+}
+.st-segno.st-ok {
+  background: var(--ok);
+  color: var(--panel);
+}
+.st-segno.st-crit {
+  background: var(--crit-pieno);
+  color: #fff;
+  z-index: 2;
+}
+.st-segno.st-warn {
+  background: var(--warn-pieno);
+  color: #2b1a00;
+  z-index: 1;
+}
+.st-segno.st-info {
+  background: var(--info);
+  color: var(--panel);
+  z-index: 1;
+}
+.st-segno.st-futuro {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--off);
+  color: var(--mute);
+}
+.st-segno:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 3;
+}
+.st-nonletto {
+  position: absolute;
+  top: 6px;
+  height: 10px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--line) 0 3px, transparent 3px 8px);
+}
+.st-legenda .st-nonletto {
+  position: static;
+  display: inline-block;
+  width: 22px;
+  vertical-align: -1px;
+}
+.st-durata {
+  position: absolute;
+  top: 8px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--off);
+  opacity: 0.45;
+}
+.st-durata.st-ok {
+  background: var(--ok);
+}
+.st-durata.st-crit {
+  background: var(--crit-pieno);
+}
+.st-durata.st-info {
+  background: var(--info);
+}
+.st-adesso {
+  position: absolute;
+  inset: 0 0 0 var(--st-nome);
+  pointer-events: none;
+}
+.st-adesso i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.st-asse {
+  min-height: 24px;
+  border-top: 1px solid var(--line-2);
+}
+.st-asse span,
+.st-asse b {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+  font-size: 12.5px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.st-asse b {
+  color: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .st {
+    --st-nome: 0px;
+    padding: 10px 12px 6px;
+  }
+  .st-corsia {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 0;
+  }
+  .st-asse .st-nome {
+    display: none;
+  }
+  .st-asse span:nth-of-type(even) {
+    display: none;
+  }
+}
+
+/* la pagina Tempo: una corsia per servizio, coi nomi larghi abbastanza da leggersi */
+.st-larga {
+  --st-nome: 250px;
+}
+.st-larga .st-corsia:not(.st-asse) {
+  min-height: 44px;
+}
+.st-nome button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+}
+.st-nome button span,
+.st-nome button small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.st-nome button small {
+  font-weight: 400;
+  color: var(--mute);
+}
+.st-nome button:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.st-rotta .st-nome span {
+  color: var(--crit);
+}
+.st-comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.st-comandi .ui-campo {
+  width: 260px;
+}
+.st-altre {
+  align-self: center;
+}
+.st-legenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.st-legenda li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.st-legenda i.st-segno {
+  position: static;
+  transform: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 4px;
+}
+@media (max-width: 860px) {
+  .st-larga {
+    --st-nome: 0px;
+  }
+  .st-comandi .ui-campo {
+    width: 100%;
+  }
+}

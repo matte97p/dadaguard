@@ -25,7 +25,7 @@ test('ogni check è in tutti gli elenchi', () => {
 })
 
 test('ogni check ha i suoi testi in italiano e in inglese', () => {
-  const testi = { 'server/i18n.js': ['notify.cause.'], 'web/i18n.jsx': ['cause.', 'svc.causa.', 'svc.ck.', 'svc.ckSpiega.'] }
+  const testi = { 'server/i18n.js': ['notify.cause.'], 'web/i18n.jsx': ['cause.', 'svc.ck.', 'svc.ckSpiega.'] }
   for (const [file, prefissi] of Object.entries(testi)) {
     const src = leggi(file)
     const mancano = prefissi.flatMap((p) => chiavi.map((k) => `${p}${k}`)).filter((k) => src.split(`'${k}':`).length - 1 !== 2)

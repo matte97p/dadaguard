@@ -1,4 +1,4 @@
-// Lo stesso argomento visto in due modi (elenco o andamento, muro o lista): sta nella fascia del
+// Lo stesso argomento visto in due modi (elenco o andamento): sta nella fascia del
 // verdetto, a destra della frase, perche' cambia tutta la pagina e non un pezzo. `data-tab` e' l'ancora
 // del video demo.
 export default function Vista({ voci = [], attiva, onCambia, nome, ancora }) {

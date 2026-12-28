@@ -20,11 +20,10 @@ test('gli indirizzi di prima portano ancora da qualche parte', () => {
   for (const p of ['/costi', '/sprechi', '/quote', '/freetier', '/esecuzioni', '/tempi']) assert.ok(app.includes(`'${p}'`), p)
 })
 
-test('la vista aperta viene dall\'indirizzo; la home ne ha due e la sceglie chi guarda', () => {
+test('la vista aperta viene dall\'indirizzo, e un indirizzo sconosciuto porta alla home', () => {
   assert.equal(vistaAttiva('/deploy').posto, 'tempo')
-  assert.equal(vistaAttiva('/').key, 'muro')
-  assert.equal(vistaAttiva('/', 'lista').key, 'lista')
-  assert.equal(vistaAttiva('/non-esiste').key, 'muro')
+  assert.equal(vistaAttiva('/').key, 'now')
+  assert.equal(vistaAttiva('/non-esiste').key, 'now')
 })
 
 test('chi sviluppa non vede i posti di DevOps, tranne quello in cui si trova', () => {

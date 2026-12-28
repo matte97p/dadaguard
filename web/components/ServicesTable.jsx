@@ -13,6 +13,8 @@ import {
 } from '../serviceName.js'
 import { livelloServizio, ownerServizio, teamServizio, rangoLivello } from '../adattatori.js'
 import { controlliDi, cosaSuccede, altriProblemi } from '../servizi.js'
+import { fraseControllo } from '../casi.js'
+import { maiuscola } from './CosaSuccede.jsx'
 import { latencyOf } from './signals.jsx'
 import './servizi.css'
 
@@ -25,16 +27,21 @@ import './servizi.css'
 // un account, dove una ECS e il suo ALB portano lo stesso nome. La chiave di riga e' `serviceKey`,
 // l'identita' della risorsa, mai il nome: due righe con la stessa chiave lasciano righe fantasma.
 
-// Etichetta della pillola: sui problemi il controllo colpevole («Non risponde», «Allarme»), che e'
-// la prima cosa che si vuole sapere; altrove il livello a parole.
-export function etichettaServizio(s, t) {
-  const l = livelloServizio(s)
-  if ((l === 'crit' || l === 'warn') && s.cause) {
-    const k = `svc.causa.${s.cause}`
-    const v = t(k)
-    if (v !== k) return v
-  }
-  return t(`home.liv.${l}`)
+// Cosa succede a un servizio, con le parole della home: prima la frase semplice («Non risponde»), poi il
+// dettaglio del controllo. La pillola dice solo quanto e' grave: prima portava il nome del controllo
+// («Esecuzione»), e la stessa cosa aveva due nomi in due pagine.
+export function CosaServizio({ s, t }) {
+  const livello = livelloServizio(s)
+  const testo = cosaSuccede(s)
+  const altri = altriProblemi(s)
+  if (livello !== 'crit' && livello !== 'warn') return <span className="ui-what">{testo ?? <span className="ui-faint">{t('svc.nienteDaDire')}</span>}</span>
+  return (
+    <span className="ui-what sv-succede">
+      <b className={`sv-frase-${livello}`}>{t(`frase.${fraseControllo(s.cause, livello, { schedulato: s.type === 'ecs-scheduled' || Boolean(s.checks?.runtime?.schedule) })}`)}</b>
+      {testo && <span className="ui-hint">{maiuscola(testo)}</span>}
+      {altri > 0 && <span className="ui-hint">{t('svc.altriControlli', { n: altri })}</span>}
+    </span>
+  )
 }
 
 // Ordine: dal piu' grave, poi per nome. I problemi si vedono senza scorrere.
@@ -117,7 +124,6 @@ export default function ServicesTable({ services, onOpen, t }) {
           const sotto = [s.account?.label, tipoLabel(s.type, t), ambigue.has(chiaveVisibile(s)) ? distintivo(s) : null, cadenza]
             .filter(Boolean)
             .join(' · ')
-          const altri = altriProblemi(s)
           const controlli = controlliDi(s)
           const lat = latenzaTesto(s, t)
           return (
@@ -128,7 +134,7 @@ export default function ServicesTable({ services, onOpen, t }) {
               data-service={s.name}
               onClick={() => onOpen?.(s)}
             >
-              <Pill livello={livello}>{etichettaServizio(s, t)}</Pill>
+              <Pill livello={livello}>{t(`home.liv.${livello}`)}</Pill>
               <span className="ui-nm">
                 <IconaTipo tipo={s.type} />
                 <span className="ui-name">
@@ -136,10 +142,7 @@ export default function ServicesTable({ services, onOpen, t }) {
                   {sotto && <small>{sotto}</small>}
                 </span>
               </span>
-              <span className="ui-what">
-                {cosaSuccede(s) ?? <span className="ui-faint">{t('svc.nienteDaDire')}</span>}
-                {altri > 0 && <span className="ui-hint">{t('svc.altriControlli', { n: altri })}</span>}
-              </span>
+              <CosaServizio s={s} t={t} />
               <span className="ui-who">
                 <b>{teamServizio(s) ?? t(`home.owner.${ownerServizio(s)}`)}</b>
               </span>

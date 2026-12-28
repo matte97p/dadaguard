@@ -83,7 +83,8 @@ export default function Testata({
       </div>
       <div className="ui-viste">
         <nav ref={voci} className="ui-viste-voci" aria-label={aperto ? t(`posto.${aperto.key}`) : undefined}>
-          {(aperto?.viste ?? []).map((v) => (
+          {/* Una vista sola non e' una scelta: il bottone sarebbe decorazione. */}
+          {(aperto?.viste.length > 1 ? aperto.viste : []).map((v) => (
             <button key={v.key} type="button" data-nav={v.to} data-vista={v.key} aria-current={v.key === vista ? 'page' : undefined} onClick={() => onVai(v)}>
               {t(`vista.${v.key}`)}
             </button>

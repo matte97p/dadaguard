@@ -148,3 +148,144 @@
 .rl-kv dt::first-letter {
   text-transform: uppercase;
 }
+
+/* ── cosa succede, chi ne soffre, cosa e' cambiato prima ── */
+.cs h4 {
+  margin: 0 0 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand);
+}
+.cs h4:has(.ui-kbd) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+}
+.cs h4 small {
+  font-weight: 400;
+}
+.cs h4 .ui-kbd {
+  margin-left: auto;
+}
+.cs .sv-logs {
+  color: var(--ink);
+}
+.cs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cs p {
+  margin: 2px 0 0;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.cs li > .ui-dot {
+  margin-top: 8px;
+}
+.cs li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  gap: 11px;
+}
+.cs li b {
+  font-size: 16.5px;
+  font-weight: 650;
+}
+.cs small {
+  margin-left: 8px;
+  color: var(--mute);
+}
+.cs pre {
+  margin: 6px 0 0;
+  font: 12.5px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--mute);
+}
+.cs .cs-prima {
+  gap: 5px;
+}
+.cs .cs-prima li {
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 8px;
+}
+.cs .cs-prima li b {
+  font-size: inherit;
+}
+.cs .cs-prima small {
+  margin-left: 0;
+}
+.cs-prima time {
+  font: 13px/21px var(--mono);
+  color: var(--mute);
+}
+.cs-nomi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cs-nomi button {
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 10px;
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cs-nomi button:disabled {
+  cursor: default;
+}
+.cs-nomi button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 22%, var(--panel));
+}
+.cs-nomi .cs-altri {
+  background: transparent;
+  color: var(--brand);
+}
+.ui-pieno {
+  align-self: flex-start;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--brand);
+  color: var(--panel);
+  font-weight: 650;
+}
+.ui-pieno:hover {
+  filter: brightness(1.12);
+}
+.sv-altro[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sv-altro > :not(summary) + * {
+  margin-top: 18px;
+}
+.sv-altro > summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--brand);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.sv-altro[open] > summary {
+  margin-bottom: 8px;
+}
+
+/* Cosa succede in elenco: la frase del colore della gravita', sotto il dettaglio. */
+.sv-succede > b {
+  display: block;
+}
+.sv-frase-crit {
+  color: var(--crit);
+}
+.sv-frase-warn {
+  color: var(--warn);
+}
