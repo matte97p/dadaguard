@@ -88,9 +88,9 @@ test('opzioniStato: dal peggio, solo gli stati presenti', () => {
   )
 })
 
-test('quanteTendine: conta le tendine scelte, non la ricerca ne i chip di problemi', () => {
+test('quanteTendine: conta i filtri scelti, «solo problemi» compreso, non la ricerca', () => {
   assert.equal(quanteTendine({ scheduleFilter: 'all', managedFilter: 'all' }), 0)
-  assert.equal(quanteTendine({ typeFilter: ['bedrock'], accountFilter: ['production'], scheduleFilter: 'cron', nameQuery: 'x', problemsOnly: true }), 3)
+  assert.equal(quanteTendine({ typeFilter: ['bedrock'], accountFilter: ['production'], scheduleFilter: 'cron', nameQuery: 'x', problemsOnly: true }), 4)
   assert.equal(quanteTendine({ statusFilter: ['down'], regionFilter: ['eu-west-1'], managedFilter: 'unmanaged' }), 3)
 })
 

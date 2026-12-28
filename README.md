@@ -65,12 +65,11 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 - **Drift** vs Terraform: leggero (state ↔ AWS) e completo (`terragrunt plan`, on-demand)
 - **Risorse non gestite** da Terraform
 - **Sprechi** (EIP / NAT / EBS orfani) + **Costi** per servizio (AWS Cost Explorer)
-- **Efficienza** (pagina a sé, accanto a Spesa): quanto della capacità pagata si usa davvero e quali leve
-  recuperano soldi, la più redditizia prima. Calcolo (ECS su Fargate, tutti i servizi, non solo quelli
+- **Quanto si usa** (accanto a Spesa): quanto della capacità pagata si usa davvero, chi è al limite e chi è più
+  grande del necessario; quello che si recupera sta in **Da fare**, dalla voce più redditizia. Calcolo (ECS su Fargate, tutti i servizi, non solo quelli
   monitorati) e database (RDS): taglia giusta dal p95 di CPU e memoria, minimo dell'autoscaling troppo
   alto, ambienti non di produzione accesi di notte, worker che possono andare su Spot, classe del
-  database una taglia sotto; costo per 1.000 richieste dal load balancer; pagato contro usato giorno per
-  giorno; spesa per squadra (dal tag) e per ambiente. Filtri, lenti e viste salvate vivono nell'indirizzo.
+  database una taglia sotto. Le due settimane di CPU, memoria e copie accese stanno nella scheda di ogni risorsa.
   Prezzi dal listino (`pricing:GetProducts`), Spot dalla spesa vera. Opzionale, dentro Postgres: righe
   morte, indici mai usati, lock (`DADAGUARD_PG_URLS` con `account/id=postgresql://…`, utente con
   `pg_read_all_stats`, `DADAGUARD_PG_CA` per verificare il certificato; anche Postgres fuori da RDS)
@@ -98,12 +97,17 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 | **Adesso** | Cosa c'è da sistemare? | Due elenchi: **rotto adesso** e **da guardare**, una riga per cosa: dove, cosa succede, cosa fare. Accanto c'è la scheda di quella scelta (sul telefono si apre con un tocco): il bottone che porta nel posto giusto, l'ultimo errore, chi ne soffre, cosa è cambiato prima. In cima, richieste, errori e tempo di risposta dei servizi web nelle ultime 24 ore: passando su un picco si leggono l'ora, chi ha fatto gli errori e il rilascio di quel momento |
 | **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
 | **Tempo** | Cosa è successo, e quando? | Un elenco solo di rilasci e cron, prima quello che è fallito: com'è andata, i segni sulla linea del tempo (24 ore, 7 o 30 giorni) e, con un clic, il motivo, il comando e i log. **Rilasci** e **Cron** sono lo stesso elenco ristretto, con la vista «Nel tempo» |
-| **Soldi** | Quanto costa, e cosa si recupera? | Una coda di cose da fare, dalla voce più grande, poi Spesa, Efficienza e Limiti |
-| **Accessi** | Quali porte sono aperte? | Una coda sola fra sicurezza, login e permessi, divisa per urgenza, poi le pagine di dettaglio |
+| **Soldi** | Quanto costa, e cosa si recupera? | **Da fare**: una coda sola, dalla voce più grande. **Spesa**: un mese alla volta, giorno per giorno, e dove sono andati i soldi (per servizio, livello, componente o ambiente). **Quanto si usa**: servizi e database, prima chi è al limite. **Limiti**: budget, quote AWS e piano gratuito in un elenco solo, dal più vicino |
+| **Accessi** | Quali porte sono aperte? | **Da chiudere**: cosa è esposto a internet, chiavi vecchie, login andate male e traffico fermato, prima quello di oggi. **Chi è entrato**: persone, database e macchine dall'audit di Teleport. **Chi può entrare**: per persona, per risorsa o per permesso. **Mac del team**: prima chi sta male, col comando da copiare |
 
-In alto si sceglie l'ambiente e il punto di vista: **Sviluppo** vede i primi tre posti, **DevOps** tutti e cinque. `⌘K`
-salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
+In alto si sceglie l'ambiente, nelle pagine che si dividono per ambiente. Tutti vedono tutto, a meno che la configurazione non riservi **Soldi** e **Accessi** a
+qualcuno: [come si fa](deploy/CLOUDFLARE_ZERO_TRUST.md#6-chi-vede-soldi-e-accessi-facoltativo). `⌘K` salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
 anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
+
+**Come app sul telefono.** Su iPhone apri la dashboard in Safari, tocca Condividi e poi «Aggiungi alla schermata Home»:
+si apre a schermo intero, con la sua icona. Serve HTTPS. L'app ha una sessione sua, quindi il login si rifà la prima
+volta. Se davanti c'è un proxy con login e al posto dell'icona compare una foto della pagina, lascia passare senza
+accesso `/apple-touch-icon.png`, `/icon-*.png` e `/manifest.webmanifest`: contengono solo il logo e il nome.
 
 Quello che non si riesce a leggere si vede: la fascia diventa ambra e dice cosa manca, non resta verde.
 
@@ -135,7 +139,7 @@ mai un servizio rosso:
 | `dadaguard:slo` | `0.999` | disponibilità contro obiettivo e budget di errore |
 | `dadaguard:posthog` | `shop-checkout-api` | link «Log in PostHog» in «Apri altrove» (vedi sotto) |
 | `dadaguard:severity` | `warn` | «Adesso»: un allarme CloudWatch che misura un arretrato, non un guasto, passa da «Rotto» a «Da guardare». Solo `warn` ha effetto, senza tag l'allarme resta rosso |
-| `dadaguard:standby` | `failover del worker pagamenti` | «Sprechi»: un'istanza EC2 o un database fermi apposta escono dagli sprechi e restano elencati come riserva, col motivo |
+| `dadaguard:standby` | `failover del worker pagamenti` | «Da fare» in Soldi: un'istanza EC2 o un database fermi apposta escono dagli sprechi e restano elencati come riserva, col motivo |
 | `dadaguard:notify` (o `notify`) | `off` | allarmi su Slack: un allarme CloudWatch col tag non viene scritto, nemmeno se ha il tag `team`. Per gli allarmi che servono a CloudWatch o a un riepilogo, quando un altro messaggio dice già la stessa cosa. Se Dadaguard ne aveva già scritto il 🚨 prima del tag, il ✅ del rientro lo scrive lo stesso, anche dopo un riavvio: all'avvio rilegge dai canali i 🚨 delle ultime 6 ore non ancora chiusi (permesso `channels:history` del bot) |
 | `dadaguard:close` (o `close`) | `manual` | allarmi su Slack: per un allarme che conta eventi (corse fallite, file persi), che torna OK da solo appena passa una finestra senza eventi nuovi anche se il lavoro perso non l'ha rifatto nessuno. Al rientro, invece del ✅, nel thread del 🚨 esce un ⏳ «quiet again, not closed»; il ✅ arriva quando una persona mette una reazione ✅ sul 🚨 o risponde nel thread con ✅ (controllo ogni 2 minuti, serve il bot). Se scatta di nuovo mentre aspetta, il 🚨 nuovo va nello stesso thread |
 

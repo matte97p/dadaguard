@@ -190,7 +190,7 @@ function wafSignals(waf, t) {
       title: z.zone,
       detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(': '),
       when: null, // aggregato sulla finestra: non c'è un istante da mostrare
-      to: '/sicurezza',
+      to: '/porte?di=traffico',
       accountKey: 'cloudflare',
       accountLabel: 'Cloudflare',
     })
@@ -217,7 +217,7 @@ function budgetSignals(budgets, { now }, t) {
             ? t('now.budgetOver', { pct: b.actualPct ?? '?' })
             : t('now.budgetWillOver', { pct: b.forecastPct ?? '?' }),
         when: null,
-        to: '/spesa',
+        to: `/limiti?voce=${encodeURIComponent(`budget:${acc?.label ?? key}:${b.name}`)}`,
         accountKey: key,
         accountLabel: acc?.label ?? key,
       })
@@ -235,7 +235,7 @@ function budgetSignals(budgets, { now }, t) {
       title: a.service ?? t('now.anomaly'),
       detail: t('now.anomalyDetail', { amount: Math.round(a.impact ?? 0), pct: a.impactPct ?? '?' }),
       when: a.start ?? null,
-      to: '/spesa',
+      to: a.service ? `/spesa?voce=${encodeURIComponent(`servizio:${a.service}`)}` : '/spesa',
       // La chiave la mette il server dall'ID dell'account; null = account fuori dalla config, e allora
       // l'anomalia resta visibile sotto ogni filtro piuttosto che sparire.
       accountKey: a.accountKey ?? null,
@@ -430,7 +430,7 @@ function spesaSignals(daily, t) {
       title: r.servizio,
       detail: t('now.spesaCresce', { pct: Math.round(w.variazione * 100), ora: Math.round(w.ultimi), prima: Math.round(w.prima) }),
       when: null,
-      to: '/spesa?tab=andamento',
+      to: `/spesa?voce=${encodeURIComponent(`servizio:${r.servizio}`)}`,
       accountKey: null,
       accountLabel: null,
     })

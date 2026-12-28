@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { NonLetto, Verdetto, seTuttoLetto } from '../ui/index.js'
 import ElencoServizi from '../components/ElencoServizi.jsx'
-import { Arriva, pigra } from '../pigra.jsx'
+import FilterBar from '../components/FilterBar.jsx'
 import { matchesAny } from '../filters.js'
 import { contaLivelli, livelloServizio } from '../adattatori.js'
 import { quanteTendine } from '../servizi.js'
@@ -13,10 +13,8 @@ import { fmtAgo } from '../format.js'
 // Tutti i servizi in una tabella: come stanno, quanto traffico hanno, quanti errori, quanto ci mettono e quando e'
 // uscito l'ultimo rilascio. Dal piu' grave, oppure ordinati per un numero. Il clic apre la pagina del servizio.
 //
-// I servizi arrivano gia' filtrati da App, che tiene TUTTI i filtri: restano nell'URL e nei preset. Le tendine portano
-// antd, che pesa piu' della pagina: arrivano quando si aprono.
-const FilterBar = pigra(() => import('../components/FilterBar.jsx'))
-const TENDINE = ['type', 'status', 'region', 'schedule', 'managed', 'presets']
+// I servizi arrivano gia' filtrati da App, che tiene TUTTI i filtri: restano nell'URL e nei preset. Stanno chiusi
+// dietro un bottone: servono di rado.
 
 // Il ritmo segue la cache del server: rileggere prima non porta un punto nuovo.
 const RITMO = { 24: 5 * 60_000, 168: 30 * 60_000, 720: 30 * 60_000 }
@@ -112,11 +110,7 @@ export default function ServiziPage({ data, servizi = [], flotta = [], deploys, 
           ))}
         </div>
       </div>
-      {tendine && (
-        <Arriva t={t} attesa={<span className="ui-note">{t('ui.arriva')}</span>}>
-          <FilterBar {...filtri} fields={TENDINE} vista="filtri-servizi" />
-        </Arriva>
-      )}
+      {tendine && <FilterBar {...filtri} />}
 
       <ElencoServizi
         righe={righe}

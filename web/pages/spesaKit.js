@@ -14,10 +14,6 @@ export function soldi(v, lang) {
   return `${n < 0 ? '−' : ''}${s} $`
 }
 
-// Livello del budget (scala del server: sforato, sforera', vicino, a posto) nella scala dei colori
-// di stato. «Sforera'» e' arancio e non rosso: non si e' ancora speso, c'e' tempo per decidere.
-export const LIVELLO_BUDGET = { over: 'crit', willOver: 'warn', warn: 'warn', ok: 'ok' }
-
 // Livello di una barra al tetto (quote e free tier): la soglia rossa e' dove smette di funzionare o
 // comincia a costare, quella arancio dove conviene guardarci.
 export function livelloTetto(pct, rosso = 90, arancio = 80) {
@@ -25,9 +21,8 @@ export function livelloTetto(pct, rosso = 90, arancio = 80) {
 }
 
 // Il free tier non arriva mai a rosso: finito vuol dire che quel consumo si paga, non che qualcosa si
-// ferma. La parola accanto (`parolaFree`) dice la differenza fra finito e quasi.
-export const livelloFree = (pct) => livelloTetto(pct, Infinity, 85)
-export const parolaFree = (pct) => livelloTetto(pct, 100, 85)
+// ferma.
+export const livelloFree = (pct) => livelloTetto(pct, Infinity)
 
 // GET che risolve sempre: `{ dati }` oppure `{ errore }`. Ogni scheda legge piu' fonti, e una che non
 // risponde (o che il server non ha ancora, come la spesa giornaliera) non deve spegnere le altre.

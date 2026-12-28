@@ -47,6 +47,10 @@
   --sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
   --r: 10px;
+  /* Quanto spazio tengono orologio, notch e angoli quando la pagina e' aperta come app sul telefono.
+     Zero in un browser normale. */
+  --sicuro-su: env(safe-area-inset-top, 0px);
+  --sicuro-lati: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 
   /* La NOTTE del logo: il menu a sinistra e' di questo colore in tutti e due i temi, cosi'
      cambiando tema il guscio resta fermo. I quattro toni sono presi dal ritratto (assets/logo-2000.png). */
@@ -154,8 +158,6 @@ body {
    colonna di durate o di importi, le cifre proporzionali spostano i numeri di qualche pixel a ogni
    riga: sembra allineata e non lo è, e il confronto a occhio, che è il motivo per cui li si incolonna
   : non funziona. */
-.ant-table,
-.ant-statistic-content,
 .dg-num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
@@ -163,7 +165,7 @@ body {
 
 /* Messa a fuoco VISIBILE, e col colore del marchio: si naviga questa app da tastiera (⌘K, frecce
    nella lista dei servizi) e l'anello di serie del browser su fondo scuro non si vede. */
-:where(a, button, [tabindex], .ant-table-row, summary):focus-visible {
+:where(a, button, [tabindex], summary):focus-visible {
   outline: 2px solid var(--dg-brand);
   outline-offset: 2px;
   border-radius: 6px;
@@ -189,23 +191,6 @@ body {
 *::-webkit-scrollbar-track {
   background: transparent;
 }
-/* Etichette di colonna: come quelle delle liste (`.ui-thead`). */
-.ant-table-thead > tr > th {
-  font-size: 13px !important;
-  font-weight: 600 !important;
-}
-
-/* Titolo delle card: va a capo invece di troncare i nomi lunghi (es. acme-production-cron-…).
-   antd di default mette ellipsis su .ant-card-head-title; qui lo lasciamo andare su 2 righe. */
-.ant-card-head-title {
-  white-space: normal !important;
-  overflow: visible;
-  text-overflow: unset;
-}
-.ant-card-head {
-  align-items: flex-start;
-}
-
 /* ── Timeline delle esecuzioni (pagina Esecuzioni) ────────────────────────────────────────────────
    Una riga per cron, e dentro la riga le sue ultime corse come blocchi: la FORMA dice quello che una
    tabella di numeri fa dire solo dopo averla letta: chi sta girando, chi è più lento del solito, dove

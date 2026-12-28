@@ -213,6 +213,15 @@
   gap: 8px;
   padding: 12px 20px;
 }
+.no-chiuse {
+  margin: 0;
+  padding: 11px 20px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.no-resto > * + .no-chiuse {
+  border-top: 1px solid var(--line);
+}
 .no-sani h2 {
   margin: 0 10px 0 0;
   font-size: 15.5px;

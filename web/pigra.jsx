@@ -1,4 +1,4 @@
-import { Component, Suspense, createContext, lazy, useContext } from 'react'
+import { Component, Suspense, lazy } from 'react'
 
 // Le pagine e i pannelli che non servono alla prima schermata arrivano quando si aprono. Chi apre la home
 // scarica la home: prima scaricava anche la mappa, le tabelle e i drawer di tutte le altre pagine.
@@ -57,7 +57,3 @@ export function Arriva({ attesa = null, chiave, t, children }) {
     </Rete>
   )
 }
-
-// Il tema scuro o chiaro per chi sta sotto e usa ancora antd (vedi components/conAntd.jsx).
-export const Scuro = createContext(false)
-export const useScuro = () => useContext(Scuro)

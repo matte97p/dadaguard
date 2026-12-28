@@ -7,7 +7,7 @@ import { raggruppaMacchine, stessaPersona, personaDi, idMacchina, annotaIdentita
 import { soglieDevEnv, SOGLIE_DEV_ENV } from '../server/accessi.js'
 import { linkPagina } from '../server/notify/slack.js'
 import { demoFlotta } from '../server/demo.js'
-import { fraseProblema, fraseAzione, valoreSerie, storiaImmagini, TIPI_PROBLEMA, TIPI_AZIONE, celleMac, azioniFlotta, COLONNE, COLONNA_DEL_PROBLEMA, fraseCausa, righeProcessi, legendaProcessi, rigaCopie, coloreCategoria, GRUPPI_CATEGORIE, pesoMb } from '../web/flotta.js'
+import { fraseProblema, fraseAzione, valoreSerie, storiaImmagini, TIPI_PROBLEMA, TIPI_AZIONE, gruppiFlotta, trovaMac, fraseCausa, righeProcessi, legendaProcessi, rigaCopie, coloreCategoria, GRUPPI_CATEGORIE, pesoMb } from '../web/flotta.js'
 import { appPiuPesanti, processiPerApp, statoCopie, bloccoLanciatore, diagnosiApp, CATEGORIE_PROCESSI } from '../shared/devEnv.js'
 
 // Il dizionario del frontend e' un `.jsx` senza JSX dentro: node non importa quell'estensione, quindi
@@ -456,46 +456,34 @@ test('riepilogoFlotta: i numeri in cima sono gli stessi della matrice, e un dato
   assert.equal(vuoto.memMinima, null)
 })
 
-test('matrice: ogni tipo di problema ha la sua colonna, e ogni colonna esiste', () => {
-  assert.deepEqual(Object.keys(COLONNA_DEL_PROBLEMA).sort(), Object.keys(LIVELLO).sort())
-  for (const c of Object.values(COLONNA_DEL_PROBLEMA)) assert.ok(COLONNE.includes(c), c)
-})
-
-test('matrice: le celle di kim dicono il problema col livello, quelle di un Mac senza salute sono «non lo so»', () => {
+test('la coda dei Mac: prima chi sta male, con la cosa peggiore a parole, il comando e la memoria libera', () => {
   const f = demoFlotta(ADESSO)
   const it = makeT('it')
-  const di = (n) => Object.fromEntries(celleMac(f.macchine.find((m) => m.macchina === n), it, 'it', ADESSO).map((c) => [c.k, c]))
-  const kim = di('kim-macbook')
-  assert.deepEqual(COLONNE, Object.keys(kim))
-  assert.equal(kim.oom.livello, 'crit')
-  assert.equal(kim.oom.valore, '3')
-  assert.equal(kim.vm.livello, 'warn')
-  assert.equal(kim.vm.valore, '12/14')
-  assert.ok(kim.vm.barra > 80 && kim.vm.barra < 100)
-  assert.equal(kim.motore.livello, 'info')
-  assert.equal(kim.app.valore, 'backend 9,9 GB · uvicorn 9,2')
-  assert.match(kim.app.titolo, /^uvicorn 9,2 GB · reload 0,4 GB · test 0,1 GB \(2\) · avvio 60 MB \(2\) · worker 40 MB\n/)
-  assert.match(kim.app.titolo, /3 GB\. Pesa uvicorn: il server stesso cresce; 2 copie accese/)
-  // Sotto la soglia la cella resta il solo peso, anche con le categorie.
-  assert.equal(di('alex-macbook').app.valore.includes('·'), false)
-  assert.match(kim.oom.titolo, /processi uccisi/)
-  // lee ha chiuso il Mac ieri: niente salute nelle 24 ore, quindi trattini e non zeri.
-  const lee = di('lee-macbook')
-  for (const k of ['vm', 'oom', 'doctor', 'sulMac', 'app']) assert.equal(lee[k].livello, null, k)
-  assert.equal(lee.oom.valore, null)
-  // Un Mac in ordine all'obiettivo non ha la barra della VM: sei barre piene non dicono niente.
-  assert.equal(di('alex-macbook').vm.barra, null)
-  assert.equal(di('alex-macbook').vm.livello, 'ok')
+  const [fare, bene, spenti] = gruppiFlotta({ ...f, quando: () => 'ieri', t: it, lang: 'it' })
+  assert.deepEqual(fare.voci.map((v) => v.nome), f.macchine.filter((m) => m.livello === 'crit' || m.livello === 'warn').map((m) => m.macchina))
+  assert.equal(fare.voci.length + bene.voci.length, f.macchine.length)
+  const kim = fare.voci[0]
+  assert.equal(kim.livello, 'crit')
+  assert.match(kim.sotto, /processi uccisi/)
+  assert.equal(kim.comando, 'colima stop && colima start --memory 14')
+  const libera = f.macchine.find((m) => m.macchina === kim.nome).vm.disponibileGb
+  assert.equal(kim.cifra, `${String(libera).replace('.', ',')} GB`)
+  // La cifra prende il colore solo quando il problema e' la memoria.
+  assert.equal(kim.cifraNeutra, false)
+  assert.equal(fare.voci.find((v) => v.nome === 'noa-macbook').cifraNeutra, true)
+  // lee ha chiuso il Mac ieri: la memoria non si sa, e non e' zero.
+  const lee = bene.voci.find((v) => v.nome === 'lee-macbook')
+  assert.equal(lee.cifra, null)
+  assert.equal(lee.quando, 'ieri')
+  // Un Mac che non si vede da giorni non chiama, anche se l'ultima volta aveva un problema.
+  assert.deepEqual(spenti.voci.map((v) => v.livello), f.nonViste.map(() => 'off'))
 })
 
-test('azioniFlotta: una voce per azione, coi Mac che la chiedono, nell ordine del piu grave', () => {
-  const a = azioniFlotta(demoFlotta(ADESSO).macchine)
-  assert.deepEqual(a.map((x) => x.k), ['memoriaVm', 'doctor', 'aggiorna', 'aspettaTest', 'dentroContainer'])
-  assert.deepEqual(a[0].macchine, ['kim-macbook'])
-  assert.equal(a[0].livello, 'crit')
-  const it = makeT('it')
-  for (const x of a) assert.notEqual(it(`flotta.az.${x.k}`), `flotta.az.${x.k}`)
-  for (const k of TIPI_AZIONE) assert.notEqual(makeT('en')(`flotta.az.${k}`), `flotta.az.${k}`, k)
+test('trovaMac: per nome, per id e per un nome che aveva prima', () => {
+  const macchine = [{ macchina: 'nuovo', chiave: 'id-1', alias: ['vecchio'] }, { macchina: 'altro' }]
+  for (const nome of ['nuovo', 'id-1', 'vecchio']) assert.equal(trovaMac(macchine, nome)?.macchina, 'nuovo', nome)
+  assert.equal(trovaMac(macchine, 'mai-visto'), null)
+  assert.equal(trovaMac(macchine, null), null)
 })
 
 // ── Lo stesso Mac sotto piu' nomi (07/10/2026) ────────────────────────────────────────────────────

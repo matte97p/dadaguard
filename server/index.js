@@ -43,7 +43,7 @@ import { isCloud, MODE, isDemo } from './mode.js'
 import { cleanAwsReason } from './runtime/awsClient.js'
 import { makeT } from './i18n.js'
 import { demoMappaAccessi } from './demo.js'
-import { demoStatus, demoCosts, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza, demoMetricheServizio } from './demo.js'
+import { demoStatus, demoCosts, demoMeseChiuso, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza, demoMetricheServizio } from './demo.js'
 import { listPolicies, policyDetail, accessToResource } from './iam.js'
 import * as teleport from './teleport.js'
 import { collectFindings } from './security.js'
@@ -60,6 +60,7 @@ import { creaPronto } from './util/pronto.js'
 import { swrMemo } from './util/swr.js'
 import { statoAccessi } from './accessi.js'
 import { statoFlotta } from './flotta.js'
+import { proteggi } from './permessi.js'
 import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
 import { mappaAccessi } from './mappaAccessi.js'
 import { storicoFlotta } from './storicoAws.js'
@@ -87,6 +88,9 @@ const requireLocal = (feature) => (_req, res, next) => {
   if (isCloud) return res.status(409).json({ error: `"${feature}" è disponibile solo in modalità local-first` })
   next()
 }
+
+// Prima di ogni rotta: Soldi e Accessi solo a chi puo' vederli (vedi permessi.js). In demo non c'e' niente di vero.
+proteggi(app, () => (isDemo ? null : loadConfig().permessi))
 
 // Liveness dell'app (container/orchestratori): NON chiama AWS, conferma solo che il server è su.
 app.get('/healthz', (_req, res) => res.json({ ok: true, mode: MODE }))
@@ -305,7 +309,7 @@ app.get('/api/costs/category-names', async (req, res) => {
 // Costi: spesa MTD per servizio AWS, per account. On-demand (Cost Explorer è a pagamento).
 app.get('/api/costs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoApplyType(demoCosts(), req.query.type))
+    if (isDemo) return res.json(demoApplyType(demoMeseChiuso(demoCosts(), req.query.month), req.query.type))
     const t = makeT(req.query.lang)
     const { accounts } = loadConfig()
     const month = req.query.month // 'YYYY-MM' opzionale (default: mese corrente)
@@ -368,7 +372,7 @@ app.get('/api/costs/trend', async (req, res) => {
 // AWS". Se il tag non è attivato in Billing, Cost Explorer risponde tutto non-taggato: lo diciamo.
 app.get('/api/costs/components', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoApplyTypeComponents(demoCostComponents(), req.query.type))
+    if (isDemo) return res.json(demoApplyTypeComponents(demoMeseChiuso(demoCostComponents(), req.query.month), req.query.type))
     const t = makeT(req.query.lang)
     const { accounts } = loadConfig()
     const month = req.query.month
@@ -399,7 +403,7 @@ app.get('/api/costs/components', async (req, res) => {
 // sapere quali livelli esistono.
 app.get('/api/costs/categories', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoCostCategories())
+    if (isDemo) return res.json(demoMeseChiuso(demoCostCategories(), req.query.month))
     const t = makeT(req.query.lang)
     const { accounts } = loadConfig()
     const month = req.query.month
@@ -1044,9 +1048,13 @@ app.get('/api/iam/access', async (req, res) => {
     const { accounts } = await resolveServices()
     const [byPolicy, viaSso] = await Promise.all([
       accessToResource(accounts, req.query.account, req.query.needle),
-      ssoAccessToResource(accounts, req.query.needle).catch(() => []),
+      ssoAccessToResource(accounts, req.query.needle).then(
+        (voci) => ({ voci }),
+        // Il portale non letto non e' «nessuno ci arriva»: la pagina lo deve poter dire.
+        (err) => ({ voci: [], errore: err.message }),
+      ),
     ])
-    res.json({ needle: byPolicy.needle, matches: byPolicy.matches, ssoMatches: viaSso })
+    res.json({ needle: byPolicy.needle, matches: byPolicy.matches, ssoMatches: viaSso.voci, ssoErrore: viaSso.errore ?? null })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

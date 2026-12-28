@@ -10,7 +10,7 @@ import { displayName } from './serviceName.js'
 export const ORE_HOME = 24
 
 // `fonti`: quello che non sta in /api/status e /api/deploys (waf, budgets, tempi, cron, web, spesa).
-export function casiDellaHome({ services = [], deploys = null, alarmi, fonti = {}, accountFilter = [], ruolo = 'dev', t = (k) => k }) {
+export function casiDellaHome({ services = [], deploys = null, alarmi, fonti = {}, accountFilter = [], t = (k) => k }) {
   const { waf, budgets, tempi, cron, web, spesa } = fonti
   const perChiave = new Map(services.map((s) => [`svc:${s.account?.key ?? '-'}:${s.resourceId ?? s.name}`, s]))
   const righe = buildSignals({ services, deploys: deploys ?? {}, waf, budgets, alarmi, tempi, cron, web, spesa, hours: ORE_HOME, t, nameOf: displayName })
@@ -21,10 +21,7 @@ export function casiDellaHome({ services = [], deploys = null, alarmi, fonti = {
     })
     .filter(perLaHome)
     .sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello))
-  // Chi sviluppa vede in fila le sue; quelle di DevOps ci sono, contate, e si aprono se servono: nasconderle
-  // del tutto farebbe leggere «niente di rotto» con la produzione giu'.
-  const miei = casiDi({ righe: righe.filter((r) => ruolo === 'ops' || r.owner === 'dev'), services })
-  const presi = new Set(miei.map((c) => c.key))
-  const altrui = casiDi({ righe: righe.filter((r) => ruolo !== 'ops' && r.owner !== 'dev'), services }).filter((c) => !presi.has(c.key) && !c.key.startsWith('spesa|'))
-  return { gruppi: dividiCasi(miei), altrui, tutti: [...miei, ...altrui] }
+  // Tutte, per tutti: di chi e' ognuna lo dice la sua riga.
+  const tutti = casiDi({ righe, services })
+  return { gruppi: dividiCasi(tutti), tutti }
 }

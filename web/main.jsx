@@ -1,7 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import 'antd/dist/reset.css'
+import './reset.css'
 // I caratteri arrivano dal pacchetto, non da un CDN: la dashboard gira anche dove la rete esterna
 // non c'e', e una pagina che aspetta un font da fuori parte con il testo che salta.
 // Atkinson Hyperlegible e' disegnato per non confondere i caratteri simili (I l 1, O 0): qui si leggono

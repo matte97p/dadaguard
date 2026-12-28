@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import yaml from 'js-yaml'
 import { isCloud } from './mode.js'
+import { leggiPermessi } from './permessi.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 export const CONFIG_PATH = join(__dirname, '..', 'services.yaml')
@@ -103,6 +104,8 @@ export function validateConfig(doc) {
     // Componenti di una status page pubblica: `statusPage: { <id>: [<account>/<nome>, …] }`. Senza,
     // `GET /api/public-status` risponde 404. Cosa esce e cosa no: server/statoPubblico.js.
     statusPage: doc?.statusPage ?? null,
+    // Chi vede Soldi e Accessi, per email: vedi server/permessi.js. Senza, tutti vedono tutto.
+    permessi: leggiPermessi(doc?.permessi),
   }
 }
 

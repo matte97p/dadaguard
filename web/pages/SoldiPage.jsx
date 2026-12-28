@@ -2,21 +2,26 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Attesa, Verdetto } from '../ui/index.js'
 import Coda from '../components/Coda.jsx'
-import { budgetDaGuardare } from '../components/BudgetsPanel.jsx'
-import { doveVanno, nomeServizioAws, viciniAlTetto, vociRecupero } from '../recupero.js'
+import { nomeServizioAws, vociRecupero } from '../recupero.js'
+import { anomalieAperte, cimaTetti, tettiNonLetti, vociTetti } from '../tetti.js'
+import { voceTetto } from '../vociTetti.js'
+import { useVoce } from '../useVoce.js'
 import { comandoAws } from '../../shared/accessoAws.js'
 import { accessoPer } from '../accesso.js'
-import { leggi, meseCorrente, soldi, LIVELLO_BUDGET } from './spesaKit.js'
+import { leggi, meseCorrente, soldi } from './spesaKit.js'
 
 // Il posto «Soldi»: quanto si puo' smettere di pagare, da cosa cominciare, e cosa sta uscendo dal
-// previsto. Le pagine Spesa, Efficienza e Limiti restano accanto per chi vuole i dettagli; qui c'e' una
-// coda sola, dalla voce che vale di piu'.
+// previsto: una coda sola, dalla voce che vale di piu'. Le viste accanto (Spesa, Uso, Limiti) mostrano i numeri da cui
+// vengono queste voci, e non le ripetono.
 //
 // Sei letture indipendenti: una che non risponde toglie le sue voci e lo dice, non spegne la pagina.
 const NIENTE = {}
+// Le leve che si capiscono dal grafico d'uso di quella risorsa: le altre valgono per tutto un ambiente.
+const LEVE_USO = new Set(['taglia', 'rds-taglia', 'minimo', 'spot'])
 
 export default function SoldiPage({ accountLabels, concessa = () => true, t = (k) => k, lang }) {
   const navigate = useNavigate()
+  const voce = useVoce()
   const [r, setR] = useState(NIENTE)
   const costi = concessa(['costs'])
   const sprechi = concessa(['waste'])
@@ -49,14 +54,19 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
   const usd = (v) => soldi(Math.abs(v) >= 10 ? Math.round(v) : v, lang).replace(/[.,]00 /, ' ')
 
   const rec = vociRecupero({ sprechi: r.sprechi?.dati, efficienza: r.efficienza?.dati, accountLabels, t })
-  const dove = doveVanno(r.costi?.dati, { accountLabels, quanti: 4 })
   const conti = Object.values(r.costi?.dati ?? {}).filter((a) => a && !a.error && (!accountLabels || accountLabels.has(a.label)))
   const previsione = conti.reduce((s, a) => s + (a.projection?.net ?? a.total ?? a.gross ?? 0), 0)
-  const { budget, anomalie } = budgetDaGuardare(r.budgets?.dati, accountLabels)
-  const tetti = viciniAlTetto({ quote: r.quote?.dati, freetier: r.freetier?.dati, accountLabels })
+  const fonti = { budgets: r.budgets?.dati, quote: r.quote?.dati, freetier: r.freetier?.dati, accountLabels }
+  const tetti = vociTetti(fonti).filter((x) => x.gruppo !== 'lontani')
+  const mancano = [
+    ...errori.map((k) => ({ cosa: k, errore: r[k].errore })),
+    ...tettiNonLetti(fonti),
+    ...['costi', 'sprechi'].flatMap((k) => Object.values(r[k]?.dati ?? {}).filter((a) => a?.error && (!accountLabels || accountLabels.has(a.label))).map((a) => ({ cosa: k, conto: a.label, errore: a.error }))),
+  ]
 
   const massimo = rec.voci[0]?.usd ?? 1
   const comando = (v) => (v.comando ? comandoAws(v.comando, accessoPer(v.conto, v.contoLabel), { region: v.region }) : null)
+  const elenchi = (v) => (v.risorse?.length ? [{ titolo: t('coda.risorse'), righe: v.risorse, mono: true }] : [])
   const daRecuperare = rec.voci.map((v) => ({
     key: v.key,
     livello: 'ok',
@@ -70,81 +80,45 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
     cosa: v.ora,
     fare: v.fare ?? t('soldi.fare.spreco'),
     comando: comando(v),
-    risorse: v.risorse,
-    link: v.fonte === 'spreco' ? { label: t('soldi.vaiSprechi'), to: '/spesa?tab=sprechi' } : { label: t('soldi.vaiEfficienza'), to: '/efficienza' },
+    elenchi: elenchi(v),
+    link: v.fonte === 'leva' && v.oggetto && LEVE_USO.has(v.leva) ? { label: t('soldi.vaiUso'), to: `/efficienza?voce=${encodeURIComponent(`uso:${v.conto}:${v.oggetto}`)}` } : null,
   }))
-  const daVerificare = rec.daVerificare.map((v) => ({
+  const ferme = (voci, livello, etichetta, fare) => voci.map((v) => ({
     key: v.key,
-    livello: 'info',
-    etichetta: t('waste.level.check'),
+    livello,
+    etichetta: t(etichetta),
     icona: 'spesa',
     nome: v.titolo,
     sotto: v.contoLabel,
     cosa: v.ora,
-    fare: t('soldi.fare.verifica'),
+    fare: t(fare),
     comando: comando(v),
-    risorse: v.risorse,
-    link: { label: t('soldi.vaiSprechi'), to: '/spesa?tab=sprechi' },
+    elenchi: elenchi(v),
   }))
-  const fuori = [
-    ...budget.map((b) => {
-      const cifra = (v) => (b.unit && b.unit !== 'USD' ? `${Math.round(v ?? 0).toLocaleString()} ${b.unit}` : usd(v))
-      return {
-        key: `budget:${b.account}:${b.name}`,
-        // Un budget sforato e' una decisione da prendere, non qualcosa di fermo: arancio, mai rosso.
-        livello: 'warn',
-        etichetta: t(`soldi.budget.${b.level}`),
-        icona: 'budget',
-        nome: b.name,
-        sotto: b.account,
-        cifra: `${Math.round(b.level === 'over' ? b.actualPct : (b.forecastPct ?? b.actualPct))}%`,
-        cifraSotto: t(b.level === 'over' ? 'soldi.delBudget' : 'soldi.previstoBudget'),
-        quota: b.level === 'over' ? b.actualPct : (b.forecastPct ?? b.actualPct),
-        cosa: t('soldi.budget.cosa', { speso: cifra(b.actual), tetto: cifra(b.limit) }),
-        perche: b.forecast != null ? t('soldi.budget.previsto', { v: cifra(b.forecast) }) : null,
-        fare: t('soldi.fare.budget'),
-        link: { label: t('soldi.vaiBudget'), to: '/spesa?tab=budget' },
-      }
-    }),
-    ...anomalie.map((a) => ({
-      key: `anomalia:${a.id}`,
-      livello: 'warn',
-      etichetta: t('soldi.anomalia'),
-      icona: 'anomaly',
-      nome: nomeServizioAws(a.service),
-      sotto: [a.account, a.region].filter(Boolean).join(' · '),
-      cifra: `+${usd(a.impact)}`,
-      cifraSotto: t('soldi.sulPrevisto'),
-      cosa: t('soldi.anomaliaCosa', { v: usd(a.actual), atteso: usd(a.expected) }),
-      perche: a.usageType,
-      fare: t('soldi.fare.anomalia'),
-      link: { label: t('soldi.vaiBudget'), to: '/spesa?tab=budget' },
-    })),
-  ]
-  // Le barre su una scala sola: tagliate a 100, 104% e 108% erano lunghe uguali.
-  const cima = Math.max(100, ...fuori.map((v) => v.quota ?? 0))
-  for (const v of fuori) if (Number.isFinite(v.quota)) v.quota = (v.quota / cima) * 100
-  const vicini = tetti.map((x) => ({
-    key: x.key,
+  const anomalie = anomalieAperte(fonti.budgets).map((a) => ({
+    key: `anomalia:${a.id}`,
     livello: 'warn',
-    etichetta: t(`soldi.tetto.${x.tipo}`),
-    icona: 'alarm',
-    nome: x.nome,
-    sotto: x.conto ?? t('limits.tab.freetier'),
-    cifra: `${Math.round(x.pct)}%`,
-    cifraSotto: t('soldi.delTetto'),
-    quota: x.pct,
-    cosa: t('soldi.tetto.cosa', { usato: x.usato.toLocaleString(), tetto: x.tetto.toLocaleString(), unita: x.unita ?? '' }).trim(),
-    fare: t(`soldi.fare.${x.tipo}`),
-    link: { label: t('soldi.vaiLimiti'), to: x.tipo === 'freetier' ? '/limiti?tab=freetier' : '/limiti' },
+    etichetta: t('soldi.anomalia'),
+    icona: 'anomaly',
+    nome: nomeServizioAws(a.service ?? t('now.anomaly')),
+    sotto: [a.account, a.region].filter(Boolean).join(' · '),
+    cifra: `+${usd(a.impact)}`,
+    cifraSotto: t('soldi.sulPrevisto'),
+    cosa: t('soldi.anomaliaCosa', { v: usd(a.actual), atteso: usd(a.expected) }),
+    perche: a.usageType,
+    fare: t('soldi.fare.anomalia'),
+    link: a.service ? { label: t('soldi.vaiSpesa'), to: `/spesa?voce=${encodeURIComponent(`servizio:${a.service}`)}` } : null,
   }))
+  const cima = cimaTetti(tetti)
+  const vicini = tetti.map((x) => voceTetto(x, { t, lang, massimo: cima }))
   const gruppi = [
     { key: 'recuperare', titolo: t('soldi.g.recuperare'), sotto: t('soldi.g.recuperareSotto'), voci: daRecuperare, altre: (x) => t('soldi.altreVoci', { n: x.length, usd: usd(rec.voci.slice(-x.length).reduce((a, v) => a + v.usd, 0)) }) },
-    { key: 'fuori', titolo: t('soldi.g.fuori'), voci: fuori },
-    { key: 'vicini', titolo: t('soldi.g.vicini'), sotto: t('soldi.g.viciniSotto'), voci: vicini },
-    { key: 'verificare', titolo: t('soldi.g.verificare'), sotto: t('soldi.g.verificareSotto'), voci: daVerificare },
+    { key: 'fuori', titolo: t('soldi.g.fuori'), voci: anomalie },
+    { key: 'vicini', titolo: t('soldi.g.tetti'), sotto: t('soldi.g.viciniSotto'), voci: vicini },
+    { key: 'verificare', titolo: t('soldi.g.verificare'), sotto: t('soldi.g.verificareSotto'), voci: ferme(rec.daVerificare, 'info', 'waste.level.check', 'soldi.fare.verifica') },
+    { key: 'riserve', titolo: t('soldi.g.riserve'), sotto: t('soldi.g.riserveSotto'), voci: ferme(rec.riserve, 'off', 'waste.level.standby', 'soldi.fare.riserva') },
   ]
-  const nFuori = fuori.length + vicini.length
+  const nFuori = anomalie.length + vicini.length
 
   const verdetto = (() => {
     if (!attese.length) return { resto: t('soldi.v.negato') }
@@ -157,37 +131,16 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
       }
     }
     // Con una fonte che non risponde non si puo' dire «niente da recuperare».
-    if (errori.length) return { livello: 'warn', forte: t('soldi.v.nonLetto') }
+    if (mancano.length) return { livello: 'warn', forte: t('soldi.v.nonLetto') }
     return nFuori ? { livello: 'warn', forte: t('soldi.v.soloFuori', { n: nFuori }) } : { livello: 'ok', forte: t('soldi.v.niente') }
   })()
 
   return (
-    <div className="sp-col">
+    <div className="so-col">
       <Verdetto {...verdetto} dettaglio={rec.totale > 0 ? [nFuori ? t('soldi.v.fuori', { n: nFuori }) : null, t('soldi.v.listino')].filter(Boolean).join(' ') : null} />
-      {errori.length > 0 && <div className="ui-readwarn">{t('soldi.errori', { cosa: errori.map((k) => `${t(`soldi.fonte.${k}`)} (${r[k].errore})`).join(', ') })}</div>}
-      {dove.totale > 0 && (
-        <section className="so-dove ui-sezione">
-          <h2>
-            {t('soldi.dove', { usd: usd(dove.totale) })} <small>{t('soldi.doveSotto')}</small>
-          </h2>
-          <div className="so-barra">
-            {dove.primi.map((x) => (
-              <div key={x.nome} style={{ flex: `${x.usd} 1 0` }} title={`${x.nome}: ${usd(x.usd)}`}>
-                <b>{usd(x.usd)}</b>
-                <span>{nomeServizioAws(x.nome)}</span>
-              </div>
-            ))}
-            {dove.altri.quanti > 0 && (
-              <div style={{ flex: `${Math.max(dove.altri.usd, dove.totale * 0.1)} 1 0` }}>
-                <b>{usd(dove.altri.usd)}</b>
-                <span>{t('soldi.altri', { n: dove.altri.quanti })}</span>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      {mancano.length > 0 && <div className="ui-readwarn">{t('soldi.errori', { cosa: mancano.map((e) => `${t(`soldi.fonte.${e.cosa}`)}${e.conto ? ` ${e.conto}` : ''} (${e.errore})`).join(', ') })}</div>}
       {!lette.length && <Attesa />}
-      <Coda gruppi={gruppi} onVai={navigate} t={t} vuoto={pronta && !errori.length ? <p className="ui-note">{t('soldi.vuoto')}</p> : null} />
+      <Coda {...voce} gruppi={gruppi} onVai={navigate} t={t} vuoto={pronta && !mancano.length ? <p className="ui-note">{t('soldi.vuoto')}</p> : null} />
     </div>
   )
 }

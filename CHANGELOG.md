@@ -6,6 +6,16 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **Chi vede Soldi e Accessi lo decide un permesso** (28/12/2026). La sezione `permessi:` del config elenca, per email o
+  per dominio, chi può aprire le due aree. Il server controlla la firma del login di Cloudflare Access e rifiuta i dati
+  con un 403; chi non può vede scritto perché, e la home dice quali aree mancano. Senza la sezione tutti vedono tutto.
+  Sparisce l'interruttore «Sviluppo/DevOps»: nascondeva due voci di menu e partiva su «Sviluppo», quindi chi non lo
+  toccava non sapeva che gli mancava qualcosa. Ora «Adesso» mostra a tutti le stesse cose, e ogni riga dice di chi è.
+- **Dadaguard come app sul telefono** (28/12/2026). Da Safari, «Aggiungi alla schermata Home»: icona del cane, apertura a
+  schermo intero, spazio giusto per notch e bordi, anche in orizzontale. Lo stesso vale per Android e per il computer.
+  Sul telefono «Aggiorna» ora sta nel menu dell'ingranaggio, dove prima mancava. Se la dashboard è dietro un login e la
+  sessione scade, un avviso lo dice e riporta all'accesso, invece di lasciare i dati fermi. Niente notifiche e niente
+  uso senza rete.
 - **I grafici della flotta nella home** (28/12/2026). In cima ad «Adesso» ci sono richieste, errori e tempo di risposta
   dei servizi web nelle ultime 24 ore, con lo stesso mirino e i rilasci segnati sopra. Passando su un picco si leggono
   l'ora, il servizio che ha fatto gli errori e il rilascio di quel momento. Un account non letto è scritto per nome, mai
@@ -36,6 +46,24 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Via la libreria grafica antd** (28/12/2026). Restava in tre pezzi vecchi: i filtri di Servizi, «Connessione agli
+  account» e «Scopri servizi». Ora usano gli stessi componenti del resto. I filtri sono pillole tutte in vista, invece
+  di sette tendine; «Solo problemi» sta con loro e conta nel numero sul bottone «Filtri». Il browser scarica circa
+  500 KB in meno (non compressi) quando si aprono. Tolti anche i testi e gli stili che nessuna pagina usava più.
+- **Le quattro viste di Accessi, rifatte** (28/12/2026). «Da chiudere», «Chi è entrato», «Chi può entrare» e «Mac del
+  team» hanno la stessa forma delle altre pagine: un elenco, prima le cose da sistemare, e accanto la scheda con cosa
+  succede e cosa fare. La vecchia pagina Sicurezza e il pannello del firewall stanno dentro «Da chiudere»; il link
+  `/sicurezza` ci porta. «Chi può entrare» parte dalle persone e mette in cima chi può fare tutto. Al posto della tabella
+  dei Mac, che sul telefono non si leggeva, c'è una riga per Mac con la cosa peggiore. La scelta dell'ambiente compare
+  solo nelle pagine che la usano.
+- **Soldi rifatto: quattro pagine, una domanda per ognuna** (28/12/2026). **Da fare** è l'unica coda, dalla voce più
+  grande. **Spesa** guarda un mese alla volta: si sceglie il mese, si vede giorno per giorno e dove sono andati i soldi.
+  Un acquisto pagato in un giorno solo resta fuori dal grafico, scritto sotto. **Quanto si usa** mette servizi e database
+  in fila, prima chi è al limite, con due settimane di misure. **Limiti** unisce budget, quote AWS e piano gratuito, e un
+  budget vicino per la previsione mostra quella. Gli indirizzi di prima aprono la pagina giusta; i filtri e le viste
+  salvate di Efficienza non ci sono più.
+- **Le statistiche interne di Postgres si vedono di nuovo** (28/12/2026). Tabelle con righe morte, indici mai usati e
+  connessioni ferme su un blocco stanno nella scheda del database, dentro «Quanto si usa».
 - **Tempo, Rilasci e Cron sono una pagina sola** (28/12/2026). I tre indirizzi (`/tempo`, `/deploy`, `/cron`) mostrano lo
   stesso elenco: prima quello che è fallito, poi il resto, una riga per servizio o cron con cosa è successo e i suoi
   segni sulla linea del tempo. Un clic apre un pannello con il motivo, il comando, le ultime volte e i log di quella
@@ -79,6 +107,14 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **«Da chiudere» non è più verde se non ha potuto guardare** (28/12/2026). Con la sessione AWS scaduta o un permesso
+  mancante i controlli di sicurezza fallivano in silenzio, e la pagina diceva «Nessuna porta aperta». Ora dice quali
+  account non si sono letti e perché; `/api/security` li elenca in `unread`. Lo stesso vale per il portale AWS: una
+  sessione scaduta non diventa più «nessuna persona».
+- **«Chi può entrare» dice quando il portale AWS non risponde** (28/12/2026). Se la lettura di Identity Center falliva,
+  una risorsa risultava senza nessuno che potesse arrivarci. Ora la scheda dice che la lettura non è riuscita e perché.
+- **Il link di un accesso apre la voce giusta** (28/12/2026). «Da chiudere» guarda 24 ore ma apriva una pagina ferma a
+  un'ora, dove la voce poteva non esserci.
 - **La linea del tempo di «Tempo» è di nuovo leggibile** (28/12/2026). I segni finivano tutti a sinistra, uno sopra
   l'altro: i grafici della pagina di un servizio usavano gli stessi nomi di classe. Un test ora ferma due fogli di stile
   che definiscono la stessa classe.

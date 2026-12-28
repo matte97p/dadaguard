@@ -1,0 +1,62 @@
+/* I pannelli che si aprono dall'ingranaggio: connessione agli account e «Scopri servizi». */
+.pn-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.pn-lista li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.pn-lista li > .ui-dot {
+  margin-top: 7px;
+}
+.pn-lista b {
+  margin-right: 10px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.pn-lista p,
+.pn-lista small {
+  display: block;
+  margin: 5px 0 0;
+  color: var(--mute);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pn-scelte {
+  display: grid;
+  gap: 12px;
+}
+.pn-scelte label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pn-trovati {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pn-trovati label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.pn-trovati label > span:not(.ui-pill) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pn-trovati small {
+  color: var(--mute);
+}
+.pn-gia {
+  color: var(--mute);
+}

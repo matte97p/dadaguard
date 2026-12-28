@@ -141,6 +141,34 @@ Windows) **e** del browser (`chrome://net-internals/#dns`), oppure prova da un'a
 rete (es. hotspot mobile). Il negative-cache dura al massimo il *minimum* del SOA
 della zona (spesso ~30 min).
 
+## 6. Chi vede Soldi e Accessi (facoltativo)
+
+Access decide chi **entra**. Per riservare a qualcuno le aree **Soldi** (costi, sprechi, uso, limiti) e **Accessi**
+(porte aperte, login, permessi, flotta) aggiungi al config:
+
+```yaml
+permessi:
+  cloudflareAccess:
+    team: acme            # il nome in acme.cloudflareaccess.com
+    aud: 4714c1358e65…    # Access → la tua applicazione → «Application Audience (AUD) Tag»
+  aree:
+    soldi: [anna@example.com]
+    accessi: ["@ops.example.com", anna@example.com]   # un'email, o un dominio intero con la @
+```
+
+- Senza la sezione **tutti vedono tutto**, come prima. Un'area che non nomini resta aperta a tutti; un elenco vuoto la
+  chiude a tutti.
+- Il server controlla la firma del login che Cloudflare aggiunge a ogni richiesta (`Cf-Access-Jwt-Assertion`) e
+  **rifiuta i dati** con un 403, non toglie solo la voce dal menu. Se il login manca, è scaduto o non si riesce a
+  controllare, le aree riservate restano chiuse.
+- Il container deve poter raggiungere `https://<team>.cloudflareaccess.com`, da cui legge le chiavi pubbliche una volta
+  all'ora.
+- Una sezione scritta male (un'area che non esiste, un'email senza `@`) è un **errore all'avvio della lettura del
+  config**: ignorarla lascerebbe aperto quello che credi chiuso.
+- `/api/me` dice a chi lo apre chi è e quali aree vede: è il primo posto da guardare se qualcosa non torna.
+- Quello che **non** copre: lo stato dei servizi, i log, la mappa e i rilasci restano visibili a chiunque entri, e
+  `/metrics` risponde senza login a chi raggiunge il container dalla rete interna, come prima.
+
 ---
 
 ## Spostare o ruotare (cambio dominio/account, token esposto)

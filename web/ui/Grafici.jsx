@@ -373,7 +373,7 @@ export function PiccoliMultipli({ serie: tempo, righe = [], lang, t, aria, ultim
                 {r.etichetta}
               </text>
               <text x={destra} y={top + 13} textAnchor="end" className="ui-multipli-valore">
-                {v == null ? '-' : r.formato(v)}
+                {i == null && r.aRiposo != null ? r.aRiposo : v == null ? '-' : r.formato(v)}
               </text>
               <line x1={m.sx} x2={destra} y1={base + 0.5} y2={base + 0.5} className="ui-base" />
               {r.forma === 'barre'

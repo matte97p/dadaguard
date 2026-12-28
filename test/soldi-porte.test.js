@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { doveVanno, nomeServizioAws, viciniAlTetto, vociRecupero } from '../web/recupero.js'
-import { contaFamiglie, vociPorte } from '../web/porte.js'
+import { nomeServizioAws, vociRecupero } from '../web/recupero.js'
+import { contaFamiglie, vociPorte, zoneWaf } from '../web/porte.js'
 import { rigaLeggibile } from '../web/servizi.js'
 
 const efficienza = {
@@ -25,27 +25,9 @@ test('un account che non ha risposto non aggiunge voci e non rompe le altre', ()
   assert.equal(r.voci.length, 2)
 })
 
-test('dove vanno i soldi: stesso servizio sommato fra i conti, il resto in una voce sola', () => {
-  const costi = {
-    a: { label: 'Alpha', items: [{ service: 'X', amount: 5 }, { service: 'Y', amount: 3 }] },
-    b: { label: 'Beta', items: [{ service: 'X', amount: 5 }, { service: 'Z', amount: 1 }] },
-    c: { label: 'Gamma', error: 'no' },
-  }
-  const d = doveVanno(costi, { quanti: 1 })
-  assert.deepEqual(d.primi, [{ nome: 'X', usd: 10 }])
-  assert.deepEqual(d.altri, { quanti: 2, usd: 4 })
-  assert.equal(d.totale, 14)
-})
-
 test('i nomi di AWS si accorciano come si dicono a voce', () => {
   assert.equal(nomeServizioAws('Amazon Relational Database Service'), 'RDS')
   assert.equal(nomeServizioAws('AWS Lambda'), 'Lambda')
-})
-
-test('vicino al tetto: solo oltre la soglia, dalla percentuale piu\' alta', () => {
-  const quote = { accounts: [{ label: 'Alpha', quotas: [{ name: 'q1', used: 85, limit: 100, pct: 85 }, { name: 'q2', used: 10, limit: 100, pct: 10 }] }] }
-  const freetier = { items: [{ service: 'S', usageType: 'u', used: 95, limit: 100, pct: 95 }] }
-  assert.deepEqual(viciniAlTetto({ quote, freetier }).map((x) => x.nome), ['S', 'q1'])
 })
 
 test('le porte: una coda sola per urgenza, e il traffico fermato e\' da sapere, non un guasto', () => {
@@ -59,6 +41,32 @@ test('le porte: una coda sola per urgenza, e il traffico fermato e\' da sapere, 
   assert.deepEqual(voci.map((v) => [v.nome, v.livello]), [['bucket', 'crit'], ['chiave', 'warn'], ['example.com', 'info']])
   assert.equal(voci[0].to, '/iam?view=resource&account=a1&needle=bucket')
   assert.deepEqual(contaFamiglie(voci), { internet: 1, chiavi: 1, persone: 0, traffico: 1 })
+  // Senza una pagina che dica di piu', niente bottone.
+  assert.equal(voci[1].to, null)
+})
+
+test('un accesso da sistemare porta alla sua voce, con la stessa finestra', () => {
+  const [v] = vociPorte({ accessi: [{ id: 'ssh:mac-a', tipo: 'ssh', livello: 'warn', macchina: 'mac-a', chi: ['anna'], aperte: 1 }], ore: 24 })
+  assert.equal(v.to, '/accessi?ore=24&voce=ssh%3Amac-a')
+})
+
+test('il firewall: osservate e fermate non si sommano, e una zona non letta non e\' una zona pulita', () => {
+  const waf = {
+    hours: 24,
+    zones: [
+      { zone: 'example.com', blocked: 5, logged: 40, hosts: [{ host: 'app.example.com', count: 5 }], rules: [{ ruleId: 'a1', blocking: true, action: 'block', sourceKind: 'custom', count: 5, paths: ['/api'] }, { ruleId: 'b2', blocking: false, action: 'log', sourceKind: 'managed', count: 40 }] },
+      { zone: 'example.org', blocked: 0, logged: 0, rules: [] },
+      { zone: 'example.net', error: 'timeout' },
+      { zone: 'example.edu', noDataset: true },
+    ],
+  }
+  const [v, ...altre] = vociPorte({ waf })
+  assert.equal(altre.length, 0)
+  assert.deepEqual(v.elenchi.map((e) => e.righe.length), [1, 1, 1, 1])
+  assert.equal(v.elenchi[1].righe[0].meta, 'block · 5')
+  assert.equal(v.elenchi[3].righe[0].meta, 'log · 40')
+  assert.deepEqual(zoneWaf(waf), { errori: [{ zona: 'example.net', errore: 'timeout' }], pulite: 1, ignote: ['example.edu'] })
+  assert.deepEqual(zoneWaf(null), { errori: [], pulite: 0, ignote: [] })
 })
 
 test('una riga di log in JSON si riduce a livello e messaggio; il resto passa com\'e\'', () => {
@@ -66,9 +74,4 @@ test('una riga di log in JSON si riduce a livello e messaggio; il resto passa co
   assert.equal(rigaLeggibile('ERROR gia\' leggibile'), 'ERROR gia\' leggibile')
   assert.equal(rigaLeggibile('{rotto'), '{rotto')
   assert.equal(rigaLeggibile('{"durata":3}'), '{"durata":3}')
-})
-
-test('un\'offerta gratuita finita e\' un conto da pagare, mai un guasto', () => {
-  const [x] = viciniAlTetto({ freetier: { items: [{ service: 'S', usageType: 'u', used: 200, limit: 100, pct: 200 }] } })
-  assert.equal(x.livello, 'warn')
 })

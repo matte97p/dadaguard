@@ -1,25 +1,40 @@
 import { useState } from 'react'
 import { ArrowRightOutlined, CloseOutlined } from '@ant-design/icons'
-import { BloccoComando, Drawer, IconaTipo, Pill, Sezione, useSchermoLargo } from '../ui/index.js'
+import { BloccoComando, Drawer, IconaTipo, Pill, Sezione, Sparkline, useSchermoLargo } from '../ui/index.js'
 import './coda.css'
 
 // Quante voci per gruppo prima del bottone: le altre pesano meno, e in fila spingevano sotto i gruppi dopo.
 const QUANTE = 6
 
+const LINEA = { warn: 'warn', crit: 'crit' }
+
 // Una coda di cose da fare con accanto quella aperta: la stessa forma della home (a sinistra cosa c'e',
-// a destra cosa succede e cosa fare), per i posti dove le voci non sono servizi. La usano Soldi e Porte.
+// a destra cosa succede e cosa fare), per i posti dove le voci non sono servizi. La usano Soldi e Accessi.
 //
 // Una voce: { key, livello, etichetta, icona, nome, sotto, cifra, cifraSotto, quota (0-100, la barra
-// sotto la cifra), cosa, perche, fare, comando, risorse: [{ id, meta }], link: { label, to | href } }.
-export default function Coda({ gruppi = [], onVai, vuoto, t = (k) => k }) {
+// accanto alla cifra) o linea (valori: l'andamento al posto della barra), cosa, perche, grafico, fare, comando,
+// elenchi: [{ titolo, righe: [{ id, meta }], mono, nota }], corpo (un nodo, in fondo alla scheda), link: { label,
+// to | href } }. `cifraNeutra`: la cifra non e' il problema della voce, quindi non ne prende il colore.
+//
+// `iniziale` e' la voce da aprire arrivando da un link; `onScelta` la rimanda a chi la tiene nell'indirizzo.
+export default function Coda({ gruppi = [], onVai, vuoto, iniziale = null, onScelta, t = (k) => k }) {
   const largo = useSchermoLargo('(min-width: 1101px)')
-  const [scelta, setScelta] = useState(null)
+  const [scelta, metti] = useState(iniziale)
+  const setScelta = (k) => {
+    metti(k)
+    onScelta?.(k)
+  }
   const [aperti, setAperti] = useState(() => new Set())
   const pieni = gruppi.filter((g) => g.voci.length > 0)
   const voci = pieni.flatMap((g) => g.voci)
   // Sullo schermo largo si parte dalla prima: e' la piu' grave, o quella che vale di piu'.
   const aperta = voci.find((v) => v.key === scelta) ?? (largo ? voci[0] ?? null : null)
   if (!voci.length) return vuoto ?? null
+  // Una voce aperta da un link non resta nascosta dietro a «mostra le altre».
+  const mostrate = (g) => {
+    const n = g.quante ?? QUANTE
+    return aperti.has(g.key) || g.voci.length <= n + 1 || g.voci.findIndex((v) => v.key === scelta) >= n ? g.voci : g.voci.slice(0, n)
+  }
   const scheda = aperta && <Scheda key={aperta.key} v={aperta} onChiudi={largo ? null : () => setScelta(null)} onVai={onVai} t={t} />
   return (
     <div className="cd">
@@ -27,9 +42,9 @@ export default function Coda({ gruppi = [], onVai, vuoto, t = (k) => k }) {
         {pieni.map((g) => (
           <Sezione key={g.key} titolo={g.titolo} sotto={g.sotto}>
             <ul className="cd-lista">
-              {(aperti.has(g.key) || g.voci.length <= QUANTE + 1 ? g.voci : g.voci.slice(0, QUANTE)).map((v) => (
+              {mostrate(g).map((v) => (
                 <li key={v.key}>
-                  <button type="button" className={`cd-voce cd-${v.livello}`} aria-pressed={aperta?.key === v.key} data-voce={v.key} onClick={() => setScelta(v.key)}>
+                  <button type="button" className={`cd-voce cd-${v.livello}${v.cifraNeutra ? ' cd-neutra' : ''}`} aria-pressed={aperta?.key === v.key} data-voce={v.key} onClick={() => setScelta(v.key)}>
                     <IconaTipo tipo={v.icona} livello={v.livello} />
                     <span className="cd-testo">
                       <b>{v.nome}</b>
@@ -37,7 +52,8 @@ export default function Coda({ gruppi = [], onVai, vuoto, t = (k) => k }) {
                     </span>
                     {v.cifra ? (
                       <span className="cd-cifra">
-                        {Number.isFinite(v.quota) && (
+                        {v.linea && <Sparkline valori={v.linea} dominio={v.dominio} livello={(!v.cifraNeutra && LINEA[v.livello]) || 'brand'} larghezza={110} altezza={30} />}
+                        {!v.linea && Number.isFinite(v.quota) && (
                           <i aria-hidden="true">
                             <i style={{ width: `${Math.max(2, Math.min(100, v.quota))}%` }} />
                           </i>
@@ -54,9 +70,9 @@ export default function Coda({ gruppi = [], onVai, vuoto, t = (k) => k }) {
                 </li>
               ))}
             </ul>
-            {!aperti.has(g.key) && g.voci.length > QUANTE + 1 && (
+            {mostrate(g).length < g.voci.length && (
               <button type="button" className="cd-altre" onClick={() => setAperti((p) => new Set(p).add(g.key))}>
-                {g.altre?.(g.voci.slice(QUANTE)) ?? t('caso.altri', { n: g.voci.length - QUANTE })}
+                {g.altre?.(g.voci.slice(mostrate(g).length)) ?? t('caso.altri', { n: g.voci.length - mostrate(g).length })}
               </button>
             )}
           </Sezione>
@@ -74,8 +90,6 @@ export default function Coda({ gruppi = [], onVai, vuoto, t = (k) => k }) {
 }
 
 function Scheda({ v, onChiudi, onVai, t }) {
-  const [tutte, setTutte] = useState(false)
-  const risorse = tutte ? v.risorse ?? [] : (v.risorse ?? []).slice(0, 8)
   return (
     <aside className={`ca ca-${v.livello}`} data-view="scheda-voce" aria-live="polite">
       <header>
@@ -96,7 +110,7 @@ function Scheda({ v, onChiudi, onVai, t }) {
       </header>
       <div className="ca-corpo">
         <section>
-          <h3>{t('svc.cosaSucede')}</h3>
+          {!v.senzaTitolo && <h3>{t('svc.cosaSucede')}</h3>}
           <p className="ca-cosa">{v.cosa}</p>
           {v.perche && <p className="ca-anche">{v.perche}</p>}
         </section>
@@ -107,24 +121,11 @@ function Scheda({ v, onChiudi, onVai, t }) {
             <BloccoComando comando={v.comando} t={t} />
           </section>
         )}
-        {risorse.length > 0 && (
-          <section>
-            <h3>{t('coda.risorse')}</h3>
-            <ul className="cd-risorse">
-              {risorse.map((r) => (
-                <li key={r.id}>
-                  <span className="ui-mono">{r.id}</span>
-                  {r.meta && <small>{r.meta}</small>}
-                </li>
-              ))}
-            </ul>
-            {v.risorse.length > risorse.length && (
-              <button type="button" className="ui-kbd" onClick={() => setTutte(true)}>
-                {t('caso.altri', { n: v.risorse.length - risorse.length })}
-              </button>
-            )}
-          </section>
-        )}
+        {v.grafico}
+        {(v.elenchi ?? []).map((e) => (
+          <Elenco key={e.titolo} {...e} t={t} />
+        ))}
+        {v.corpo}
       </div>
       <footer>
         {v.link?.to && (
@@ -139,5 +140,32 @@ function Scheda({ v, onChiudi, onVai, t }) {
         )}
       </footer>
     </aside>
+  )
+}
+
+const RIGHE = 8
+// Un elenco dentro la scheda, con le prime righe e «mostra le altre». Lo usa anche chi riempie `corpo`.
+export function Elenco({ titolo, righe = [], mono = false, nota = null, t }) {
+  const [tutte, setTutte] = useState(false)
+  if (!righe.length && !nota) return null
+  const visibili = tutte ? righe : righe.slice(0, RIGHE)
+  return (
+    <section>
+      <h3>{titolo}</h3>
+      {nota && <p className="ca-anche">{nota}</p>}
+      <ul className="cd-risorse">
+        {visibili.map((r) => (
+          <li key={r.key ?? r.id}>
+            <span className={mono ? 'ui-mono' : undefined}>{r.id}</span>
+            {r.meta && <small>{r.meta}</small>}
+          </li>
+        ))}
+      </ul>
+      {righe.length > visibili.length && (
+        <button type="button" className="ui-kbd" onClick={() => setTutte(true)}>
+          {t('caso.altri', { n: righe.length - visibili.length })}
+        </button>
+      )}
+    </section>
   )
 }

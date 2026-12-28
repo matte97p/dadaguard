@@ -39,31 +39,6 @@ export const ordinaDatabase = (database = []) =>
 export const ordinaSsh = (ssh = []) =>
   [...ssh].sort((a, b) => primaIProblemi(problemaSsh)(a, b) || perData('ultima')(a, b))
 
-// Il filtro della tabella mostrata: «solo da guardare» più la ricerca. La ricerca guarda i campi che
-// la vista dichiara, non tutta la riga: cercare «prod» non deve pescare un timestamp che contiene
-// quelle lettere, e soprattutto non deve pescare campi che in tabella non si vedono.
-export function filtraRighe(righe = [], { problema, cerca, query = '', soloProblemi = false } = {}) {
-  const cercato = String(query ?? '').trim().toLowerCase()
-  return righe.filter(
-    (r) =>
-      (!soloProblemi || !problema || problema(r)) &&
-      (!cercato || !cerca || cerca(r).some((v) => String(v ?? '').toLowerCase().includes(cercato))),
-  )
-}
-
-// Quanto è durata la raffica di login fallite di una persona: `null` quando non ce n'è o quando il
-// server non manda i due istanti (heartbeat di una versione precedente).
-//
-// ⚠️ È la differenza fra «una persona ha sbagliato password» e «da nove minuti nessuno entra»: tre
-// fallite in due minuti e tre in ventiquattro ore sono due guasti diversi, e il conteggio da solo le
-// racconta identiche. Con una sola fallita la durata non esiste (non è zero: non c'è).
-export function durataFallite(p) {
-  if (!p?.primaFallita || !p?.ultimaFallita) return null
-  if ((p.loginFallite ?? 0) < 2) return null
-  const d = p.ultimaFallita - p.primaFallita
-  return d > 0 ? d : null
-}
-
 // Il link «vai a vedere in Teleport» per una riga. Il MODELLO arriva dalla config, come `sshCommand`:
 // qui non sta l'URL di nessuno, e senza modello il link non c'è (invece di portare a una pagina che
 // su questa installazione non esiste). Il valore si scappa, perché finisce in una query string.
@@ -212,16 +187,6 @@ export function proprietariMacchine(heartbeat = {}) {
   return fuori
 }
 
-// I campi di una voce su cui si cerca: le persone, il motivo, la macchina, il database.
-export const cercaVoce = (v) => [
-  ...(v.chi ?? []),
-  v.motivo,
-  v.macchina,
-  v.db,
-  v.servizio,
-  ...(v.negati ?? []).flatMap((n) => [n.dbUser, n.nome, n.servizio]),
-]
-
 // Tutto il resto, cioe' quello che e' in ordine: le persone senza problemi, i database senza
 // scritture in produzione, le macchine senza sessioni aperte. Sta chiuso sotto una riga sola, perche'
 // una riga sana non deve pesare quanto una rotta.
@@ -239,23 +204,22 @@ export function inOrdine(audit = {}, voci = []) {
 // I link di PRIMA, che restano validi come indirizzo: le viste della pagina vecchia (`?vista=persone`,
 // `?vista=database`, …) e quelli dei messaggi Slack gia' nel canale. Un link rotto lo scopre chi lo
 // riceve, non chi lo ha mandato. Ognuna porta dove sta oggi la stessa domanda:
-//   · le login e le sessioni → la voce dell'elenco con quell'ancora;
-//   · la mappa → la sezione «chi ha cosa», aperta;
-//   · il dev-env → la pagina Flotta, che e' dove i Mac stanno ora.
+//   · le login, le sessioni e le scritture → la prima voce dell'elenco di quel tipo (`ancora`);
+//   · la mappa «chi ha cosa» → la pagina «Chi puo' entrare»;
+//   · il dev-env → la pagina dei Mac.
 // L'ancora dell'URL (`#scritture`, il link nuovo) vince sulla vista.
 export const VISTE_VECCHIE = Object.freeze({
   chi: 'login',
   persone: 'login',
   ssh: 'ssh',
   database: 'scritture',
-  chiHaCosa: 'chiHaCosa',
-  mappa: 'chiHaCosa',
-  team: 'chiHaCosa',
 })
+const ALTRE_PAGINE = Object.freeze({ devEnv: '/flotta', chiHaCosa: '/iam', mappa: '/iam', team: '/iam' })
 
 export function destinazioneVista(vista, hash = '') {
-  if (vista === 'devEnv') return { flotta: '/flotta' }
   const ancora = String(hash ?? '').replace(/^#/, '')
+  const pagina = ALTRE_PAGINE[ancora] ?? (ancora ? null : ALTRE_PAGINE[vista])
+  if (pagina) return { pagina }
   if (ancora) return { ancora }
   return VISTE_VECCHIE[vista] ? { ancora: VISTE_VECCHIE[vista] } : {}
 }

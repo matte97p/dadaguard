@@ -5,6 +5,7 @@ import {
   HomeOutlined,
   LockOutlined,
   MoonOutlined,
+  ReloadOutlined,
   SearchOutlined,
   SettingOutlined,
   SunOutlined,
@@ -35,8 +36,7 @@ export default function Testata({
   aggiornato,
   inCorso,
   onAggiorna,
-  ruolo,
-  onRuolo,
+  email,
   dark,
   onDark,
   lang,
@@ -78,8 +78,7 @@ export default function Testata({
           <span>{t('shell.cerca')}</span>
           <kbd>⌘K</kbd>
         </button>
-        <Ruolo ruolo={ruolo} onRuolo={onRuolo} t={t} />
-        <Preferenze {...{ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, azioni, t }} />
+        <Preferenze {...{ email, dark, onDark, lang, onLang, salute, onSalute, onAggiorna, azioni, t }} />
       </div>
       <div className="ui-viste">
         <nav ref={voci} className="ui-viste-voci" aria-label={aperto ? t(`posto.${aperto.key}`) : undefined}>
@@ -90,39 +89,29 @@ export default function Testata({
             </button>
           ))}
         </nav>
-        <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
-          <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
-            <Dot livello={ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')} />
-            {t('shell.tutti')}
-          </button>
-          {ambienti.map((a) => (
-            <button key={a.key} type="button" className="ui-env" aria-pressed={ambiente === a.key} onClick={() => onAmbiente(a.key)}>
-              <Dot livello={a.livello} />
-              {a.label}
+        {/* Una pillola che non cambia la pagina e' una bugia: dove l'ambiente non conta, non c'e'. */}
+        {onAmbiente && (
+          <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
+            <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
+              <Dot livello={ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')} />
+              {t('shell.tutti')}
             </button>
-          ))}
-        </div>
+            {ambienti.map((a) => (
+              <button key={a.key} type="button" className="ui-env" aria-pressed={ambiente === a.key} onClick={() => onAmbiente(a.key)}>
+                <Dot livello={a.livello} />
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
         <Freschezza aggiornato={aggiornato} inCorso={inCorso} onAggiorna={onAggiorna} t={t} />
       </div>
     </header>
   )
 }
 
-function Ruolo({ ruolo, onRuolo, t }) {
-  return (
-    <div className="ui-seg ui-ruolo" role="group" aria-label={t('shell.chiSei')}>
-      {['dev', 'ops'].map((r) => (
-        <button key={r} type="button" data-ruolo={r} aria-pressed={ruolo === r} onClick={() => onRuolo(r)}>
-          {t(`shell.ruolo.${r}`)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 // Quello che si tocca una volta e poi basta: tema, lingua, connessione agli account, azioni locali.
-// Sul telefono ci finisce anche il ruolo, che nella barra non ci sta.
-function Preferenze({ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalute, azioni, t }) {
+function Preferenze({ email, dark, onDark, lang, onLang, salute, onSalute, onAggiorna, azioni, t }) {
   const [aperto, setAperto] = useState(false)
   const ref = useRef(null)
   useEffect(() => {
@@ -148,7 +137,11 @@ function Preferenze({ ruolo, onRuolo, dark, onDark, lang, onLang, salute, onSalu
       </button>
       {aperto && (
         <div className="ui-pref-menu">
-          <Ruolo ruolo={ruolo} onRuolo={onRuolo} t={t} />
+          {email && <p className="ui-pref-io">{email}</p>}
+          <button type="button" className="ui-pref-aggiorna" onClick={chiudiE(onAggiorna)}>
+            <ReloadOutlined />
+            {t('btn.refresh')}
+          </button>
           <button type="button" onClick={chiudiE(onDark)}>
             {dark ? <SunOutlined /> : <MoonOutlined />}
             {dark ? t('btn.themeLight') : t('btn.themeDark')}

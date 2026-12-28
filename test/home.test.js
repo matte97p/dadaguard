@@ -11,14 +11,10 @@ const { makeT } = await import(`data:text/javascript,${encodeURIComponent(readFi
 const conto = { key: 'prod', label: 'Production' }
 const giu = (name, type = 'ecs') => ({ name, type, account: conto, overall: 'down', livello: 'crit', resourceId: name, cause: 'liveness', checks: { liveness: { livello: 'crit', summary: 'HTTP 503' } } })
 
-test('le cose da sistemare: chi sviluppa ha le sue in fila e le altre contate a parte', () => {
-  const dati = { services: [giu('shop-api'), giu('shop-db', 'rds')], t: makeT('it') }
-  const dev = casiDellaHome({ ...dati, ruolo: 'dev' })
-  const ops = casiDellaHome({ ...dati, ruolo: 'ops' })
-  assert.equal(ops.gruppi.rotti.length, 2)
-  assert.equal(ops.altrui.length, 0)
-  assert.equal(dev.tutti.length, 2, 'nessuna cosa sparisce cambiando mestiere')
-  assert.equal(dev.gruppi.rotti.length + dev.altrui.length, 2)
+test('le cose da sistemare: tutte in fila per tutti, e ognuna dice di chi e\'', () => {
+  const { gruppi, tutti } = casiDellaHome({ services: [giu('shop-api'), { ...giu('shop-lb', 'alb'), owner: 'ops' }], t: makeT('it') })
+  assert.equal(gruppi.rotti.length, 2)
+  assert.deepEqual(tutti.map((c) => c.righe[0].owner).sort(), ['dev', 'ops'])
 })
 
 test('le cose da sistemare seguono il filtro degli ambienti e reggono le fonti che mancano', () => {
