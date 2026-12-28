@@ -13,11 +13,8 @@ import {
   versioneNota,
 } from '../shared/devEnv.js'
 import {
-  cercaVoce,
   daSistemare,
   destinazioneVista,
-  durataFallite,
-  filtraRighe,
   inOrdine,
   linkAudit,
   ordinaDatabase,
@@ -191,37 +188,6 @@ test('ordina*: non modificano l elenco che ricevono', () => {
   assert.deepEqual(persone.map((p) => p.utente), ['a', 'b'])
 })
 
-test('filtraRighe: la ricerca guarda solo i campi che la vista dichiara', () => {
-  const righe = [
-    { utente: 'alex', motivo: null, segreto: 'sam' },
-    { utente: 'sam', motivo: 'MFA required', segreto: null },
-  ]
-  const cerca = (r) => [r.utente, r.motivo]
-  assert.deepEqual(filtraRighe(righe, { cerca, query: 'sam' }).map((r) => r.utente), ['sam'])
-  assert.deepEqual(filtraRighe(righe, { cerca, query: 'mfa' }).map((r) => r.utente), ['sam'])
-  assert.deepEqual(filtraRighe(righe, { cerca, query: '  ' }).length, 2)
-})
-
-test('filtraRighe: «solo da guardare» e la ricerca si sommano', () => {
-  const righe = [
-    { utente: 'alex', loginFallite: 0 },
-    { utente: 'sam', loginFallite: 3 },
-    { utente: 'noa', loginFallite: 1 },
-  ]
-  const opts = { problema: problemaPersona, cerca: (r) => [r.utente] }
-  assert.deepEqual(filtraRighe(righe, { ...opts, soloProblemi: true }).map((r) => r.utente), ['sam', 'noa'])
-  assert.deepEqual(filtraRighe(righe, { ...opts, soloProblemi: true, query: 'no' }).map((r) => r.utente), ['noa'])
-})
-
-test('durataFallite: tre fallite in due minuti e tre in un giorno non sono lo stesso guasto', () => {
-  assert.equal(durataFallite({ loginFallite: 3, primaFallita: 1000, ultimaFallita: 121_000 }), 120_000)
-  // Una sola fallita non ha una durata: non e' zero, non c'e'.
-  assert.equal(durataFallite({ loginFallite: 1, primaFallita: 1000, ultimaFallita: 1000 }), null)
-  // Server di una versione precedente: i due istanti non arrivano, e non si inventa una durata.
-  assert.equal(durataFallite({ loginFallite: 4 }), null)
-  assert.equal(durataFallite(null), null)
-})
-
 test('linkAudit: senza modello nella config il link non c e, e il valore si scappa', () => {
   assert.equal(linkAudit(null, 'utente', 'alex'), null)
   assert.equal(linkAudit('https://x/audit?u={utente}', 'utente', null), null)
@@ -375,24 +341,15 @@ test('inOrdine: chi e gia nominato nell elenco non e anche «in ordine» una rig
   assert.deepEqual(r.ssh.map((m) => m.macchina), ['a'])
 })
 
-test('cercaVoce: la ricerca trova una voce per persona, motivo, macchina o utente del database', () => {
-  const voci = daSistemare({
-    persone: [{ utente: 'rin', sessioniDbNegate: 1, negati: [{ dbUser: 'dev_readwrite', nome: 'orders', servizio: 'orders-db', quante: 1 }] }],
-    ssh: [{ macchina: 'mac-di-noa', chi: ['rin'], aperte: 1 }],
-  })
-  assert.equal(filtraRighe(voci, { cerca: cercaVoce, query: 'readwrite' }).length, 1)
-  assert.equal(filtraRighe(voci, { cerca: cercaVoce, query: 'mac-di' }).length, 1)
-  assert.equal(filtraRighe(voci, { cerca: cercaVoce, query: 'rin' }).length, 2)
-})
-
 test('destinazioneVista: i link di prima portano dove sta oggi la stessa domanda', () => {
-  assert.deepEqual(destinazioneVista('devEnv'), { flotta: '/flotta' })
+  assert.deepEqual(destinazioneVista('devEnv'), { pagina: '/flotta' })
   assert.deepEqual(destinazioneVista('database'), { ancora: 'scritture' })
   assert.deepEqual(destinazioneVista('persone'), { ancora: 'login' })
   assert.deepEqual(destinazioneVista('chi'), { ancora: 'login' })
   assert.deepEqual(destinazioneVista('ssh'), { ancora: 'ssh' })
-  assert.deepEqual(destinazioneVista('mappa'), { ancora: 'chiHaCosa' })
-  assert.deepEqual(destinazioneVista('team'), { ancora: 'chiHaCosa' })
+  assert.deepEqual(destinazioneVista('mappa'), { pagina: '/iam' })
+  assert.deepEqual(destinazioneVista('team'), { pagina: '/iam' })
+  assert.deepEqual(destinazioneVista(null, '#chiHaCosa'), { pagina: '/iam' })
   // L'ancora del link nuovo vince, e una vista che non esiste non porta da nessuna parte.
   assert.deepEqual(destinazioneVista('persone', '#scritture'), { ancora: 'scritture' })
   assert.deepEqual(destinazioneVista('inventata'), {})

@@ -190,7 +190,7 @@ function wafSignals(waf, t) {
       title: z.zone,
       detail: [t('now.wafBlocked', { n: z.blocked.toLocaleString() }), top?.paths?.length ? top.paths.join(' · ') : null].filter(Boolean).join(': '),
       when: null, // aggregato sulla finestra: non c'è un istante da mostrare
-      to: '/sicurezza',
+      to: '/porte?di=traffico',
       accountKey: 'cloudflare',
       accountLabel: 'Cloudflare',
     })

@@ -287,6 +287,9 @@
   gap: 2px;
   margin-left: auto;
 }
+.ui-viste-voci + .ui-fresh {
+  margin-left: auto;
+}
 .ui-env {
   border: 0;
   background: transparent;
@@ -2000,21 +2003,20 @@
 .ui-card h4 > span::first-letter {
   text-transform: uppercase;
 }
-/* Il firewall: le due cifre a sinistra, le regole a destra finche' c'e' posto. */
-.waf-zona {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 32px;
-}
-.waf-cifre {
-  flex: 1 1 240px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.waf-zona > .ui-lista {
-  flex: 999 1 420px;
+/* Campo di testo o select: stesso bordo e stessa altezza delle schede. */
+.ui-campo {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
   min-width: 0;
+}
+.ui-campo:focus {
+  outline: 2px solid var(--brand-soft);
+  border-color: var(--brand);
 }
 
 /* Col dito: niente sotto i 40px, o si preme quello accanto. */

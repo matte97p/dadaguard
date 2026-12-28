@@ -46,6 +46,12 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Le quattro viste di Accessi, rifatte** (28/12/2026). «Da chiudere», «Chi è entrato», «Chi può entrare» e «Mac del
+  team» hanno la stessa forma delle altre pagine: un elenco, prima le cose da sistemare, e accanto la scheda con cosa
+  succede e cosa fare. La vecchia pagina Sicurezza e il pannello del firewall stanno dentro «Da chiudere»; il link
+  `/sicurezza` ci porta. «Chi può entrare» parte dalle persone e mette in cima chi può fare tutto. Al posto della tabella
+  dei Mac, che sul telefono non si leggeva, c'è una riga per Mac con la cosa peggiore. La scelta dell'ambiente compare
+  solo nelle pagine che la usano.
 - **Soldi rifatto: quattro pagine, una domanda per ognuna** (28/12/2026). **Da fare** è l'unica coda, dalla voce più
   grande. **Spesa** guarda un mese alla volta: si sceglie il mese, si vede giorno per giorno e dove sono andati i soldi.
   Un acquisto pagato in un giorno solo resta fuori dal grafico, scritto sotto. **Quanto si usa** mette servizi e database
@@ -97,6 +103,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **«Chi può entrare» dice quando il portale AWS non risponde** (28/12/2026). Se la lettura di Identity Center falliva,
+  una risorsa risultava senza nessuno che potesse arrivarci. Ora la scheda dice che la lettura non è riuscita e perché.
+- **Il link di un accesso apre la voce giusta** (28/12/2026). «Da chiudere» guarda 24 ore ma apriva una pagina ferma a
+  un'ora, dove la voce poteva non esserci.
 - **La linea del tempo di «Tempo» è di nuovo leggibile** (28/12/2026). I segni finivano tutti a sinistra, uno sopra
   l'altro: i grafici della pagina di un servizio usavano gli stessi nomi di classe. Un test ora ferma due fogli di stile
   che definiscono la stessa classe.

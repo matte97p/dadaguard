@@ -4,11 +4,12 @@
 // risponde a una domanda sola, e le pagine di prima sono le sue viste:
 //   Adesso   cosa c'e' da sistemare?          Mappa   cosa ho, e chi dipende da chi?
 //   Tempo    cosa e' successo, e quando?      Soldi   quanto costa, e cosa si recupera?
-//   Accessi  quali porte sono aperte?
+//   Accessi  quali porte sono aperte, e chi ci passa?
 //
 // Gli indirizzi delle pagine non cambiano: i link salvati e quelli mandati in Slack funzionano. Ogni
 // vista dichiara `surfaces`, le superfici lato server che servono per mostrarla. Vuoto = sempre
 // visibile; piu' di una = basta che UNA sia concessa, con le schede negate nascoste (`tabs`).
+// `senzaAmbienti`: la vista non si divide per ambiente, e la testata non ne offre la scelta.
 
 export const POSTI = [
   {
@@ -35,22 +36,21 @@ export const POSTI = [
   {
     key: 'soldi',
     viste: [
-      { to: '/soldi', key: 'soldi', surfaces: ['costs', 'waste', 'efficiency', 'quotas', 'freetier'] },
-      { to: '/spesa', key: 'spend', surfaces: ['costs'] },
+      { to: '/soldi', key: 'soldi', senzaAmbienti: true, surfaces: ['costs', 'waste', 'efficiency', 'quotas', 'freetier'] },
+      { to: '/spesa', key: 'spend', senzaAmbienti: true, surfaces: ['costs'] },
       { to: '/efficienza', key: 'efficiency', surfaces: ['efficiency'] },
-      { to: '/limiti', key: 'limits', surfaces: ['costs', 'quotas', 'freetier'] },
+      { to: '/limiti', key: 'limits', senzaAmbienti: true, surfaces: ['costs', 'quotas', 'freetier'] },
     ],
   },
   {
     key: 'accessi',
     viste: [
       { to: '/porte', key: 'porte', surfaces: [] },
-      { to: '/sicurezza', key: 'security', surfaces: ['security'] },
       // Sempre visibili: la pagina dice da se' se manca la sezione `teleport:` della config, e
       // nascondere la voce farebbe sembrare che non esista.
-      { to: '/accessi', key: 'login', surfaces: [] },
+      { to: '/accessi', key: 'login', senzaAmbienti: true, surfaces: [] },
       { to: '/iam', key: 'iam', surfaces: ['iam'] },
-      { to: '/flotta', key: 'flotta', surfaces: [] },
+      { to: '/flotta', key: 'flotta', senzaAmbienti: true, surfaces: [] },
     ],
   },
 ]

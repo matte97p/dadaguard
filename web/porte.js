@@ -2,7 +2,8 @@
 // pagina Porte e lo provano i test.
 //
 // Prima la risposta stava in tre pagine (Sicurezza, Accessi, Ruoli IAM) e bisognava sapere in quale
-// guardare. Qui e' una coda sola, divisa per QUANDO e non per strumento: oggi, presto, da sapere.
+// guardare. Qui e' una coda sola, divisa per QUANDO e non per strumento: oggi, presto, da sapere. Dal 28/12/2026
+// la pagina Sicurezza non c'e' piu': era lo stesso elenco un'altra volta, e il firewall sta nella sua scheda.
 import { fraseAccesso } from './accessi.js'
 
 const LIVELLO = { high: 'crit', medium: 'warn', low: 'info', info: 'info' }
@@ -33,8 +34,39 @@ export const linkIam = (l) => {
   return `/iam?${p}`
 }
 
-// `findings` da /api/security, `accessi` = le voci di daSistemare(), `waf` da /api/waf.
-export function vociPorte({ findings = [], accessi = [], waf = null, accountFilter = [], t = (k) => k } = {}) {
+// Il link alla stessa voce in «Chi e' entrato», con la stessa finestra: li' si parte da un'ora, e una voce di
+// stamattina non ci sarebbe.
+export const linkAccesso = (v, ore) => `/accessi?${new URLSearchParams({ ore, voce: v.id })}`
+
+const regolaBreve = (r, t) => [t(`waf.source.${r.sourceKind ?? 'other'}`), r.ruleId ? (r.ruleId.length > 12 ? `${r.ruleId.slice(0, 12)}…` : r.ruleId) : null].filter(Boolean).join(' · ')
+
+// Quello che il firewall ha fatto su una zona. Le richieste osservate (`log`) sono PASSATE: stanno in un elenco a
+// parte e non si sommano mai a quelle fermate.
+function elenchiWaf(z, t) {
+  const fermano = (z.rules ?? []).filter((r) => r.blocking)
+  const osservano = (z.rules ?? []).filter((r) => !r.blocking)
+  const riga = (r, i) => ({ key: `${r.ruleId}:${r.action}:${i}`, id: regolaBreve(r, t), meta: `${r.action} · ${(r.count ?? 0).toLocaleString()}` })
+  return [
+    { titolo: t('porte.waf.percorsi'), mono: true, righe: fermano.flatMap((r, i) => (r.paths ?? []).map((p) => ({ key: `${i}:${p}`, id: p, meta: r.action }))) },
+    { titolo: t('porte.waf.regole'), righe: fermano.map(riga) },
+    { titolo: t('porte.waf.siti'), mono: true, righe: (z.hosts ?? []).map((h) => ({ id: h.host, meta: (h.count ?? 0).toLocaleString() })) },
+    z.logged > 0 && { titolo: t('porte.waf.osservate'), nota: t('porte.waf.osservateNota', { n: z.logged.toLocaleString() }), righe: osservano.map(riga) },
+  ].filter(Boolean)
+}
+
+// Le zone che non diventano una voce: quelle non lette, quelle senza blocchi e quelle di cui Cloudflare non dice
+// niente. «Non lo so» e «non e' successo» restano due cose diverse.
+export function zoneWaf(waf) {
+  const zone = waf?.zones ?? []
+  return {
+    errori: zone.filter((z) => z.error && !z.noDataset).map((z) => ({ zona: z.zone, errore: z.error })),
+    pulite: zone.filter((z) => !z.error && !z.noDataset && !(z.blocked > 0)).length,
+    ignote: zone.filter((z) => z.noDataset).map((z) => z.zone),
+  }
+}
+
+// `findings` da /api/security, `accessi` = le voci di daSistemare() sulle ultime `ore`, `waf` da /api/waf.
+export function vociPorte({ findings = [], accessi = [], ore = 24, waf = null, accountFilter = [], t = (k) => k } = {}) {
   const passa = (k) => k == null || !accountFilter?.length || accountFilter.includes(k)
   const voci = []
   findings.filter((f) => passa(f.account)).forEach((f, i) => {
@@ -49,8 +81,7 @@ export function vociPorte({ findings = [], accessi = [], waf = null, accountFilt
       cosa: frasePorta(f, t),
       perche: f.codice === 'sgOpen' ? null : t(`porte.perche.${f.category}`),
       fare: f.severity === 'info' ? null : t(`porte.fare.${f.category}`),
-      to: f.link ? linkIam(f.link) : '/sicurezza',
-      linkIam: Boolean(f.link),
+      to: f.link ? linkIam(f.link) : null,
     })
   })
   for (const v of accessi) {
@@ -66,14 +97,13 @@ export function vociPorte({ findings = [], accessi = [], waf = null, accountFilt
       perche,
       fare: t(`porte.fare.${v.tipo}`),
       quando: v.ultima ?? null,
-      to: `/accessi#${v.ancora}`,
+      to: linkAccesso(v, ore),
     })
   }
   // Traffico fermato: non e' una porta aperta, e' una porta chiusa che puo' fermare chi doveva passare.
   // Sta fra le cose da sapere, coi percorsi colpiti, che sono quello che dice se il blocco e' sbagliato.
   for (const z of waf?.zones ?? []) {
-    if (z.error || !(z.blocked > 0)) continue
-    const regole = (z.rules ?? []).filter((r) => r.blocking)
+    if (z.error || z.noDataset || !(z.blocked > 0)) continue
     voci.push({
       key: `waf:${z.zoneId ?? z.zone}`,
       famiglia: 'traffico',
@@ -83,8 +113,8 @@ export function vociPorte({ findings = [], accessi = [], waf = null, accountFilt
       sotto: t('porte.waf.sotto', { n: z.blocked.toLocaleString(), h: waf.hours }),
       cosa: t('porte.waf.cosa', { n: z.blocked.toLocaleString(), h: waf.hours }),
       perche: t('porte.waf.perche'),
-      elenchi: [{ titolo: t('coda.risorse'), righe: regole.flatMap((r) => (r.paths ?? []).map((p) => ({ id: p, meta: r.action }))), mono: true }],
-      to: '/sicurezza',
+      elenchi: elenchiWaf(z, t),
+      to: null,
     })
   }
   return voci.sort((a, b) => (RANGO[a.livello] ?? 9) - (RANGO[b.livello] ?? 9))

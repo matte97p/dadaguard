@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nomeServizioAws, vociRecupero } from '../web/recupero.js'
-import { contaFamiglie, vociPorte } from '../web/porte.js'
+import { contaFamiglie, vociPorte, zoneWaf } from '../web/porte.js'
 import { rigaLeggibile } from '../web/servizi.js'
 
 const efficienza = {
@@ -41,6 +41,32 @@ test('le porte: una coda sola per urgenza, e il traffico fermato e\' da sapere, 
   assert.deepEqual(voci.map((v) => [v.nome, v.livello]), [['bucket', 'crit'], ['chiave', 'warn'], ['example.com', 'info']])
   assert.equal(voci[0].to, '/iam?view=resource&account=a1&needle=bucket')
   assert.deepEqual(contaFamiglie(voci), { internet: 1, chiavi: 1, persone: 0, traffico: 1 })
+  // Senza una pagina che dica di piu', niente bottone.
+  assert.equal(voci[1].to, null)
+})
+
+test('un accesso da sistemare porta alla sua voce, con la stessa finestra', () => {
+  const [v] = vociPorte({ accessi: [{ id: 'ssh:mac-a', tipo: 'ssh', livello: 'warn', macchina: 'mac-a', chi: ['anna'], aperte: 1 }], ore: 24 })
+  assert.equal(v.to, '/accessi?ore=24&voce=ssh%3Amac-a')
+})
+
+test('il firewall: osservate e fermate non si sommano, e una zona non letta non e\' una zona pulita', () => {
+  const waf = {
+    hours: 24,
+    zones: [
+      { zone: 'example.com', blocked: 5, logged: 40, hosts: [{ host: 'app.example.com', count: 5 }], rules: [{ ruleId: 'a1', blocking: true, action: 'block', sourceKind: 'custom', count: 5, paths: ['/api'] }, { ruleId: 'b2', blocking: false, action: 'log', sourceKind: 'managed', count: 40 }] },
+      { zone: 'example.org', blocked: 0, logged: 0, rules: [] },
+      { zone: 'example.net', error: 'timeout' },
+      { zone: 'example.edu', noDataset: true },
+    ],
+  }
+  const [v, ...altre] = vociPorte({ waf })
+  assert.equal(altre.length, 0)
+  assert.deepEqual(v.elenchi.map((e) => e.righe.length), [1, 1, 1, 1])
+  assert.equal(v.elenchi[1].righe[0].meta, 'block · 5')
+  assert.equal(v.elenchi[3].righe[0].meta, 'log · 40')
+  assert.deepEqual(zoneWaf(waf), { errori: [{ zona: 'example.net', errore: 'timeout' }], pulite: 1, ignote: ['example.edu'] })
+  assert.deepEqual(zoneWaf(null), { errori: [], pulite: 0, ignote: [] })
 })
 
 test('una riga di log in JSON si riduce a livello e messaggio; il resto passa com\'e\'', () => {

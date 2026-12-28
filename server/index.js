@@ -1048,9 +1048,13 @@ app.get('/api/iam/access', async (req, res) => {
     const { accounts } = await resolveServices()
     const [byPolicy, viaSso] = await Promise.all([
       accessToResource(accounts, req.query.account, req.query.needle),
-      ssoAccessToResource(accounts, req.query.needle).catch(() => []),
+      ssoAccessToResource(accounts, req.query.needle).then(
+        (voci) => ({ voci }),
+        // Il portale non letto non e' «nessuno ci arriva»: la pagina lo deve poter dire.
+        (err) => ({ voci: [], errore: err.message }),
+      ),
     ])
-    res.json({ needle: byPolicy.needle, matches: byPolicy.matches, ssoMatches: viaSso })
+    res.json({ needle: byPolicy.needle, matches: byPolicy.matches, ssoMatches: viaSso.voci, ssoErrore: viaSso.errore ?? null })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

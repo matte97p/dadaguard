@@ -9,7 +9,6 @@ import { elencoMappa, nodiMappa, sceltaIniziale, vicini } from '../mappa.js'
 import { rischi } from '../topoImpact.js'
 import { raggruppaLetture, serviziNonLetti } from '../../shared/letture.js'
 import '../components/mappa.css'
-import './ops.css'
 
 const QUANTI = 30
 

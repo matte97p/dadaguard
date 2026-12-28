@@ -1,0 +1,102 @@
+/* La scheda di un Mac: gli altri problemi, le barre di memoria e i dettagli chiusi. */
+.mc-problemi {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+}
+.mc-problemi li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.mc-problemi li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mc-problemi li > div > span {
+  color: var(--mute);
+}
+.mc-problemi b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mc-passo {
+  color: var(--mute);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mc-riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: baseline;
+  padding: 5px 0;
+  font-size: 13.5px;
+}
+.mc-riga > .ui-mono {
+  overflow-wrap: anywhere;
+}
+.mc-valore {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mc-valore small {
+  color: var(--mute);
+  margin-left: 8px;
+  font-size: 13.5px;
+}
+.mc-barra {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--off-soft);
+  overflow: hidden;
+}
+.mc-barra i {
+  display: block;
+  flex: none;
+  min-width: 4px;
+  background: var(--chart-neutro);
+}
+.mc-barra i.mc-pesante {
+  background: var(--warn-pieno);
+}
+.mc-dettagli > summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 650;
+  font-size: 14px;
+}
+.mc-dettagli[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mc-dettagli dl {
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.mc-dettagli dl div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 10px;
+}
+.mc-dettagli dt {
+  color: var(--mute);
+}
+.mc-dettagli dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

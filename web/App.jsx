@@ -28,14 +28,13 @@ const IamPage = pigra(() => import('./pages/IamPage.jsx'))
 const AccessiPage = pigra(() => import('./pages/AccessiPage.jsx'))
 const FlottaPage = pigra(() => import('./pages/FlottaPage.jsx'))
 const UsoPage = pigra(() => import('./pages/UsoPage.jsx'))
-const SecurityPage = pigra(() => import('./pages/SecurityPage.jsx'))
 const TempoPage = pigra(() => import('./pages/TempoPage.jsx'))
 const SoldiPage = pigra(() => import('./pages/SoldiPage.jsx'))
 const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, UsoPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, SpendPage, LimitsPage, MappaPage, IamPage, AccessiPage, FlottaPage, UsoPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -56,6 +55,8 @@ const REDIRECTS = {
   '/esecuzioni': '/cron',
   // La pagina Tempi e' diventata la vista «Andamento» della pagina Deploy.
   '/tempi': '/deploy?vista=andamento',
+  // La pagina Sicurezza ripeteva l'elenco di «Da chiudere».
+  '/sicurezza': '/porte',
 }
 
 // Il redirect tiene la query del link vecchio (`/esecuzioni?cron=x` deve aprire quel cron, non
@@ -155,7 +156,7 @@ export default function App() {
   // #aws-deploy, che dicono gia' di quale ambiente parlano. Senza, il link atterrava sul servizio nei
   // due account insieme e la meta' della pagina non c'entrava niente col messaggio.
   //
-  // ⚠️ Non su `/iam`: li' `account` e' gia' un parametro SUO (lo scrive SecurityPage per aprire un
+  // ⚠️ Non su `/iam`: li' `account` e' gia' un parametro SUO (lo scrive PortePage per aprire un
   // ruolo preciso), e quella pagina non mostra la barra dei filtri, quindi il filtro globale si
   // accenderebbe invisibile e si scoprirebbe pagine dopo, con la flotta tagliata a un account che
   // nessuno ha scelto.
@@ -659,7 +660,7 @@ export default function App() {
           ambienti={listaAmbienti}
           ambiente={ambienteAttivo}
           parziale={ambienteParziale && ambienteAttivo == null}
-          onAmbiente={scegliAmbiente}
+          onAmbiente={activeNav.senzaAmbienti ? null : scegliAmbiente}
           onCerca={() => setPaletteOpen(true)}
           aggiornato={aggiornato}
           inCorso={loading}
@@ -778,10 +779,9 @@ export default function App() {
                 <Route path="/soldi" element={<SoldiPage accountLabels={aggregateLabels} concessa={allowed} t={t} lang={lang} />} />
                 <Route path="/porte" element={<PortePage accountFilter={accountFilter} concessa={allowed} t={t} lang={lang} />} />
                 <Route path="/efficienza" element={<UsoPage t={t} lang={lang} accountFilter={accountFilter} />} />
-                <Route path="/iam" element={<IamPage services={services} t={t} lang={lang} />} />
+                <Route path="/iam" element={<IamPage services={services} accountFilter={accountFilter} t={t} lang={lang} />} />
                 <Route path="/accessi" element={<AccessiPage t={t} lang={lang} />} />
                 <Route path="/flotta" element={<FlottaPage t={t} lang={lang} />} />
-                <Route path="/sicurezza" element={<SecurityPage t={t} lang={lang} />} />
                 {/* I percorsi vecchi non muoiono: reindirizzano alla scheda giusta della pagina fusa. */}
                 {Object.entries(REDIRECTS).map(([from, to]) => (
                   <Route key={from} path={from} element={<Rimanda to={to} />} />

@@ -89,18 +89,21 @@ export default function Testata({
             </button>
           ))}
         </nav>
-        <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
-          <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
-            <Dot livello={ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')} />
-            {t('shell.tutti')}
-          </button>
-          {ambienti.map((a) => (
-            <button key={a.key} type="button" className="ui-env" aria-pressed={ambiente === a.key} onClick={() => onAmbiente(a.key)}>
-              <Dot livello={a.livello} />
-              {a.label}
+        {/* Una pillola che non cambia la pagina e' una bugia: dove l'ambiente non conta, non c'e'. */}
+        {onAmbiente && (
+          <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
+            <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
+              <Dot livello={ambienti.reduce((p, a) => (rangoLivello(a.livello) < rangoLivello(p) ? a.livello : p), 'off')} />
+              {t('shell.tutti')}
             </button>
-          ))}
-        </div>
+            {ambienti.map((a) => (
+              <button key={a.key} type="button" className="ui-env" aria-pressed={ambiente === a.key} onClick={() => onAmbiente(a.key)}>
+                <Dot livello={a.livello} />
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
         <Freschezza aggiornato={aggiornato} inCorso={inCorso} onAggiorna={onAggiorna} t={t} />
       </div>
     </header>

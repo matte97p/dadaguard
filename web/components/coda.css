@@ -1,4 +1,4 @@
-/* La coda: voci a sinistra, quella aperta a destra. Usata da tutto il posto Soldi e da Porte. */
+/* La coda: voci a sinistra, quella aperta a destra. Usata dai posti Soldi e Accessi. */
 
 .so-col {
   display: flex;
@@ -99,6 +99,9 @@
 }
 .cd-crit .cd-cifra b {
   color: var(--crit);
+}
+.cd-neutra .cd-cifra b {
+  color: var(--ink);
 }
 .cd-cifra > .ui-spark {
   flex: none;

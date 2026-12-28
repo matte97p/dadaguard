@@ -15,16 +15,24 @@ test('ogni vista ha la sua pagina, e nessuna pagina resta fuori dai posti', () =
 test('gli indirizzi di prima portano ancora da qualche parte', () => {
   // Sono nei messaggi Slack gia' mandati e nei segnalibri: un indirizzo che muore non si vede dai test
   // delle pagine, si scopre quando qualcuno ci clicca.
-  for (const p of ['/', '/servizi', '/deploy', '/cron', '/topologia', '/spesa', '/efficienza', '/limiti', '/sicurezza', '/accessi', '/flotta', '/iam']) {
+  for (const p of ['/', '/servizi', '/deploy', '/cron', '/topologia', '/spesa', '/efficienza', '/limiti', '/accessi', '/flotta', '/iam']) {
     assert.ok(VISTE.some((v) => v.to === p), p)
   }
-  for (const p of ['/costi', '/sprechi', '/quote', '/freetier', '/esecuzioni', '/tempi']) assert.ok(app.includes(`'${p}'`), p)
+  for (const p of ['/costi', '/sprechi', '/quote', '/freetier', '/esecuzioni', '/tempi', '/sicurezza']) assert.ok(app.includes(`'${p}'`), p)
 })
 
 test('la vista aperta viene dall\'indirizzo, e un indirizzo sconosciuto porta alla home', () => {
   assert.equal(vistaAttiva('/deploy').posto, 'tempo')
   assert.equal(vistaAttiva('/').key, 'now')
   assert.equal(vistaAttiva('/non-esiste').key, 'now')
+})
+
+test('la scelta dell\'ambiente c\'e\' solo nelle pagine che la ascoltano', () => {
+  for (const v of VISTE) {
+    const da = app.indexOf(`path="${v.to}"`)
+    const rotta = app.slice(da, app.indexOf('<Route', da))
+    assert.equal(rotta.includes('accountFilter='), !v.senzaAmbienti, v.to)
+  }
 })
 
 test('un\'area chiusa a questo login non sta nel menu; senza risposta del server ci sono tutte', () => {

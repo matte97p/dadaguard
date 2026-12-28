@@ -98,9 +98,9 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 | **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
 | **Tempo** | Cosa è successo, e quando? | Un elenco solo di rilasci e cron, prima quello che è fallito: com'è andata, i segni sulla linea del tempo (24 ore, 7 o 30 giorni) e, con un clic, il motivo, il comando e i log. **Rilasci** e **Cron** sono lo stesso elenco ristretto, con la vista «Nel tempo» |
 | **Soldi** | Quanto costa, e cosa si recupera? | **Da fare**: una coda sola, dalla voce più grande. **Spesa**: un mese alla volta, giorno per giorno, e dove sono andati i soldi (per servizio, livello, componente o ambiente). **Quanto si usa**: servizi e database, prima chi è al limite. **Limiti**: budget, quote AWS e piano gratuito in un elenco solo, dal più vicino |
-| **Accessi** | Quali porte sono aperte? | Una coda sola fra sicurezza, login e permessi, divisa per urgenza, poi le pagine di dettaglio |
+| **Accessi** | Quali porte sono aperte? | **Da chiudere**: cosa è esposto a internet, chiavi vecchie, login andate male e traffico fermato, prima quello di oggi. **Chi è entrato**: persone, database e macchine dall'audit di Teleport. **Chi può entrare**: per persona, per risorsa o per permesso. **Mac del team**: prima chi sta male, col comando da copiare |
 
-In alto si sceglie l'ambiente. Tutti vedono tutto, a meno che la configurazione non riservi **Soldi** e **Accessi** a
+In alto si sceglie l'ambiente, nelle pagine che si dividono per ambiente. Tutti vedono tutto, a meno che la configurazione non riservi **Soldi** e **Accessi** a
 qualcuno: [come si fa](deploy/CLOUDFLARE_ZERO_TRUST.md#6-chi-vede-soldi-e-accessi-facoltativo). `⌘K` salta a un servizio o a una pagina. Tema chiaro e scuro (segue il sistema finché non lo scegli), italiano e inglese,
 anche dal telefono. Gli indirizzi delle pagine non sono cambiati: i link già mandati funzionano.
 

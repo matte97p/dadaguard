@@ -9,11 +9,12 @@ const QUANTE = 6
 const LINEA = { warn: 'warn', crit: 'crit' }
 
 // Una coda di cose da fare con accanto quella aperta: la stessa forma della home (a sinistra cosa c'e',
-// a destra cosa succede e cosa fare), per i posti dove le voci non sono servizi. La usano Soldi e Porte.
+// a destra cosa succede e cosa fare), per i posti dove le voci non sono servizi. La usano Soldi e Accessi.
 //
 // Una voce: { key, livello, etichetta, icona, nome, sotto, cifra, cifraSotto, quota (0-100, la barra
 // accanto alla cifra) o linea (valori: l'andamento al posto della barra), cosa, perche, grafico, fare, comando,
-// elenchi: [{ titolo, righe: [{ id, meta }], mono, nota }], link: { label, to | href } }.
+// elenchi: [{ titolo, righe: [{ id, meta }], mono, nota }], corpo (un nodo, in fondo alla scheda), link: { label,
+// to | href } }. `cifraNeutra`: la cifra non e' il problema della voce, quindi non ne prende il colore.
 //
 // `iniziale` e' la voce da aprire arrivando da un link; `onScelta` la rimanda a chi la tiene nell'indirizzo.
 export default function Coda({ gruppi = [], onVai, vuoto, iniziale = null, onScelta, t = (k) => k }) {
@@ -43,7 +44,7 @@ export default function Coda({ gruppi = [], onVai, vuoto, iniziale = null, onSce
             <ul className="cd-lista">
               {mostrate(g).map((v) => (
                 <li key={v.key}>
-                  <button type="button" className={`cd-voce cd-${v.livello}`} aria-pressed={aperta?.key === v.key} data-voce={v.key} onClick={() => setScelta(v.key)}>
+                  <button type="button" className={`cd-voce cd-${v.livello}${v.cifraNeutra ? ' cd-neutra' : ''}`} aria-pressed={aperta?.key === v.key} data-voce={v.key} onClick={() => setScelta(v.key)}>
                     <IconaTipo tipo={v.icona} livello={v.livello} />
                     <span className="cd-testo">
                       <b>{v.nome}</b>
@@ -51,7 +52,7 @@ export default function Coda({ gruppi = [], onVai, vuoto, iniziale = null, onSce
                     </span>
                     {v.cifra ? (
                       <span className="cd-cifra">
-                        {v.linea && <Sparkline valori={v.linea} dominio={v.dominio} livello={LINEA[v.livello] ?? 'brand'} larghezza={110} altezza={30} />}
+                        {v.linea && <Sparkline valori={v.linea} dominio={v.dominio} livello={(!v.cifraNeutra && LINEA[v.livello]) || 'brand'} larghezza={110} altezza={30} />}
                         {!v.linea && Number.isFinite(v.quota) && (
                           <i aria-hidden="true">
                             <i style={{ width: `${Math.max(2, Math.min(100, v.quota))}%` }} />
@@ -124,6 +125,7 @@ function Scheda({ v, onChiudi, onVai, t }) {
         {(v.elenchi ?? []).map((e) => (
           <Elenco key={e.titolo} {...e} t={t} />
         ))}
+        {v.corpo}
       </div>
       <footer>
         {v.link?.to && (
@@ -142,7 +144,8 @@ function Scheda({ v, onChiudi, onVai, t }) {
 }
 
 const RIGHE = 8
-function Elenco({ titolo, righe = [], mono = false, nota = null, t }) {
+// Un elenco dentro la scheda, con le prime righe e «mostra le altre». Lo usa anche chi riempie `corpo`.
+export function Elenco({ titolo, righe = [], mono = false, nota = null, t }) {
   const [tutte, setTutte] = useState(false)
   if (!righe.length && !nota) return null
   const visibili = tutte ? righe : righe.slice(0, RIGHE)
