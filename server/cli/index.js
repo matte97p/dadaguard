@@ -8,6 +8,7 @@ console.log = console.error // the logger writes info lines there
 // Imported only when needed: a command that works from a file must not load the AWS SDK.
 const VERBS = {
   scan: ['run the checks on the fleet, and save them to a file', () => import('./scan.js')],
+  inspect: ['show one service, what it depends on and who depends on it', () => import('./inspect.js')],
 }
 const help = () => ['Usage: dadaguard <command> [options]', '', ...Object.entries(VERBS).map(([v, [what]]) => `  ${v.padEnd(9)}${what}`), '', 'dadaguard <command> --help shows the options.'].join('\n')
 

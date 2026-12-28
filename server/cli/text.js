@@ -14,7 +14,7 @@ export function reasonOf(service) {
   return check?.summary ?? check?.reason ?? ''
 }
 
-const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+export const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 export function serviceTable(services) {
   const rows = services.map((s) => [`${symbol(s.overall)} ${s.name}`, s.account?.key ?? '-', String(s.overall), oneLine(reasonOf(s))])
   const width = (i) => Math.max(...rows.map((r) => r[i].length))

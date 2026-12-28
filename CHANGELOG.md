@@ -6,6 +6,9 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **`dadaguard inspect <servizio>`** (28/12/2026). Mostra un servizio solo: ogni controllo col suo motivo, da cosa
+  dipende, chi dipende da lui e con quale prova, e cosa non si è riuscito a leggere. Con `--from` legge un file salvato
+  da `scan`, senza chiamare AWS. Se il nome è di più servizi li elenca, invece di sceglierne uno.
 - **`dadaguard scan`, il primo comando della nuova riga di comando** (28/12/2026). Fa gli stessi controlli della
   dashboard, dice cosa non è riuscito a elencare o a leggere, e con `--out` salva controlli e dipendenze in un file che
   si può leggere senza credenziali. Funziona anche dall'immagine Docker. `check` e gli altri comandi non cambiano.
