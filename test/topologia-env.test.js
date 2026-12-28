@@ -172,7 +172,7 @@ test('identificativi: cadenza, fuso e stato di un cron non identificano niente',
 
 test('i domini di casa vengono dagli healthUrl, senza quelli condivisi', () => {
   const s = (healthUrl) => ({ healthUrl })
-  assert.deepEqual([...dominiPropri([s('https://api.acme.com/health'), s('https://x.vercel.app'), s('non un url'), {}])], ['acme.com'])
+  assert.deepEqual([...dominiPropri([s('https://api.acme.com/health'), s('https://x.vercel.app'), s('non un url'), {}, s('https://api.acme.co.uk')])], ['acme.com', 'acme.co.uk'])
 })
 
 test('un collector con la configurazione in una variabile non diventa il centro del grafo', async () => {

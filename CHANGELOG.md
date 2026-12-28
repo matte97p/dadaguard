@@ -15,6 +15,9 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Due fornitori con un dominio `.co.uk` non sono più lo stesso nodo** (28/12/2026). La topologia raggruppava gli
+  indirizzi esterni sulle ultime due parole del nome: `acme.co.uk` e `other.co.uk` diventavano tutti e due `co.uk`, e
+  due servizi sembravano dipendere dalla stessa cosa. Vale per ogni suffisso di paese in due pezzi (`com.au`, `gov.it`).
 - **La topologia legge tutte le region di un account, e tutte le pagine di un elenco** (28/12/2026). Load balancer,
   security group e subnet si leggevano solo nella region del primo servizio trovato, e di listener, regole, target
   group, sorgenti evento e policy dei ruoli arrivava solo la prima pagina. In entrambi i casi mancavano delle frecce
