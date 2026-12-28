@@ -21,7 +21,7 @@ import {
 import { BedrockClient, ListInferenceProfilesCommand } from '@aws-sdk/client-bedrock'
 import { clientOpts, cleanAwsReason } from './runtime/awsClient.js'
 import { managedResources } from './terraform/state.js'
-import { discoverSchedules, minutesToSchedule } from './schedules.js'
+import { discoverSchedules, minutesToSchedule, testoProblema } from './schedules.js'
 
 async function listLambda(aws) {
   const client = new LambdaClient(clientOpts(aws))
@@ -326,6 +326,8 @@ export async function discover({ profile, roleArn, externalId, region, activeDay
     soft('loadbalancer', listLoadBalancers(aws), []),
     soft('elasticache', listCaches(aws), []),
   ])
+  // Gli schedule letti a metà: quelli buoni restano, il resto si dice come ogni altra lettura mancata.
+  for (const g of schedules.problems ?? []) problems.push({ what: 'schedules', err: testoProblema(g) })
   // I nomi dei profili applicativi si chiedono solo se fra i modelli ce n'è uno: un account che chiama
   // i modelli per id non paga la lettura, e non vede un problema di permessi che non lo riguarda.
   const bedrockProfiles = bedrockModels.some(eProfiloApplicativo)

@@ -1755,6 +1755,9 @@ const STRINGS = {
       'Nessun dato di rete (servono i permessi ec2:DescribeSubnets/DescribeVpcs sul ruolo read-only).',
     'topo.noVpc': 'Senza VPC',
     'topo.noVpcSub': 'rete gestita da AWS',
+    'topo.netUnread': 'VPC non letta',
+    'topo.netUnreadSub': 'non si sa dove stanno',
+    'topo.netEgressUnread': 'uscita non letta',
     'topo.subnetPublic': 'pubblica',
     'topo.subnetPrivate': 'privata',
 
@@ -3795,6 +3798,9 @@ const STRINGS = {
       'No network data (needs ec2:DescribeSubnets/DescribeVpcs on the read-only role).',
     'topo.noVpc': 'No VPC',
     'topo.noVpcSub': 'AWS-managed network',
+    'topo.netUnread': 'VPC not read',
+    'topo.netUnreadSub': 'location unknown',
+    'topo.netEgressUnread': 'egress not read',
     'topo.subnetPublic': 'public',
     'topo.subnetPrivate': 'private',
 

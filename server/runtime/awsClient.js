@@ -75,8 +75,22 @@ function awsReasonKey(err) {
 const RETE = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'])
 
 // Il motivo in una parola, per chi lo deve contare o tradurre: throttled, denied, notfound, expired, timeout,
-// network, error. `network` sta qui e non in `awsReasonKey`: la dashboard mostra già il messaggio dell'errore.
-export const awsReason = (err) => awsReasonKey(err) ?? (RETE.has(err?.code) ? 'network' : 'error')
+// network, error. `network` e la sessione SSO scaduta stanno qui e non in `awsReasonKey`: la dashboard mostra già il
+// messaggio dell'errore, che per la sessione dice anche quale comando lanciare.
+export function awsReason(err) {
+  const noto = awsReasonKey(err)
+  if (noto) return noto
+  if (RETE.has(err?.code)) return 'network'
+  return err?.name === 'CredentialsProviderError' && /expired/i.test(err.message ?? '') ? 'expired' : 'error'
+}
+
+// Lo stesso testo di `cleanAwsReason` per chi ha in mano solo il motivo: una lettura segnata nel registro non si porta
+// dietro l'eccezione. `error` è il nome dell'errore, e serve quando il motivo da solo non dice niente.
+export function awsReasonText({ reason, error = null }, t = (k) => k) {
+  if (reason === 'network' || reason === 'error') return error ?? AWS_REASON_EN.error
+  const tr = t('aws.' + reason)
+  return tr === 'aws.' + reason ? (AWS_REASON_EN[reason] ?? reason) : tr
+}
 
 // Il nome con cui cercare l'errore. In un errore di rete è il codice (`ENOTFOUND`), non `Error`. Il `code` di una
 // DOMException è un numero e non dice niente: lì resta il nome.
