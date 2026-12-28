@@ -9,6 +9,8 @@ All notable changes to Dadaguard are documented here. Format based on
 - **`plan:impact` dice chi usa un database che nessuno monitora** (27/12/2026). Se il piano tocca un database, una
   cache, un dominio di ricerca o un load balancer fuori dai servizi monitorati, il report elenca chi ne ha
   l'indirizzo in una variabile. Prima diceva solo che la risorsa non era monitorata.
+- **Lo stesso per una coda, uno stream, una tabella o un topic** (28/12/2026). Il report elenca chi parte da un loro
+  messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
 - **Le letture AWS riusano le connessioni** (27/12/2026). Ogni lettura ne apriva una nuova, con DNS e TLS da capo.

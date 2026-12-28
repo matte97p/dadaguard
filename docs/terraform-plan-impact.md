@@ -40,7 +40,7 @@ npm run plan:impact -- --export-inventory fleet.json     # with read-only AWS ac
 npm run plan:impact -- plan.json --inventory fleet.json  # anywhere
 ```
 
-The inventory holds service names, resource identifiers, account ids and dependencies. It holds no credential or secret. Of the environment variables it keeps only the ARNs of IAM roles and the AWS host names of databases, caches, search domains and load balancers, never another value. It still describes your infrastructure: treat it as internal. It is as old as its `generatedAt`.
+The inventory holds service names, resource identifiers, account ids and dependencies. It holds no credential or secret. Of the environment variables it keeps only the ARNs of IAM roles, queues, streams, tables and topics, and the AWS host names of databases, caches, search domains and load balancers, never another value. It still describes your infrastructure: treat it as internal. It is as old as its `generatedAt`.
 
 Reading a large fleet takes minutes, almost all spent waiting for AWS. The command prints on stderr how long each step takes. Export the inventory on a schedule and reuse it, rather than reading the fleet for every plan.
 
@@ -52,7 +52,7 @@ By exact identity, never by similar names.
 | --- | --- |
 | `self` | The resource is the service |
 | `part-of` | It configures the service: a bucket policy, a listener, a schedule |
-| `used-by` | The service uses it: a role, a security group, a task definition. The report lists the resources in between. `used in AWS` means that the service is in another Terraform state, `has a network rule to it` that it only connects to that security group, `has its address in an environment variable` that nobody monitors the resource but the service names its endpoint |
+| `used-by` | The service uses it: a role, a security group, a task definition. The report lists the resources in between. `used in AWS` means that the service is in another Terraform state, `has a network rule to it` that it only connects to that security group, `has its address in an environment variable` that nobody monitors the resource but the service names its endpoint, `is triggered by it, or names it in an environment variable` the same for a queue, a stream, a table or a topic |
 
 When several accounts have the same name, the account id in the ARN decides. If nothing in the plan tells the account, the match is marked `account not verified`.
 

@@ -136,7 +136,7 @@ const REASON = {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const MAX_ATTRIBUTES = 5
 
-const LINK = { aws: 'used in AWS', 'aws-rule': 'has a network rule to it, in AWS', 'aws-host': 'has its address in an environment variable' }
+const LINK = { aws: 'used in AWS', 'aws-rule': 'has a network rule to it, in AWS', 'aws-host': 'has its address in an environment variable', 'aws-source': 'is triggered by it, or names it in an environment variable' }
 
 // How a change reaches the service: the plan resources in between, and whether the last step was read from
 // AWS because the service is not in this plan.

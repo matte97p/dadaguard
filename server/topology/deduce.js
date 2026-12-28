@@ -57,7 +57,7 @@ import { mapLimit } from '../util/pool.js'
 import { registroLetture } from './letture.js'
 import { awsFor, perRegione } from './regioni.js'
 import { CAMPI_IDENTITA } from './identita.js'
-import { arnCitati, dominio, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
+import { arnCitati, dominio, famigliaTask, hostCitati, sorgentiCitate, ruoliCitati, servizioCitato, testoEnv } from './env.js'
 
 // Tetto alle chiamate in volo. `Promise.all` su tutti i servizi ne apriva 78 insieme, e sopra ~10
 // richieste al secondo per account AWS non risponde più veloce: mette in coda e fa ritentare, quindi il
@@ -671,7 +671,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
   const daEnv = (s, self, env) => {
     for (const t of matchEnvTargets(env, self, idList, domini)) push(keyOf(s), t.key, 'env')
     citati.push([keyOf(s), arnCitati(env)])
-    nota(keyOf(s), { role: ruoliCitati(env), host: hostCitati(env) })
+    nota(keyOf(s), { role: ruoliCitati(env), host: hostCitati(env), source: sorgentiCitate(env) })
     const testo = testoEnv(env)
     perEndpoint(keyOf(s), testo)
     // Sistemi di terze parti nominati nella configurazione (Supabase, ClickHouse, un endpoint di ricerca…):
@@ -707,6 +707,7 @@ export async function deduceTopology(services, accounts, { deboli = true, iam = 
           const id = `ext:${kind}:${resName}`
           if (!extra.has(id)) extra.set(id, { id, type: kind, label: resName })
           sorgenti.set(arn.toLowerCase(), id)
+          nota(keyOf(s), { source: [arn] })
           push(keyOf(s), id, 'event')
         }
       } else if (type === 'ecs' || type === 'ecs-scheduled') {
