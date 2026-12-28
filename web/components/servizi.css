@@ -1,11 +1,5 @@
 /* Pagina Servizi e pannello del servizio: solo i pezzi che web/ui non ha ancora (campo di ricerca,
    barretta dei controlli, coppie etichetta/valore, righe di log). Tutto a token, cosi' segue il tema. */
-.sv-barra {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
 .sv-search {
   flex: 1 1 220px;
   min-width: 200px;
@@ -96,45 +90,6 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-.sv-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-.sv-card-h {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-}
-/* La riga di un servizio: stato, nome, cosa succede, di chi, freccia. */
-.ui-row.sv-row,
-.sv-lista .ui-thead {
-  grid-template-columns:
-    104px minmax(0, 1.1fr) minmax(0, 1.6fr)
-    110px 16px;
-}
-@media (max-width: 720px) {
-  .ui-row.sv-row {
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
-  .sv-lista .ui-thead {
-    display: none;
-  }
-  .ui-row.sv-row > .ui-what {
-    grid-column: 1 / -1;
-  }
-  .sv-row > .ui-who,
-  .sv-row > .ui-go {
-    display: none;
-  }
-}
-
-.sv-cosa {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 .sv-kv dt::first-letter,
 .rl-kv dt::first-letter {
@@ -282,15 +237,4 @@
 }
 .sv-altro[open] > summary {
   margin-bottom: 8px;
-}
-
-/* Cosa succede in elenco: la frase del colore della gravita', sotto il dettaglio. */
-.sv-succede > b {
-  display: block;
-}
-.sv-frase-crit {
-  color: var(--crit);
-}
-.sv-frase-warn {
-  color: var(--warn);
 }

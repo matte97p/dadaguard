@@ -13,7 +13,7 @@ import EsploraLog from '../components/EsploraLog.jsx'
 import Istanze from '../components/Istanze.jsx'
 import SchedaCaso from '../components/SchedaCaso.jsx'
 import { fraseVoce } from '../components/CosaSuccede.jsx'
-import { tipoLabel } from '../components/ServicesTable.jsx'
+import { tipoLabel } from '../components/tipoLabel.js'
 import '../components/servizi.css'
 import './servizio.css'
 

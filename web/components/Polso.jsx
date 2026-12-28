@@ -128,14 +128,7 @@ export default function Polso({ accountFilter = [], cambiamenti = [], services =
     else return
     e.preventDefault()
   }
-  const apriTutti = () => {
-    try {
-      localStorage.setItem('dadaguard-view', 'andamento')
-    } catch {
-      /* senza memoria del browser si apre l'elenco */
-    }
-    navigate('/servizi')
-  }
+  const apriTutti = () => navigate('/servizi?ordina=richieste')
   // Un'ora a ridosso del bordo uscirebbe dalla scheda.
   const segni = tacche(g, lang, { max: 4 }).filter((s) => xt(s.t) > 18 && xt(s.t) < w - 18)
 

@@ -7,7 +7,7 @@ import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
-import { passaFiltri, opzioniTipo, opzioniStato, apriSuProblemi } from './servizi.js'
+import { passaFiltri, opzioniTipo, opzioniStato } from './servizi.js'
 import CommandPalette from './components/CommandPalette.jsx'
 import { displayName } from './serviceName.js'
 import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
@@ -18,7 +18,7 @@ import { impostaAccessi } from './accesso.js'
 
 // La home sta nel pacchetto che si scarica subito, il resto arriva aprendolo (vedi pigra.jsx).
 const ServizioPage = pigra(() => import('./pages/ServizioPage.jsx'))
-const DashboardPage = pigra(() => import('./pages/DashboardPage.jsx'))
+const ServiziPage = pigra(() => import('./pages/ServiziPage.jsx'))
 const RunsPage = pigra(() => import('./pages/RunsPage.jsx'))
 const SpendPage = pigra(() => import('./pages/SpendPage.jsx'))
 const LimitsPage = pigra(() => import('./pages/LimitsPage.jsx'))
@@ -35,7 +35,7 @@ const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [DashboardPage, RunsPage, SpendPage, LimitsPage, DeploysPage, TopologyPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, RunsPage, SpendPage, LimitsPage, DeploysPage, TopologyPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -341,17 +341,6 @@ export default function App() {
 
   const services = data?.services ?? []
 
-  // Prima volta su Servizi con la flotta letta: parte da «Con problemi» (servizi.js).
-  const servizioProposto = useRef(false)
-  useEffect(() => {
-    if (servizioProposto.current || !data || !location.pathname.startsWith('/servizi')) return
-    servizioProposto.current = true
-    if (apriSuProblemi({ daUrl, nameQuery, filtri: { regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, problemsOnly }, servizi: data.services ?? [] })) {
-      setProblemsOnly(true)
-    }
-    // Una volta sola: dopo, il filtro e' di chi guarda.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, location.pathname])
   const isCloud = data?.mode === 'cloud'
   const caps = data?.capabilities ?? { watchlist: !isCloud, discover: !isCloud, fullDrift: !isCloud }
 
@@ -385,12 +374,8 @@ export default function App() {
     () => ({ accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly }),
     [accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly],
   )
-  // La flotta con tutti i filtri tranne stato e «con problemi»: e' la base dei conteggi dei chip di
-  // Servizi (vedi `passaFiltri` in web/servizi.js).
-  const perConteggi = useMemo(() => services.filter((s) => passaFiltri(s, filtri, { conStato: false })), [services, filtri])
-
   const groups = useMemo(() => {
-    const filtered = perConteggi.filter((s) => passaFiltri(s, filtri))
+    const filtered = services.filter((s) => passaFiltri(s, filtri))
     const m = new Map()
     for (const s of filtered) {
       const key = s.account?.key ?? '__none__'
@@ -400,7 +385,7 @@ export default function App() {
       m.get(key).services.push(s)
     }
     return [...m.values()]
-  }, [perConteggi, filtri, t])
+  }, [services, filtri, t])
 
   // La lista piatta dei servizi filtrati, con identità STABILE. Ricrearla inline a ogni render
   // (`groups.flatMap(...)`) invalidava i `useMemo` di chi la riceve: la Topologia rifaceva il layout
@@ -716,20 +701,18 @@ export default function App() {
                 <Route
                   path="/servizi"
                   element={
-                    <DashboardPage
+                    <ServiziPage
                       data={data}
-                      groups={groups}
-                      perConteggi={perConteggi}
-                      allServices={services}
+                      servizi={flatServices}
+                      flotta={services}
+                      deploys={deploys}
                       accountFilter={accountFilter}
                       ambienteLabel={listaAmbienti.find((a) => a.key === ambienteAttivo)?.label}
                       filtri={{ ...filterProps, filtersActive: filtriServiziAttivi, resetFilters: resetFiltriServizi }}
-                      loading={loading}
                       error={error}
                       onOpen={(s) => openDetail(s)}
                       t={t}
                       lang={lang}
-                      refreshKey={refreshKey}
                     />
                   }
                 />

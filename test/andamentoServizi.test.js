@@ -19,7 +19,7 @@ import {
   taglia,
   andamentoServizi,
 } from '../server/andamentoServizi.js'
-import { quantileMisto, senzaDoppioni, serieInsieme, kpiAndamento, righeAndamento, perServizioAndamento, unoSu, livelloErrori } from '../shared/serviziSerie.js'
+import { quantileMisto, senzaDoppioni, serieInsieme, kpiAndamento, livelloErrori } from '../shared/serviziSerie.js'
 import { fasceLarghe, riduci } from '../web/grafici.js'
 import { demoAndamentoServizi } from '../server/demo.js'
 
@@ -218,25 +218,11 @@ test('doppioni: chi sta dietro un bilanciatore in elenco non si somma, da solo o
   assert.equal(senzaDoppioni(omonimi).length, 2)
 })
 
-test('uno su N: una cifra significativa, zero senza errori, null senza richieste', () => {
-  assert.equal(unoSu(4786, 2_992_363), 600)
-  assert.equal(unoSu(1, 1234), 1000)
-  assert.equal(unoSu(3, 1000), 300)
-  assert.equal(unoSu(0, 1000), 0)
-  assert.equal(unoSu(5, 0), null)
+test('quanto pesano gli errori: giallo dall’1%, rosso dal 5%', () => {
   assert.equal(livelloErrori(0.06), 'crit')
   assert.equal(livelloErrori(0.01), 'warn')
   assert.equal(livelloErrori(0.009), null)
   assert.equal(livelloErrori(null), null)
-})
-
-test('tabella e piccoli multipli: dal peggiore, dal più lento, una scala sola', () => {
-  const r = righeAndamento(SERVIZI)
-  assert.deepEqual(r.map((x) => x.k), ['prod|api', 'staging|web', 'prod|web'], 'api ha il 2,5% di errori; poi per momenti lenti')
-  const m = perServizioAndamento(SERVIZI, { max: 2 })
-  assert.deepEqual(m.righe.map((x) => x.k), ['prod|api', 'staging|web'])
-  assert.deepEqual(m.dominio, [0, 220])
-  assert.equal(m.altri, 1)
 })
 
 test('colonne larghe: la griglia segue i gruppi di riduci, l’ultima colonna finisce dove finiva la serie', () => {

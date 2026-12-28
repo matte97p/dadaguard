@@ -1,4 +1,4 @@
-// Le SERIE della vista «Andamento» della pagina Servizi: dalle serie per servizio di
+// Le SERIE dei servizi web, per i grafici di «Adesso» e la tabella dei servizi: dalle serie per servizio di
 // `/api/servizi/andamento` (una fascia per punto: richieste, errori 5xx, tempo di risposta di solito e
 // nei momenti lenti) ai numeri della pagina. Puro e condiviso: i filtri di servizio e di ambiente si
 // applicano nel browser, e rifare il giro per ogni filtro vorrebbe dire ripagare CloudWatch.
@@ -98,42 +98,4 @@ export function kpiAndamento(scelti = []) {
 export function livelloErrori(tasso) {
   if (!Number.isFinite(tasso)) return null
   return tasso >= 0.05 ? 'crit' : tasso >= 0.01 ? 'warn' : null
-}
-
-// «1 su N»: quante richieste per un errore, a una cifra significativa (1 su 1.000, 1 su 400). Si legge
-// meglio di 0,1% da chi non fa conti di percentuali, e la cifra sola dice che e' un ordine di
-// grandezza, non una misura al decimale. Null senza richieste, 0 senza errori. Puro.
-export function unoSu(errori, richieste) {
-  if (!(richieste > 0)) return null
-  if (!(errori > 0)) return 0
-  const n = richieste / errori
-  const p = 10 ** Math.floor(Math.log10(n))
-  return Math.max(1, Math.round(n / p) * p)
-}
-
-// La tabella «servizio per servizio», dal peggiore: prima chi ha errori sopra soglia, poi dal piu'
-// lento nei momenti lenti, che e' quello di cui si accorge chi usa il servizio. Puro.
-export function righeAndamento(servizi = []) {
-  const peso = { crit: 2, warn: 1 }
-  return servizi
-    .map((s) => ({ k: s.k, account: s.account, servizio: s.servizio, ...kpiAndamento([s]) }))
-    .sort(
-      (a, b) =>
-        (peso[livelloErrori(b.tasso)] ?? 0) - (peso[livelloErrori(a.tasso)] ?? 0) ||
-        (b.p90 ?? -1) - (a.p90 ?? -1) ||
-        a.servizio.localeCompare(b.servizio),
-    )
-}
-
-// I piccoli multipli: il tempo di risposta di solito per servizio, dal piu' lento, tutti sulla STESSA
-// scala (con una scala per riga un servizio da 40 ms e uno da 2 s disegnerebbero la stessa collina). Il
-// resto si conta, per dirlo sotto. Puro.
-export function perServizioAndamento(servizi = [], { max = 12 } = {}) {
-  const righe = servizi
-    .map((s) => ({ k: s.k, account: s.account, servizio: s.servizio, p50: kpiAndamento([s]).p50, valori: s.p50 }))
-    .filter((r) => r.p50 != null)
-    .sort((a, b) => b.p50 - a.p50 || a.servizio.localeCompare(b.servizio))
-  const scelte = righe.slice(0, max)
-  const hi = Math.max(0, ...scelte.flatMap((r) => r.valori.filter(Number.isFinite)))
-  return { righe: scelte, dominio: [0, hi], altri: Math.max(0, righe.length - max) }
 }

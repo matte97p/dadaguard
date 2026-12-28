@@ -1,0 +1,242 @@
+/* La tabella dei servizi. Lo stato sta nel colore della frase e nella testata del gruppo; i numeri si allineano a
+   destra, cosi' una colonna si legge dall'alto in basso senza cercare le cifre. */
+.sl {
+  --sl-col: minmax(220px, 1.35fr) minmax(200px, 1.6fr) 176px 92px 116px 112px 14px;
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.sl-testa,
+.sl-riga {
+  display: grid;
+  grid-template-columns: var(--sl-col);
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 18px;
+}
+.sl-testa {
+  padding-block: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.sl-testa button {
+  justify-self: end;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+.sl-testa button:hover,
+.sl-testa button[aria-pressed='true'] {
+  color: var(--brand);
+}
+.sl-testa button i {
+  font-style: normal;
+}
+.sl-gruppo {
+  margin: 0;
+  padding: 9px 18px;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--off-soft);
+  color: var(--mute);
+}
+.sl-gruppo span {
+  margin-left: 6px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sl-gruppo.sl-crit {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.sl-gruppo.sl-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.sl-gruppo.sl-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.sl-riga {
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.sl-gruppo + .sl-riga {
+  border-top: 0;
+}
+.sl-riga:hover {
+  background: var(--hover);
+}
+.sl-riga:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.sl-nome {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.sl-nome > span:last-child {
+  min-width: 0;
+}
+.sl-nome b {
+  display: block;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.sl-nome small,
+.sl-num small {
+  font-size: 13px;
+  color: var(--mute);
+}
+.sl-crit .ui-kicon {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.sl-warn .ui-kicon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.sl-cosa {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sl-cosa b {
+  display: block;
+  font-weight: 650;
+}
+.sl-cosa > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--mute);
+}
+.sl-riga.sl-crit .sl-cosa b {
+  color: var(--crit);
+}
+.sl-riga.sl-warn .sl-cosa b {
+  color: var(--warn);
+}
+/* Chi non riceve richieste non ha quei numeri: la frase prende il loro posto, invece di tre trattini in fila. */
+.sl-senza .sl-cosa {
+  grid-column: 2 / 6;
+}
+.sl-num {
+  display: grid;
+  justify-items: end;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sl-num b {
+  font-weight: 650;
+}
+.sl-richieste {
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.sl-serie {
+  width: 96px;
+  height: 24px;
+  fill: var(--chart-1);
+}
+.sl-rilascio b {
+  font-weight: 500;
+}
+.sl-freccia {
+  color: var(--faint);
+  font-size: 12px;
+}
+.sl-altre {
+  display: block;
+  width: 100%;
+  padding: 11px 18px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+}
+.sl-altre:hover {
+  background: var(--hover);
+}
+.sl-comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.sl-comandi > .ui-seg {
+  margin-left: auto;
+}
+
+@media (max-width: 1180px) {
+  .sl {
+    --sl-col: minmax(190px, 1.3fr) minmax(170px, 1.4fr) 78px 72px 108px 112px 14px;
+  }
+  .sl-richieste {
+    grid-template-columns: auto;
+  }
+  .sl-richieste .sl-serie {
+    display: none;
+  }
+  .sl-testa,
+  .sl-riga {
+    gap: 14px;
+  }
+}
+/* Sul telefono la riga diventa una scheda: nome, cosa succede, poi i numeri con la loro etichetta. */
+@media (max-width: 860px) {
+  .sl-testa {
+    display: none;
+  }
+  .sl-riga {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 13px 16px;
+  }
+  .sl-riga > .sl-nome,
+  .sl-riga > .sl-cosa,
+  .sl-senza > .sl-cosa {
+    grid-column: 1 / -1;
+  }
+  .sl-cosa {
+    padding-left: 46px;
+  }
+  .sl-num {
+    justify-items: start;
+    align-items: start;
+    align-content: start;
+    gap: 0;
+  }
+  .sl-num::before {
+    content: attr(data-et);
+    font-size: 13px;
+    color: var(--mute);
+  }
+  .sl-rilascio,
+  .sl-freccia {
+    display: none;
+  }
+  .sl-comandi > .ui-seg {
+    margin-left: 0;
+  }
+  .sl-altre {
+    min-height: 44px;
+  }
+}
