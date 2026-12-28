@@ -1,0 +1,430 @@
+/* «Chi dipende da chi»: a sinistra chi lo usa, al centro il servizio scelto, a destra cosa usa. Le schede sono alte
+   uguali (PASSO in web/mappa.js, meno lo stacco): le linee si calcolano senza misurare niente. */
+.mp {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+/* Nel codice viene prima la risposta e poi l'elenco: sul telefono si legge in quest'ordine. */
+.mp-elenco {
+  grid-column: 1;
+  grid-row: 1;
+}
+.mp-tavolo {
+  grid-column: 2;
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 18px;
+  min-width: 0;
+}
+.mp-elenco {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 16px 0 8px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+.mp-elenco > :not(ul) {
+  margin-inline: 16px;
+}
+.mp-elenco h2,
+.mp-lato h2 {
+  margin-block: 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.mp-elenco .ui-campo {
+  width: calc(100% - 32px);
+}
+.mp-elenco > p {
+  margin-block: 8px 4px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.mp-elenco ul,
+.mp-rimbalzo ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mp-elenco li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.mp-elenco li button:hover {
+  background: var(--hover);
+}
+.mp-elenco li button[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.mp-elenco li button > span:not([class]) {
+  flex: 1;
+  min-width: 0;
+}
+.mp-elenco li span > b,
+.mp-scheda span > b {
+  display: block;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* In una scheda stretta si accorcia la testa comune: la coda e' quella che dice quale servizio e'. */
+.mp .ui-nome {
+  display: flex;
+}
+.mp .ui-nome > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp .ui-nome-testa {
+  flex: 0 1 auto;
+  min-width: 1.4em;
+}
+.mp .ui-nome-testa + .ui-nome-coda {
+  flex: 0 0 auto;
+  max-width: calc(100% - 1.4em);
+}
+.mp-elenco li button > b {
+  font-variant-numeric: tabular-nums;
+}
+.mp small {
+  font-size: 13px;
+  color: var(--mute);
+}
+.mp-elenco li small,
+.mp-scheda small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-vicini {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 220px) minmax(0, 1fr);
+}
+.mp-lato h2 span,
+.mp-rimbalzo h3 span {
+  font-weight: 500;
+  color: var(--mute);
+}
+.mp-tela {
+  display: flex;
+  height: var(--mp-h);
+}
+.mp-usa .mp-tela {
+  flex-direction: row-reverse;
+}
+.mp-usa h2,
+.mp-usa .mp-rimbalzo,
+.mp-usa > .mp-altri {
+  margin-left: 64px;
+}
+.mp-schede {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--mp-da);
+}
+.mp-schede > p {
+  margin: 0;
+  padding-top: 22px;
+  color: var(--mute);
+}
+.mp-scheda {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 64px;
+  margin-bottom: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.mp-scheda:hover {
+  border-color: var(--brand);
+}
+.mp-scheda > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.mp-crit > .ui-kicon {
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+.mp-warn > .ui-kicon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.mp-scheda.mp-crit {
+  border-color: var(--crit);
+}
+.mp-scheda.mp-warn {
+  border-color: var(--warn);
+}
+.mp-linea {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 1.75;
+}
+.mp-linea.mp-crit {
+  stroke: var(--crit);
+}
+.mp-linea.mp-warn {
+  stroke: var(--warn);
+}
+.mp-linea.mp-probabile {
+  stroke-dasharray: 5 5;
+}
+/* La scheda scelta sta con la meta' all'altezza dove arrivano le linee; 31px e' la riga del titolo dei lati. */
+.mp-centro {
+  position: relative;
+}
+.mp-scelto {
+  position: relative;
+  top: calc(31px + var(--mp-c));
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 12px;
+  border: 2px solid var(--brand);
+  border-radius: 12px;
+  background: var(--panel);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.mp-scelto.mp-crit {
+  border-color: var(--crit);
+  background: var(--crit-soft);
+}
+.mp-scelto.mp-warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.mp-scelto > b {
+  font-size: 17px;
+}
+.mp-scelto p {
+  margin: 0;
+  font-size: 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mp-altri {
+  border: 0;
+  padding: 8px 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 650;
+}
+.mp-rimbalzo {
+  margin-top: 18px;
+}
+.mp-rimbalzo h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.mp-rimbalzo button {
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.mp-rimbalzo button:hover b {
+  color: var(--brand);
+}
+.mp-rimbalzo b {
+  font-weight: 600;
+}
+.mp-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--mute);
+}
+.mp-legenda i {
+  display: inline-block;
+  width: 26px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--brand);
+}
+.mp-legenda i.mp-probabile {
+  border-top-style: dashed;
+}
+.mp-legenda label {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* ── in che rete sta ── */
+.mp-conto {
+  display: grid;
+  gap: 14px;
+}
+.mp-conto h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.mp-rete {
+  background: var(--panel);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mp-rete header,
+.mp-rete summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  padding: 11px 18px;
+  background: var(--brand-soft);
+}
+.mp-rete h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--brand);
+}
+.mp-fuori summary {
+  cursor: pointer;
+  background: var(--off-soft);
+}
+.mp-fuori summary::after {
+  content: '+';
+  margin-left: auto;
+  font-weight: 700;
+}
+.mp-fuori[open] summary::after {
+  content: '\2212';
+}
+.mp-fuori h3 {
+  color: var(--ink);
+}
+.mp-rete small {
+  font-size: 13px;
+  color: var(--mute);
+}
+.mp-sotto {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 11px 18px;
+}
+.mp-sotto + .mp-sotto {
+  border-top: 1px solid var(--line);
+}
+.mp-sotto > div:first-child:not(.mp-chi-fila) > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mp-chi-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mp-chi {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+button.mp-chi:hover {
+  border-color: var(--brand);
+}
+.mp-chi .ui-kicon {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+@media (max-width: 1180px) {
+  .mp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-tavolo,
+  .mp-elenco {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .mp-elenco {
+    max-height: none;
+  }
+}
+/* Sul telefono niente linee: il servizio scelto in cima, poi chi lo usa e cosa usa, uno sotto l'altro. */
+@media (max-width: 860px) {
+  .mp-vicini {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .mp-centro {
+    order: -1;
+  }
+  .mp-scelto {
+    top: 0;
+    transform: none;
+  }
+  .mp-tela {
+    height: auto;
+  }
+  .mp-tela > svg {
+    display: none;
+  }
+  .mp-schede {
+    padding-top: 0;
+  }
+  .mp-schede > p {
+    padding-top: 0;
+  }
+  .mp-usa h2,
+  .mp-usa .mp-rimbalzo,
+  .mp-usa > .mp-altri {
+    margin-left: 0;
+  }
+  .mp-altri,
+  .mp-rimbalzo button {
+    min-height: 44px;
+  }
+  .mp-sotto {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .mp-legenda label {
+    margin-left: 0;
+  }
+}

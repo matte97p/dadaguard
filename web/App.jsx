@@ -7,7 +7,7 @@ import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, Scuro, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
-import { passaFiltri, opzioniTipo, opzioniStato, apriSuProblemi } from './servizi.js'
+import { passaFiltri, opzioniTipo, opzioniStato } from './servizi.js'
 import CommandPalette from './components/CommandPalette.jsx'
 import { displayName } from './serviceName.js'
 import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
@@ -18,12 +18,12 @@ import { impostaAccessi } from './accesso.js'
 
 // La home sta nel pacchetto che si scarica subito, il resto arriva aprendolo (vedi pigra.jsx).
 const ServizioPage = pigra(() => import('./pages/ServizioPage.jsx'))
-const DashboardPage = pigra(() => import('./pages/DashboardPage.jsx'))
+const ServiziPage = pigra(() => import('./pages/ServiziPage.jsx'))
 const RunsPage = pigra(() => import('./pages/RunsPage.jsx'))
 const SpendPage = pigra(() => import('./pages/SpendPage.jsx'))
 const LimitsPage = pigra(() => import('./pages/LimitsPage.jsx'))
 const DeploysPage = pigra(() => import('./pages/DeploysPage.jsx'))
-const TopologyPage = pigra(() => import('./pages/TopologyPage.jsx'))
+const MappaPage = pigra(() => import('./pages/MappaPage.jsx'))
 const IamPage = pigra(() => import('./pages/IamPage.jsx'))
 const AccessiPage = pigra(() => import('./pages/AccessiPage.jsx'))
 const FlottaPage = pigra(() => import('./pages/FlottaPage.jsx'))
@@ -35,7 +35,7 @@ const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [DashboardPage, RunsPage, SpendPage, LimitsPage, DeploysPage, TopologyPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, RunsPage, SpendPage, LimitsPage, DeploysPage, MappaPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -341,17 +341,6 @@ export default function App() {
 
   const services = data?.services ?? []
 
-  // Prima volta su Servizi con la flotta letta: parte da «Con problemi» (servizi.js).
-  const servizioProposto = useRef(false)
-  useEffect(() => {
-    if (servizioProposto.current || !data || !location.pathname.startsWith('/servizi')) return
-    servizioProposto.current = true
-    if (apriSuProblemi({ daUrl, nameQuery, filtri: { regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, problemsOnly }, servizi: data.services ?? [] })) {
-      setProblemsOnly(true)
-    }
-    // Una volta sola: dopo, il filtro e' di chi guarda.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, location.pathname])
   const isCloud = data?.mode === 'cloud'
   const caps = data?.capabilities ?? { watchlist: !isCloud, discover: !isCloud, fullDrift: !isCloud }
 
@@ -385,12 +374,8 @@ export default function App() {
     () => ({ accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly }),
     [accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly],
   )
-  // La flotta con tutti i filtri tranne stato e «con problemi»: e' la base dei conteggi dei chip di
-  // Servizi (vedi `passaFiltri` in web/servizi.js).
-  const perConteggi = useMemo(() => services.filter((s) => passaFiltri(s, filtri, { conStato: false })), [services, filtri])
-
   const groups = useMemo(() => {
-    const filtered = perConteggi.filter((s) => passaFiltri(s, filtri))
+    const filtered = services.filter((s) => passaFiltri(s, filtri))
     const m = new Map()
     for (const s of filtered) {
       const key = s.account?.key ?? '__none__'
@@ -400,7 +385,7 @@ export default function App() {
       m.get(key).services.push(s)
     }
     return [...m.values()]
-  }, [perConteggi, filtri, t])
+  }, [services, filtri, t])
 
   // La lista piatta dei servizi filtrati, con identità STABILE. Ricrearla inline a ogni render
   // (`groups.flatMap(...)`) invalidava i `useMemo` di chi la riceve: la Topologia rifaceva il layout
@@ -419,9 +404,6 @@ export default function App() {
       return potato.length === asList(scelte).length ? scelte : potato
     })
   }, [data])
-
-  // Account (per label) dopo il filtro servizi completo → per la Topologia (che filtra i servizi).
-  const visibleLabels = useMemo(() => new Set(groups.map((g) => g.label)), [groups])
 
   // Account visibili sulle pagine per-account (Costi/Sprechi/Quote): si applica SOLO il filtro
   // Account. Non il tipo/stato/schedule (sono filtri di servizi, non di account) e nemmeno la
@@ -716,20 +698,18 @@ export default function App() {
                 <Route
                   path="/servizi"
                   element={
-                    <DashboardPage
+                    <ServiziPage
                       data={data}
-                      groups={groups}
-                      perConteggi={perConteggi}
-                      allServices={services}
+                      servizi={flatServices}
+                      flotta={services}
+                      deploys={deploys}
                       accountFilter={accountFilter}
                       ambienteLabel={listaAmbienti.find((a) => a.key === ambienteAttivo)?.label}
                       filtri={{ ...filterProps, filtersActive: filtriServiziAttivi, resetFilters: resetFiltriServizi }}
-                      loading={loading}
                       error={error}
                       onOpen={(s) => openDetail(s)}
                       t={t}
                       lang={lang}
-                      refreshKey={refreshKey}
                     />
                   }
                 />
@@ -767,22 +747,16 @@ export default function App() {
                 <Route
                   path="/topologia"
                   element={
-                    <TopologyPage
-                      // La flotta INTERA, non quella filtrata dalla barra. La mappa disegna comunque tutto
-                      // l'ambiente (i nodi arrivano dal grafo), quindi passandole la lista filtrata i
-                      // servizi esclusi restavano sul disegno SENZA stato: pallino grigio e «stato non
-                      // letto», che si legge «non lo guardiamo» mentre la verità era «l'hai filtrato via».
+                    <MappaPage
+                      // La flotta INTERA, non quella filtrata dalla barra: chi usa un servizio va detto anche se un
+                      // filtro lo esclude. L'ambiente scelto in alto restringe solo l'elenco da cui si sceglie.
                       services={services}
-                      filtriAttivi={filtersActive}
-                      accountLabels={visibleLabels}
-                      dark={dark}
-                      // `data` presente = la flotta è stata letta almeno una volta. Serve a non scrivere
-                      // «Nessun servizio» mentre i check sono ancora in volo: è una bugia, e su questa
-                      // pagina si legge come «la topologia è vuota».
+                      accountFilter={accountFilter}
+                      accountLabels={aggregateLabels}
+                      // `data` presente = la flotta e' stata letta almeno una volta. Serve a non scrivere «nessun
+                      // servizio» mentre i controlli sono ancora in volo.
                       statusReady={Boolean(data)}
                       statusErrore={error}
-                      // Dalla mappa al servizio: la topologia dice DOVE guardare, e il passo dopo è
-                      // guardarci. Senza questo salto si finiva a ricopiare il nome nella pagina Servizi.
                       onApriServizio={(s) => openDetail(s)}
                       t={t}
                     />

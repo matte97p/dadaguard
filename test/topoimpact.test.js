@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adiacenze, raggiungibili, rischi, impatto, inDifficolta } from '../web/topoImpact.js'
+import { adiacenze, raggiungibili, rischi, inDifficolta } from '../web/topoImpact.js'
 
 // LO SCOPO della pagina Topologia, in forma di test: «se questo si ferma, chi ne soffre?» e «questo è
 // rotto, da cosa dipende?». Sono le due domande per cui vale la pena avere un disegno invece di un
@@ -45,29 +45,9 @@ test('due servizi che si citano a vicenda non fanno girare la visita per sempre'
   assert.equal(rischi([svc('a'), svc('b', 'down')], edges).get('prod::a')[0], 'b')
 })
 
-test('le due risposte per una risorsa: chi ne soffre e da cosa dipende', () => {
-  const servizi = [svc('alb'), svc('backend'), svc('redis'), svc('supabase.co')]
-  const edges = [
-    arco('prod::alb', 'prod::backend', ['lb']),
-    arco('prod::backend', 'prod::redis'),
-    arco('prod::backend', 'prod::supabase.co'),
-  ]
-  const imp = impatto('prod::backend', servizi, edges)
-  assert.deepEqual(imp.aValle, ['alb'])
-  assert.deepEqual(imp.dipendenze, ['redis', 'supabase.co'])
-  // Un nodo isolato risponde zero e zero, non esplode.
-  assert.deepEqual(impatto('prod::mai-visto', servizi, edges), { aValle: [], dipendenze: [] })
-})
-
 test('le dipendenze CROSS-ACCOUNT contano: sono il caso per cui si guarda un disegno', () => {
   // Una lambda di staging che legge il database di produzione esiste, ed è la dipendenza che sorprende.
   const servizi = [svc('nightly-report', 'up', 'staging'), svc('main-db', 'down', 'production')]
   const r = rischi(servizi, [arco('staging::nightly-report', 'production::main-db')])
   assert.deepEqual(r.get('staging::nightly-report'), ['main-db'])
-})
-
-test('i sistemi fuori da AWS entrano nel conto col loro nome, non con un identificativo', () => {
-  const esterno = { name: 'esempio.co', overall: 'unknown', esterno: { id: 'ext:host:esempio.co', label: 'esempio.co' } }
-  const imp = impatto('prod::backend', [svc('backend'), esterno], [arco('prod::backend', 'ext:host:esempio.co')])
-  assert.deepEqual(imp.dipendenze, ['esempio.co'])
 })

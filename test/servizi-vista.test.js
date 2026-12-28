@@ -7,9 +7,6 @@ import {
   passaFiltri,
   opzioniTipo,
   opzioniStato,
-  vociChip,
-  chipAttivo,
-  premiChip,
   quanteTendine,
   linkAltrove,
   sloDi,
@@ -91,38 +88,6 @@ test('opzioniStato: dal peggio, solo gli stati presenti', () => {
   )
 })
 
-test('vociChip: con problemi, tutti, poi uno per stato col suo conteggio', () => {
-  assert.deepEqual(
-    vociChip(FLOTTA).map((v) => [v.key, v.n]),
-    [
-      ['problemi', 2],
-      ['tutti', 4],
-      ['down', 1],
-      ['idle', 1],
-      ['disabled', 1],
-      ['up', 1],
-    ],
-  )
-})
-
-test('chipAttivo: un chip solo quando un chip solo rappresenta il filtro', () => {
-  assert.equal(chipAttivo({}), 'tutti')
-  assert.equal(chipAttivo({ problemsOnly: true }), 'problemi')
-  assert.equal(chipAttivo({ statusFilter: ['down'] }), 'down')
-  // Due stati dalla tendina, o uno stato piu' «con problemi»: nessun chip premuto, «Tutti» mentirebbe.
-  assert.equal(chipAttivo({ statusFilter: ['down', 'idle'] }), '')
-  assert.equal(chipAttivo({ statusFilter: ['down'], problemsOnly: true }), '')
-})
-
-test('premiChip: scrive gli stessi filtri della tendina, ripremere torna a Tutti', () => {
-  assert.deepEqual(premiChip('down', {}), { statusFilter: ['down'], problemsOnly: false })
-  assert.deepEqual(premiChip('down', { statusFilter: ['down'] }), { statusFilter: [], problemsOnly: false })
-  assert.deepEqual(premiChip('problemi', { statusFilter: ['idle', 'up'] }), { statusFilter: [], problemsOnly: true })
-  assert.deepEqual(premiChip('problemi', { problemsOnly: true }), { statusFilter: [], problemsOnly: false })
-  assert.deepEqual(premiChip('idle', { problemsOnly: true }), { statusFilter: ['idle'], problemsOnly: false })
-  assert.deepEqual(premiChip('tutti', { statusFilter: ['down'], problemsOnly: true }), { statusFilter: [], problemsOnly: false })
-})
-
 test('quanteTendine: conta le tendine scelte, non la ricerca ne i chip di problemi', () => {
   assert.equal(quanteTendine({ scheduleFilter: 'all', managedFilter: 'all' }), 0)
   assert.equal(quanteTendine({ typeFilter: ['bedrock'], accountFilter: ['production'], scheduleFilter: 'cron', nameQuery: 'x', problemsOnly: true }), 3)
@@ -147,18 +112,6 @@ test('sloDi: margine sforato e rosso, sotto il 30% arancio, senza obiettivo nien
 test('diChi: senza team, canale e runbook la sezione non c e', () => {
   assert.equal(diChi({}), null)
   assert.deepEqual(diChi({ team: 'pagamenti', slack: '#pagamenti' }), { team: 'pagamenti', slack: '#pagamenti', runbook: null })
-})
-
-test('apriSuProblemi: la prima apertura parte da «Con problemi» solo se nessuno ha scelto niente e c\'e\' qualcosa da vedere', async () => {
-  const { apriSuProblemi } = await import('../web/servizi.js')
-  const giu = { name: 'rossi-job', type: 'lambda', overall: 'down', livello: 'crit', account: { key: 'prod' }, checks: {} }
-  const su = { name: 'bianchi-api', type: 'ecs', overall: 'up', livello: 'ok', account: { key: 'prod' }, checks: {} }
-  assert.equal(apriSuProblemi({ servizi: [su, giu] }), true)
-  assert.equal(apriSuProblemi({ servizi: [su] }), false, 'tutto verde: niente da mostrare per primo')
-  assert.equal(apriSuProblemi({ servizi: [giu], daUrl: { typeFilter: ['lambda'] } }), false, 'un link con un filtro vince')
-  assert.equal(apriSuProblemi({ servizi: [giu], nameQuery: 'rossi' }), false, 'una ricerca vince')
-  assert.equal(apriSuProblemi({ servizi: [giu], filtri: { statusFilter: ['up'] } }), false, 'una tendina scelta vince')
-  assert.equal(apriSuProblemi({ servizi: [giu], filtri: { problemsOnly: true } }), false)
 })
 
 test('soldi: il separatore delle migliaia c\'e\' sempre, anche sotto le cinque cifre (in italiano toLocaleString lo toglie)', async () => {

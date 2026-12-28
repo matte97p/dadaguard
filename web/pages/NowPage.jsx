@@ -13,7 +13,7 @@ import { useDipendenze } from '../components/ChiNeSoffre.jsx'
 import PannelloSegnale from '../components/PannelloSegnale.jsx'
 import SchedaCaso from '../components/SchedaCaso.jsx'
 import { Arriva, pigra } from '../pigra.jsx'
-import { tipoLabel } from '../components/ServicesTable.jsx'
+import { tipoLabel } from '../components/tipoLabel.js'
 import '../components/coda.css'
 import './now.css'
 

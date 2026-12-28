@@ -18,11 +18,10 @@ export default defineConfig({
       output: {
         codeSplitting: {
           // La priorita' conta: un gruppo si porta dietro cio' che importa, quindi React e le icone si
-          // prendono PRIMA di antd e della mappa, altrimenti finiscono dentro di loro e la home li scarica.
+          // prendono PRIMA di antd, altrimenti finiscono dentro di lui e la home lo scarica.
           groups: [
             { name: 'react', priority: 40, test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser|use-sync-external-store)[\\/]/ },
             { name: 'icone', priority: 30, test: /node_modules[\\/](@ant-design[\\/](icons|icons-svg|colors|fast-color)|rc-util|classnames|@babel[\\/]runtime)[\\/]/ },
-            { name: 'flow', priority: 20, test: /node_modules[\\/](@xyflow|@dagrejs|zustand|classcat|d3-[a-z]+)[\\/]/ },
             { name: 'antd', priority: 10, test: /node_modules[\\/](antd|@ant-design|@rc-component|rc-[a-z-]+)[\\/](?!.*reset\.css)/ },
           ],
         },

@@ -87,46 +87,6 @@ export function opzioniStato(servizi = [], t = (k) => k) {
   return countByStatus(servizi).map(({ status }) => ({ value: status, label: etichetta(t, `svc.stato.${status}`, status) }))
 }
 
-// La fila di chip sopra la lista: «Con problemi», «Tutti», e uno per stato col suo conteggio, dal
-// peggio. Sono SCORCIATOIE degli stessi filtri delle tendine (`statusFilter`, `problemsOnly`), non
-// uno stato a parte: due controlli per la stessa cosa finiscono a contraddirsi, e la lista vuota non
-// dice quale dei due la sta svuotando.
-export function vociChip(base = [], t = (k) => k) {
-  return [
-    { key: 'problemi', label: t('svc.chip.problemi'), n: base.filter(conProblemi).length },
-    { key: 'tutti', label: t('svc.chip.tutti'), n: base.length },
-    ...countByStatus(base).map(({ status, count }) => ({ key: status, label: etichetta(t, `svc.stato.${status}`, status), n: count })),
-  ]
-}
-
-// Quale chip e' premuto. Stringa vuota = nessuno: succede quando dalla tendina si sceglie piu' di
-// uno stato, o uno stato insieme a «con problemi», che nessun chip da solo rappresenta. Mostrare
-// premuto «Tutti» li' sarebbe una bugia.
-export function chipAttivo(f = {}) {
-  const stati = asList(f.statusFilter)
-  if (f.problemsOnly) return stati.length ? '' : 'problemi'
-  if (stati.length === 0) return 'tutti'
-  return stati.length === 1 ? stati[0] : ''
-}
-
-// Cosa cambia premendo un chip. Ripremere quello attivo torna a «Tutti», come prima del redesign:
-// e' il gesto che ci si aspetta da un filtro che si accende con un clic.
-export function premiChip(key, f = {}) {
-  const tutti = { statusFilter: [], problemsOnly: false }
-  if (key === 'tutti' || key === chipAttivo(f)) return tutti
-  if (key === 'problemi') return { statusFilter: [], problemsOnly: true }
-  return { statusFilter: [key], problemsOnly: false }
-}
-
-// Aprendo Servizi la prima volta, la lista parte da «Con problemi» se ce ne sono: 279 righe quasi
-// tutte verdi nascondevano le tre che servivano. Solo se nessuno ha scelto niente (ne' un link, ne' una
-// ricerca, ne' una tendina): chi arriva con un filtro vuole quello. «Tutti» resta un clic. Pura.
-export function apriSuProblemi({ daUrl = {}, nameQuery = '', filtri = {}, servizi = [] } = {}) {
-  if (Object.keys(daUrl).length || String(nameQuery).trim()) return false
-  if (quanteTendine(filtri) > 0 || filtri.problemsOnly) return false
-  return servizi.some(conProblemi)
-}
-
 // Quante tendine sono scelte: e' il numero sul bottone «Filtri» del telefono, dove le tendine stanno
 // chiuse. Senza, un filtro scelto ieri resta acceso sotto un bottone chiuso e la lista sembra corta
 // per nessun motivo. L'account conta: sul telefono la tendina e' l'unico posto che lo mostra intero.
