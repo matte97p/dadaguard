@@ -1,6 +1,6 @@
 # RFC 0001: Check result contract
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Scope:** Documentation and compatibility contract
 - **Issue:** [#360](https://github.com/matte97p/dadaguard/issues/360)
 - **Decision sought:** Agree on the shape and semantics before changing runtime code.
@@ -121,15 +121,23 @@ A future freshness indicator may be derived by consumers from `observedAt` and t
 
 ## Open questions
 
-- Should the public contract describe the complete `/api/status` service envelope in the same document, or keep this RFC scoped to individual check results?
-- Should stable check identifiers be documented in a separate registry generated from the check modules?
-- Which resource identity should be canonical across discovered and explicitly configured resources?
-- Should timestamps be attached per check, per evidence item, or both?
+- Should the public contract describe the complete `/api/status` service envelope in the same document, or keep this RFC scoped to individual check results? **Individual results only.** The envelope has no contract yet.
+- Should stable check identifiers be documented in a separate registry generated from the check modules? **Yes:** `server/checks/contract.js`, from which the documentation is generated.
+- Which resource identity should be canonical across discovered and explicitly configured resources? **Still open.** Version 1 does not include one.
+- Should timestamps be attached per check, per evidence item, or both? **Still open.** Until then, `generatedAt` in the response says when the round was computed.
 
 ## Acceptance criteria for the implementation
 
-- [ ] The documented status vocabulary matches the code.
-- [ ] The `null` / `unknown` / healthy distinction is documented and tested, including sparse checks that omit a row when there is no active finding.
-- [ ] Existing check keys and Prometheus names remain unchanged.
-- [ ] Examples are derived from real check behavior and clearly marked where conceptual.
-- [ ] No mandatory persistence, telemetry, external service or LLM is introduced.
+- [x] The documented status vocabulary matches the code.
+- [x] The `null` / `unknown` / healthy distinction is documented and tested, including sparse checks that omit a row when there is no active finding.
+- [x] Existing check keys and Prometheus names remain unchanged.
+- [x] Examples are derived from real check behavior and clearly marked where conceptual.
+- [x] No mandatory persistence, telemetry, external service or LLM is introduced.
+
+## Decision
+
+- **Outcome:** Accepted
+- **Date:** 2026-12-28
+- **Rationale:** the contract is published as [version 1](../check-contract.md), with a [JSON Schema](../schema/check-result.v1.json) and a registry generated from the code. The tests keep the three together. It describes what the checks return today, so nothing changes for who already reads the API or the metrics.
+- **Not in version 1:** `resource`, `evidence` and `observedAt`, in "Additive target shape". They stay a direction: each one can be added later as an optional property. "Current implementation" describes the code as it was when this RFC was written.
+- **Follow-up issues/PRs:** [#390](https://github.com/matte97p/dadaguard/pull/390) (version 1), [#384](https://github.com/matte97p/dadaguard/issues/384) (registry), [#409](https://github.com/matte97p/dadaguard/issues/409) (command line)
