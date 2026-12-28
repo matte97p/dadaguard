@@ -15,6 +15,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **La topologia legge tutte le region di un account, e tutte le pagine di un elenco** (28/12/2026). Load balancer,
+  security group e subnet si leggevano solo nella region del primo servizio trovato, e di listener, regole, target
+  group, sorgenti evento e policy dei ruoli arrivava solo la prima pagina. In entrambi i casi mancavano delle frecce
+  senza nessun avviso. Se una region o una pagina non si legge, ora lo si dice.
 - **Un cron non letto non sparisce più in silenzio, e la pagina Rete non inventa «senza VPC»** (28/12/2026). Se
   AWS limitava le richieste o negava un permesso, uno schedule mancava dall'elenco senza che nessuno lo dicesse, e
   un servizio non letto finiva fra quelli fuori da ogni VPC. Ora la lettura si riprova, e se non riesce lo dicono la

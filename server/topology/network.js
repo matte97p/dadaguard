@@ -20,11 +20,7 @@ import { ElasticLoadBalancingV2Client, DescribeLoadBalancersCommand } from '@aws
 import { clientOpts } from '../runtime/awsClient.js'
 import { topologyNodeId } from '../../shared/nodeId.js'
 import { registroLetture } from './letture.js'
-
-function awsFor(service, accounts) {
-  const a = service.account ? accounts[service.account] : null
-  return { profile: a?.profile, roleArn: a?.roleArn, externalId: a?.externalId, region: service.aws?.region ?? a?.region }
-}
+import { awsFor, perRegione } from './regioni.js'
 
 const nameTag = (tags) => (tags ?? []).find((t) => t.Key === 'Name')?.Value || null
 
@@ -89,11 +85,9 @@ async function vpcEgress(ec2, vpcId, account, leggi) {
   }
 }
 
-// Costruisce la mappa per UN account: { vpcs: [{id,name,cidr,nat,igw,subnets:[{id,name,az,public,services[]}]}], noVpc, nonLetti }.
+// Costruisce la mappa per UN account in UNA region: { vpcs: [{id,name,cidr,nat,igw,subnets:[{id,name,az,public,services[]}]}], noVpc, nonLetti }.
 // `noVpc` = AWS ha risposto, e non è in una VPC. `nonLetti` = non sappiamo dove sta.
-async function accountNetwork(accountKey, services, accounts, leggi) {
-  const acct = accounts[accountKey]
-  const aws = { profile: acct?.profile, roleArn: acct?.roleArn, externalId: acct?.externalId, region: acct?.region }
+async function regionNetwork({ account: accountKey, aws, services, cosa }, accounts, leggi) {
   const ec2 = new EC2Client(clientOpts(aws))
 
   // 1) collocazione per servizio
@@ -109,7 +103,7 @@ async function accountNetwork(accountKey, services, accounts, leggi) {
   const allSubnets = [...new Set(placed.flatMap((p) => p.subnetIds))]
   const subnetInfo = new Map() // subnetId → {vpcId, az, name, public}
   if (allSubnets.length) {
-    const o = await leggi('subnets', { account: accountKey }, () => ec2.send(new DescribeSubnetsCommand({ SubnetIds: allSubnets })))
+    const o = await leggi(cosa('subnets'), { account: accountKey }, () => ec2.send(new DescribeSubnetsCommand({ SubnetIds: allSubnets })))
     for (const s of o?.Subnets ?? [])
       subnetInfo.set(s.SubnetId, { vpcId: s.VpcId, az: s.AvailabilityZone, name: nameTag(s.Tags), public: !!s.MapPublicIpOnLaunch })
   }
@@ -138,13 +132,13 @@ async function accountNetwork(accountKey, services, accounts, leggi) {
   // 4) nomi/CIDR VPC + egress
   const vpcMeta = new Map()
   if (vpcs.size) {
-    const o = await leggi('VPCs', { account: accountKey }, () => ec2.send(new DescribeVpcsCommand({ VpcIds: [...vpcs.keys()] })))
+    const o = await leggi(cosa('VPCs'), { account: accountKey }, () => ec2.send(new DescribeVpcsCommand({ VpcIds: [...vpcs.keys()] })))
     for (const v of o?.Vpcs ?? []) vpcMeta.set(v.VpcId, { name: nameTag(v.Tags), cidr: v.CidrBlock }) // senza nome: l'id
   }
 
   const vpcOut = []
   for (const [vpcId, subMap] of vpcs) {
-    const egress = await vpcEgress(ec2, vpcId, accountKey, leggi)
+    const egress = await vpcEgress(ec2, vpcId, accountKey, (what, ...resto) => leggi(cosa(what), ...resto))
     vpcOut.push({
       id: vpcId,
       name: vpcMeta.get(vpcId)?.name ?? null,
@@ -160,22 +154,27 @@ async function accountNetwork(accountKey, services, accounts, leggi) {
       })),
     })
   }
-  return { account: accountKey, label: acct?.label ?? accountKey, color: acct?.color ?? null, vpcs: vpcOut, noVpc, nonLetti }
+  return { vpcs: vpcOut, noVpc, nonLetti }
 }
 
 // Mappa di rete completa, per account. Servizi senza account o senza VPC raggruppati a parte.
 // `unread` = le letture non riuscite, come nella topologia.
 export async function networkTopology(services, accounts, { letture = registroLetture() } = {}) {
-  const byAccount = new Map()
+  const out = new Map()
   for (const s of services) {
     const k = s.account ?? '__none__'
-    if (!byAccount.has(k)) byAccount.set(k, [])
-    byAccount.get(k).push(s)
+    if (out.has(k)) continue
+    const a = accounts[k]
+    out.set(k, { account: k, label: a?.label ?? k, ...(a ? { color: a.color ?? null } : {}), vpcs: [], noVpc: [], nonLetti: [] })
   }
-  const out = await Promise.all(
-    [...byAccount].map(([k, svcs]) => (accounts[k]
-        ? accountNetwork(k, svcs, accounts, letture.leggi)
-        : { account: k, label: k, vpcs: [], noVpc: svcs.map((s) => ({ name: s.name, type: s.aws?.type ?? s.type ?? null })) })),
-  )
-  return { accounts: out, unread: letture.elenco() }
+  const conosciuto = (s) => Boolean(accounts[s.account])
+  // Senza un account non si sa con quali credenziali leggere.
+  for (const s of services) if (!conosciuto(s)) out.get(s.account ?? '__none__').nonLetti.push({ name: s.name, type: s.aws?.type ?? s.type ?? null })
+  const gruppi = perRegione(services.filter(conosciuto), accounts)
+  const letti = await Promise.all(gruppi.map((g) => regionNetwork(g, accounts, letture.leggi)))
+  letti.forEach((rete, i) => {
+    const a = out.get(gruppi[i].account)
+    for (const k of ['vpcs', 'noVpc', 'nonLetti']) a[k].push(...rete[k])
+  })
+  return { accounts: [...out.values()], unread: letture.elenco() }
 }
