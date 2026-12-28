@@ -13,6 +13,7 @@ import EsploraLog from '../components/EsploraLog.jsx'
 import Istanze from '../components/Istanze.jsx'
 import SchedaCaso from '../components/SchedaCaso.jsx'
 import { fraseVoce } from '../components/CosaSuccede.jsx'
+import { chiaveDi } from '../topoGraph.js'
 import { tipoLabel } from '../components/tipoLabel.js'
 import '../components/servizi.css'
 import './servizio.css'
@@ -443,7 +444,7 @@ function Dettagli({ s, link, has, livello, navigate, onDrift, onRemove, services
                 {t('svc.az.deploy')}
               </button>
             )}
-            <button type="button" className="ui-kbd" onClick={() => navigate('/topologia')}>
+            <button type="button" className="ui-kbd" onClick={() => navigate(`/topologia?s=${encodeURIComponent(chiaveDi(s))}`)}>
               {t('svc.az.dipende')}
             </button>
             {onDrift && s.checks?.drift && (

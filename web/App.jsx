@@ -23,7 +23,7 @@ const RunsPage = pigra(() => import('./pages/RunsPage.jsx'))
 const SpendPage = pigra(() => import('./pages/SpendPage.jsx'))
 const LimitsPage = pigra(() => import('./pages/LimitsPage.jsx'))
 const DeploysPage = pigra(() => import('./pages/DeploysPage.jsx'))
-const TopologyPage = pigra(() => import('./pages/TopologyPage.jsx'))
+const MappaPage = pigra(() => import('./pages/MappaPage.jsx'))
 const IamPage = pigra(() => import('./pages/IamPage.jsx'))
 const AccessiPage = pigra(() => import('./pages/AccessiPage.jsx'))
 const FlottaPage = pigra(() => import('./pages/FlottaPage.jsx'))
@@ -35,7 +35,7 @@ const PortePage = pigra(() => import('./pages/PortePage.jsx'))
 const DiscoverDrawer = pigra(() => import('./components/DiscoverDrawer.jsx'))
 const DriftDrawer = pigra(() => import('./components/DriftDrawer.jsx'))
 const MetaHealthDrawer = pigra(() => import('./components/MetaHealthDrawer.jsx'))
-const PAGINE = [ServiziPage, RunsPage, SpendPage, LimitsPage, DeploysPage, TopologyPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
+const PAGINE = [ServiziPage, RunsPage, SpendPage, LimitsPage, DeploysPage, MappaPage, IamPage, AccessiPage, FlottaPage, EfficienzaPage, SecurityPage, TempoPage, SoldiPage, PortePage]
 
 // Preset rapidi predefiniti: combinazioni comuni applicabili con un clic (oltre a quelli salvati).
 const QUICK_PRESETS = [
@@ -405,9 +405,6 @@ export default function App() {
     })
   }, [data])
 
-  // Account (per label) dopo il filtro servizi completo → per la Topologia (che filtra i servizi).
-  const visibleLabels = useMemo(() => new Set(groups.map((g) => g.label)), [groups])
-
   // Account visibili sulle pagine per-account (Costi/Sprechi/Quote): si applica SOLO il filtro
   // Account. Non il tipo/stato/schedule (sono filtri di servizi, non di account) e nemmeno la
   // REGIONE: quelle pagine non sono per-regione — i costi di Cost Explorer sono globali — e
@@ -750,22 +747,16 @@ export default function App() {
                 <Route
                   path="/topologia"
                   element={
-                    <TopologyPage
-                      // La flotta INTERA, non quella filtrata dalla barra. La mappa disegna comunque tutto
-                      // l'ambiente (i nodi arrivano dal grafo), quindi passandole la lista filtrata i
-                      // servizi esclusi restavano sul disegno SENZA stato: pallino grigio e «stato non
-                      // letto», che si legge «non lo guardiamo» mentre la verità era «l'hai filtrato via».
+                    <MappaPage
+                      // La flotta INTERA, non quella filtrata dalla barra: chi usa un servizio va detto anche se un
+                      // filtro lo esclude. L'ambiente scelto in alto restringe solo l'elenco da cui si sceglie.
                       services={services}
-                      filtriAttivi={filtersActive}
-                      accountLabels={visibleLabels}
-                      dark={dark}
-                      // `data` presente = la flotta è stata letta almeno una volta. Serve a non scrivere
-                      // «Nessun servizio» mentre i check sono ancora in volo: è una bugia, e su questa
-                      // pagina si legge come «la topologia è vuota».
+                      accountFilter={accountFilter}
+                      accountLabels={aggregateLabels}
+                      // `data` presente = la flotta e' stata letta almeno una volta. Serve a non scrivere «nessun
+                      // servizio» mentre i controlli sono ancora in volo.
                       statusReady={Boolean(data)}
                       statusErrore={error}
-                      // Dalla mappa al servizio: la topologia dice DOVE guardare, e il passo dopo è
-                      // guardarci. Senza questo salto si finiva a ricopiare il nome nella pagina Servizi.
                       onApriServizio={(s) => openDetail(s)}
                       t={t}
                     />

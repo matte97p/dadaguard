@@ -150,10 +150,10 @@ export function story(lang = 'en') {
 
       // ── Mappa: chi ne soffre ─────────────────────────────────────────────────────────────────
       { type: 'click', selector: posto('mappa') },
-      { type: 'wait', selector: '.react-flow__node' },
+      { type: 'wait', selector: '.mp-scelto' },
       {
         type: 'caption',
-        text: say('Map: who depends on whom, read from AWS. Nothing to draw by hand.', 'Mappa: chi dipende da chi, letto da AWS. Niente da disegnare a mano.'),
+        text: say('Map: if this one stops, who suffers? Read from AWS, nothing to draw by hand.', 'Mappa: se questo si ferma, chi ne soffre? Letto da AWS, niente da disegnare a mano.'),
         duration: 3200,
       },
 

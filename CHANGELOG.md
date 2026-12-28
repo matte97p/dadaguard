@@ -36,6 +36,13 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Servizi è una tabella sola** (28/12/2026). Prima c'erano un elenco e una vista «Andamento» con gli stessi servizi. Ora
+  ogni riga ha stato, traffico con la sua curva, errori, tempo di risposta e ultimo rilascio, e si ordina per ognuno.
+  Prima chi è rotto, poi chi è da guardare; ordine e periodo stanno nell'indirizzo.
+- **La mappa risponde per un servizio alla volta** (28/12/2026). «Se il database si ferma, ne soffrono 5 servizi»: a
+  sinistra chi lo usa, a destra cosa usa lui, e sotto chi ne soffre di rimbalzo e passando da chi. Prima era un disegno di
+  tutta l'architettura da trascinare e ingrandire. La scelta sta nell'indirizzo, e la vista Rete è un elenco per
+  sottorete. Una sottorete non è più detta «privata»: da quello che si legge non si può sapere.
 - **I log arrivano subito, e con meno chiamate ad AWS** (28/12/2026). La lettura si allarga in base a quanto scrive il
   servizio, una richiesta alla volta: dove si scrive poco, un giorno costa circa cinque chiamate invece di quattordici.
   Prima le richieste in più superavano il limite di AWS e si aspettavano le riprove. La pagina mostra le righe recenti

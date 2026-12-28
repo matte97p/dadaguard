@@ -83,7 +83,7 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
   Le stesse misure in `/metrics`, con una dashboard Grafana pronta in `deploy/grafana/`
 - **Deploy fatti a mano**: riavvii forzati e hotfix lanciati fuori dalla CI, con chi ha premuto — azioni che non producono nessuna build e che nessuna vista mostrava
 - **WAF** (Cloudflare): richieste **fermate** per zona e per regola — traffico che non arriva ai servizi, quindi assente da ogni log applicativo
-- **Topologia** che risponde a due domande, «se questo si ferma chi ne soffre?» e «questo è rotto da cosa dipende?»: le relazioni le **deduce da AWS** (configurazioni, event source, indirizzi dei load balancer con la porta, permessi IAM, security group) e le colonne vengono dagli archi, niente da dichiarare a mano
+- **Topologia** che risponde a due domande, «se questo si ferma chi ne soffre?» e «questo è rotto da cosa dipende?»: le relazioni le **deduce da AWS** (configurazioni, event source, indirizzi dei load balancer con la porta, permessi IAM, security group). Si guarda un servizio alla volta, con chi lo usa a sinistra e cosa usa a destra; niente da dichiarare a mano
 
 ## Principi
 - **No LLM** — deterministico: niente costi, latenza o non-determinismo.

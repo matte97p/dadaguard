@@ -28,7 +28,6 @@ test('la prima schermata non scarica antd né la mappa, e sta sotto i 270 KB com
   assert.ok(moduli.some((m) => m.endsWith('/web/pages/NowPage.jsx')), 'la home deve stare nel pacchetto che si scarica subito')
   for (const [cosa, re] of [
     ['antd', /node_modules\/(antd|rc-(?!util)[a-z-]+|@rc-component)\/(?!.*\.css)/],
-    ['la mappa', /node_modules\/@(xyflow|dagrejs)\//],
     ['le altre pagine', /\/web\/pages\/(?!NowPage)[A-Z]\w+\.jsx$/],
   ]) {
     assert.deepEqual(moduli.filter((m) => re.test(m)).slice(0, 3), [], `la home si porta dietro ${cosa}`)

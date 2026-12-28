@@ -1,7 +1,7 @@
 import { chiaveDi } from './topoGraph.js'
-import { VIE_CHE_NON_PROPAGANO, adiacenze, raggiungibili, usabile } from '../shared/topologia.js'
+import { VIE_CHE_NON_PROPAGANO, adiacenze, raggiungibili } from '../shared/topologia.js'
 
-// A COSA SERVE LA PAGINA TOPOLOGIA. Un disegno dell'architettura è carino e non serve a niente se
+// A COSA SERVE «CHI DIPENDE DA CHI». Un disegno dell'architettura è carino e non serve a niente se
 // risponde solo a «com'è fatto»: quello lo dice meglio un documento, che non va tenuto in sincrono con
 // AWS. Questa mappa esiste per due domande che nessun'altra pagina di dadaguard sa rispondere, e sono
 // entrambe domande che si fanno mentre qualcosa è rotto:
@@ -44,28 +44,4 @@ export function rischi(servizi = [], edges = []) {
     if (colpevoli.length) out.set(k, colpevoli.sort())
   }
   return out
-}
-
-// Quanti lo usano DIRETTAMENTE, per chiave. Sulle risorse dove i guasti sono rari (un Redis, un
-// database, un sistema di terzi) è l'informazione che ordina: «chi ne dipende» è il motivo per cui quel
-// nodo conta, e senza il numero il disegno li mette in fila alfabetica come se fossero equivalenti.
-// Diretti e non transitivi: qui si risponde «chi lo usa», e contare i rimbalzi gonfierebbe il numero.
-export function usiDiretti(edges = []) {
-  const m = new Map()
-  for (const e of edges) if (usabile(e)) m.set(e.target, (m.get(e.target) ?? 0) + 1)
-  return m
-}
-
-// Le due risposte per UN nodo: chi ne soffre se si ferma, e da cosa dipende. Nomi, non chiavi: il
-// pannello li mostra e nessuno legge `prod::nome`. Pura.
-export function impatto(chiave, servizi = [], edges = []) {
-  const { avanti, indietro } = adiacenze(edges)
-  const nomi = new Map(servizi.map((s) => [chiaveDi(s), nomeNodo(s)]))
-  const nome = (k) => nomi.get(k) ?? String(k).split('::').pop()
-  const ordina = (set) => [...set].map(nome).sort()
-  return {
-    // «A valle» nel senso del danno: se questo si ferma, sono loro a non funzionare più.
-    aValle: ordina(raggiungibili(chiave, indietro)),
-    dipendenze: ordina(raggiungibili(chiave, avanti)),
-  }
 }
