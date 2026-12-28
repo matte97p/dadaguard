@@ -1,0 +1,40 @@
+name: Dadaguard report
+description: The impact of a Terraform plan on your AWS services, from a saved Dadaguard scan. No AWS credentials.
+author: matte97p
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  scan:
+    description: The file written by `dadaguard scan --out`.
+    required: true
+  plan:
+    description: The output of `terraform show -json`. Without it, the report has only the state of the fleet.
+  account:
+    description: The account of the plan, as in `services.yaml`, when names repeat between accounts.
+  fail-on:
+    description: Fails when a service is at least this bad. One of `none`, `down`, `degraded`, `unknown`.
+    default: none
+  fail-on-plan:
+    description: With `destroy`, fails when the plan destroys a monitored service. One of `none`, `destroy`.
+    default: none
+  comment:
+    description: With `true`, writes the report in a comment on the pull request, and updates it at each run. Needs `pull-requests write`.
+    default: 'false'
+  key:
+    description: Tells apart the comments of two reports on the same pull request, one for each plan.
+    default: default
+  token:
+    description: Reads whether the repository is private, and writes the comment.
+    default: ${{ github.token }}
+
+outputs:
+  crossed:
+    description: '`true` if a threshold was crossed.'
+  comment-url:
+    description: The address of the comment, if there is one.
+
+runs:
+  using: node24
+  main: server/cli/action.js
