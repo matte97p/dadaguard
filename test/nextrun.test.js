@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextRun, parseCron, prevRun, missedWindow } from '../server/util/nextrun.js'
+import { nextRun, parseCron, prevRun, missedWindow, zoneFields } from '../server/util/nextrun.js'
 
 // 2026-01-01 è giovedì (Thu); 02 ven, 03 sab, 04 dom, 05 lun.
 
@@ -122,4 +122,57 @@ test('missedWindow: col fuso giusto la finestra COPRE l\'esecuzione vera del ven
 
 test('nextRun: fuso inesistente → si valuta in UTC invece di esplodere', () => {
   assert.equal(nextRun('cron(0 2 * * ? *)', Date.UTC(2026, 0, 1, 1, 0), 'Mars/Olympus'), Date.UTC(2026, 0, 1, 2, 0))
+})
+
+// La ricerca minuto per minuto: lenta, ma giusta per definizione. Qui fa da riscontro a quella per ore.
+const orologio = new Map()
+const campi = (t, tz) => {
+  const k = `${tz} ${t}`
+  if (!orologio.has(k)) orologio.set(k, zoneFields(new Date(t), tz))
+  return orologio.get(k)
+}
+function aMinuti(expr, da, verso, tz, giorni) {
+  const c = parseCron(expr)
+  for (let t = da, n = giorni * 1440; n >= 0; n--, t += verso * 60_000) {
+    const f = campi(t, tz)
+    if (!c.minute.has(f.minute) || !c.hour.has(f.hour) || !c.month.has(f.month) || !c.year.has(f.year)) continue
+    const dom = c.dom.has(f.day)
+    const dow = c.dow.has(f.dow + 1)
+    if (!c.domRestricted ? dow : !c.dowRestricted ? dom : dom || dow) return t
+  }
+  return null
+}
+
+test('la ricerca per ore risponde come quella minuto per minuto, anche al cambio dell ora', () => {
+  const espressioni = ['cron(0 17 ? * MON-FRI *)', 'cron(30 2 * * ? *)', 'cron(0/15 * * * ? *)', 'cron(5 0 * * ? *)', 'cron(59 23 ? * SUN *)', 'cron(10 3 28 * ? *)', 'cron(0 0,12 ? * 2 *)', 'cron(45 1 29,30 * ? *)']
+  const fusi = [null, 'Europe/Rome', 'America/New_York', 'Asia/Kolkata', 'Australia/Lord_Howe']
+  // Attorno ai due cambi dell'ora europei e americani, un giorno qualunque e un capodanno.
+  const istanti = ['2026-03-29T00:37:20Z', '2026-03-30T10:00:00Z', '2026-10-25T01:10:00Z', '2026-10-26T00:00:00Z', '2026-03-08T07:05:00Z', '2026-11-01T06:30:00Z', '2026-04-04T15:20:00Z', '2026-07-15T12:34:56Z', '2027-01-01T00:00:00Z']
+  for (const tz of fusi)
+    for (const i of istanti) {
+      orologio.clear()
+      for (const expr of espressioni) {
+        const da = new Date(i).getTime()
+        const minuto = Math.floor(da / 60_000) * 60_000
+        const dove = `${expr} ${tz} ${i}`
+        assert.equal(nextRun(expr, da, tz), aMinuti(expr, minuto + 60_000, 1, tz, 62), `prossimo: ${dove}`)
+        assert.equal(prevRun(expr, da, tz), aMinuti(expr, minuto, -1, tz, 62), `precedente: ${dove}`)
+      }
+    }
+})
+
+test('uno schedule che non scatta mai non tiene fermo il server', () => {
+  // Contate, non cronometrate: un tempo dipende dalla macchina, le letture dell'orologio no.
+  const vero = Intl.DateTimeFormat.prototype.formatToParts
+  let letture = 0
+  Intl.DateTimeFormat.prototype.formatToParts = function (...a) {
+    letture += 1
+    return vero.apply(this, a)
+  }
+  try {
+    assert.equal(prevRun('cron(0 9 1 1 ? 2199)', new Date('2026-06-01T00:00:00Z').getTime(), 'Europe/Rome'), null)
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = vero
+  }
+  assert.ok(letture > 0 && letture < 2000, `letture: ${letture}`)
 })
