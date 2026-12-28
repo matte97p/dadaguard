@@ -4,6 +4,7 @@
 //   const aws = awsFinto({ HeadBucketCommand: {}, GetBucketPolicyStatusCommand: negato() })
 //   …  aws.chiamate → i comandi partiti   …   aws.ripristina()
 //
+// Una risposta può essere una funzione: riceve l'input e il client, che sa in quale region sta chiedendo.
 // Un comando senza risposta dichiarata viene NEGATO: un test che dimentica una chiamata vede un
 // permesso mancante, non un silenzio.
 import { ECSClient } from '@aws-sdk/client-ecs'
@@ -20,7 +21,7 @@ export function awsFinto(risposte = {}) {
     const nome = comando.constructor.name
     chiamate.push(nome)
     const r = Object.hasOwn(risposte, nome) ? risposte[nome] : negato()
-    const out = typeof r === 'function' ? r(comando.input) : r
+    const out = typeof r === 'function' ? await r(comando.input, this) : r
     if (out instanceof Error) throw out
     return out
   }

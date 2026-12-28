@@ -55,6 +55,7 @@ import {
 import { clientOpts } from '../runtime/awsClient.js'
 import { mapLimit } from '../util/pool.js'
 import { registroLetture } from './letture.js'
+import { awsFor, perRegione } from './regioni.js'
 import { CAMPI_IDENTITA } from './identita.js'
 import { arnCitati, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testoEnv } from './env.js'
 
@@ -64,16 +65,18 @@ import { arnCitati, famigliaTask, hostCitati, ruoliCitati, servizioCitato, testo
 // da 600ms a 4,8s con 26 richieste insieme).
 const LIMITE = 8
 
-// Credenziali/region per un servizio: dall'account, con override di region per-servizio.
-function awsFor(service, accounts) {
-  const a = service.account ? accounts[service.account] : null
-  return {
-    profile: a?.profile,
-    roleArn: a?.roleArn,
-    externalId: a?.externalId,
-    region: service.aws?.region ?? a?.region,
-  }
+// Un elenco AWS arriva a pagine. Se ne manca una manca l'elenco: mezzo elenco si leggerebbe come uno intero.
+async function tuttePagine(chiedi, prendi, prossima = (o) => o.NextMarker) {
+  const tutti = []
+  let Marker
+  do {
+    const o = await chiedi(Marker ? { Marker } : {})
+    tutti.push(...(prendi(o) ?? []))
+    Marker = prossima(o)
+  } while (Marker)
+  return tutti
 }
+const prossimaIam = (o) => (o.IsTruncated ? o.Marker : null)
 
 // Stringhe che, se trovate altrove, implicano "dipende da QUESTO servizio".
 // Token < 5 caratteri scartati: troppo corti → rischio di falso positivo nel substring match.
@@ -141,8 +144,10 @@ async function lambdaReferences(service, aws, leggi) {
     sgs = conf.VpcConfig?.SecurityGroupIds ?? []
     usa = { subnet: conf.VpcConfig?.SubnetIds, role: [conf.Role], kms: [conf.KMSKeyArn] }
   }
-  const o = await leggi('event sources', chiE(service), () => lambda.send(new ListEventSourceMappingsCommand({ FunctionName: service.aws.function })))
-  const sources = (o?.EventSourceMappings ?? []).map((m) => m.EventSourceArn).filter(Boolean)
+  const mapping = await leggi('event sources', chiE(service), () =>
+    tuttePagine((pagina) => lambda.send(new ListEventSourceMappingsCommand({ FunctionName: service.aws.function, ...pagina })), (o) => o.EventSourceMappings),
+  )
+  const sources = (mapping ?? []).map((m) => m.EventSourceArn).filter(Boolean)
   return { env, sources, role, sgs, usa }
 }
 
@@ -332,8 +337,8 @@ async function leggiArnDelRuolo(roleArn, service, aws, leggi) {
   // `arns` sta fuori: se si ferma a metà, ciò che ha già letto è vero.
   await leggi('role permissions', chiE(service), async () => {
     const iam = new IAMClient(clientOpts(aws))
-    const inline = await iam.send(new ListRolePoliciesCommand({ RoleName: roleName }))
-    for (const name of inline.PolicyNames ?? []) {
+    const inline = await tuttePagine((pagina) => iam.send(new ListRolePoliciesCommand({ RoleName: roleName, ...pagina })), (o) => o.PolicyNames, prossimaIam)
+    for (const name of inline) {
       const p = await iam.send(new GetRolePolicyCommand({ RoleName: roleName, PolicyName: name }))
       try {
         for (const a of collectResourceArns(JSON.parse(decodeURIComponent(p.PolicyDocument)))) arns.add(a)
@@ -341,8 +346,8 @@ async function leggiArnDelRuolo(roleArn, service, aws, leggi) {
         /* documento non parsabile */
       }
     }
-    const attached = await iam.send(new ListAttachedRolePoliciesCommand({ RoleName: roleName }))
-    for (const ap of attached.AttachedPolicies ?? []) {
+    const attached = await tuttePagine((pagina) => iam.send(new ListAttachedRolePoliciesCommand({ RoleName: roleName, ...pagina })), (o) => o.AttachedPolicies, prossimaIam)
+    for (const ap of attached) {
       if (!ap.PolicyArn || ap.PolicyArn.startsWith('arn:aws:iam::aws:policy/')) continue
       const pol = await iam.send(new GetPolicyCommand({ PolicyArn: ap.PolicyArn }))
       const ver = pol.Policy?.DefaultVersionId
@@ -396,32 +401,26 @@ async function serviceSecurityGroups(service, aws, leggi) {
   }, [])
 }
 
-// Pass di rete: per ogni account, mappa SG→servizi e leggi le regole di ingress.
+// Pass di rete: per ogni account e region, mappa SG→servizi e leggi le regole di ingress.
 // Se l'SG del servizio T ammette come sorgente l'SG del servizio A → A dipende da T.
 // `noti` = i security group già arrivati con la configurazione di Lambda ed ECS: rileggerli voleva dire
 // ripetere una chiamata per servizio per un dato che c'era già.
 // `nonRispondono` = i task schedulati. Aprono connessioni e nessuno le apre verso di loro: con il security group
 // in comune con un'app, chi chiama l'app risulterebbe dipendere anche dal cron.
 async function deduceBySecurityGroups(services, accounts, push, leggi, noti = new Map(), nota = () => {}, nonRispondono = new Set()) {
-  const perAccount = new Map() // accountKey -> { sgToServices: Map<sgId, Set<name>>, aws }
+  const sgDi = new Map() // chiave servizio -> i suoi security group
   await mapLimit(services, LIMITE, async (s) => {
-      const aws = awsFor(s, accounts)
-      const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, aws, leggi))
-      if (!sgs.length) return
-      nota(keyOf(s), { sg: sgs })
-      const acct = s.account ?? '__none__'
-      if (!perAccount.has(acct)) perAccount.set(acct, { sgToServices: new Map(), aws })
-      const m = perAccount.get(acct).sgToServices
-      for (const sg of sgs) {
-        if (!m.has(sg)) m.set(sg, new Set())
-        m.get(sg).add(keyOf(s))
-      }
-    })
+    const sgs = noti.get(keyOf(s)) ?? (await serviceSecurityGroups(s, awsFor(s, accounts), leggi))
+    if (!sgs.length) return
+    nota(keyOf(s), { sg: sgs })
+    sgDi.set(keyOf(s), sgs)
+  })
 
-  for (const [acct, { sgToServices, aws }] of perAccount) {
+  for (const { aws, chi, cosa, services: suoi } of perRegione(services.filter((s) => sgDi.has(keyOf(s))), accounts)) {
+    const sgToServices = new Map()
+    for (const s of suoi) for (const sg of sgDi.get(keyOf(s))) sgToServices.set(sg, (sgToServices.get(sg) ?? new Set()).add(keyOf(s)))
     const ids = [...sgToServices.keys()]
-    if (!ids.length) continue
-    const o = await leggi('security group rules', { account: acct === '__none__' ? null : acct }, () => new EC2Client(clientOpts(aws)).send(new DescribeSecurityGroupsCommand({ GroupIds: ids })))
+    const o = await leggi(cosa('security group rules'), chi, () => new EC2Client(clientOpts(aws)).send(new DescribeSecurityGroupsCommand({ GroupIds: ids })))
     for (const g of o?.SecurityGroups ?? []) {
       const targets = sgToServices.get(g.GroupId) // servizi che ESPONGONO questo SG (es. il DB)
       if (!targets) continue
@@ -448,7 +447,7 @@ async function deduceBySecurityGroups(services, accounts, push, leggi, noti = ne
 //     dentro i servizi si chiamano per indirizzo del load balancer interno, e senza questa mappa quel
 //     traffico era invisibile;
 //   · lo SCHEME (esposto o interno), che non fa archi ma serve alla lettura del disegno.
-// Una `DescribeLoadBalancers` per account (elenca tutti i load balancer in un colpo) invece di una per
+// Una `DescribeLoadBalancers` per account e region (elenca tutti i load balancer in un colpo) invece di una per
 // load balancer, e le altre letture una volta ciascuna. Best effort in ogni punto: un permesso che manca
 // toglie un pezzo di informazione, non fa cadere la deduzione.
 async function loadBalancerPass(services, accounts, ecsData, push, leggi, nota = () => {}) {
@@ -468,25 +467,11 @@ async function loadBalancerPass(services, accounts, ecsData, push, leggi, nota =
     if (s.aws?.type === 'ec2' && s.aws.instanceId)
       ec2ByInstance.set(`${s.account ?? '__none__'}|${s.aws.instanceId}`, keyOf(s))
 
-  const perAccount = new Map()
-  for (const alb of albs) {
-    const acct = alb.account ?? '__none__'
-    if (!perAccount.has(acct)) perAccount.set(acct, [])
-    perAccount.get(acct).push(alb)
-  }
-
-  await mapLimit([...perAccount.entries()], LIMITE, async ([acct, lista]) => {
-    const client = new ElasticLoadBalancingV2Client(clientOpts(awsFor(lista[0], accounts)))
-    const trovati = await leggi('load balancers', { account: acct === '__none__' ? null : acct }, async () => {
-      const tutti = []
-      let marker
-      do {
-        const o = await client.send(new DescribeLoadBalancersCommand({ Marker: marker }))
-        tutti.push(...(o.LoadBalancers ?? []))
-        marker = o.NextMarker
-      } while (marker)
-      return tutti
-    })
+  await mapLimit(perRegione(albs, accounts), LIMITE, async ({ account: acct, aws, chi, cosa, services: lista }) => {
+    const client = new ElasticLoadBalancingV2Client(clientOpts(aws))
+    const trovati = await leggi(cosa('load balancers'), chi, () =>
+      tuttePagine((pagina) => client.send(new DescribeLoadBalancersCommand(pagina)), (o) => o.LoadBalancers),
+    )
     if (!trovati) return // niente archi lb, niente indirizzi
 
     await mapLimit(lista, LIMITE, async (alb) => {
@@ -502,19 +487,25 @@ async function loadBalancerPass(services, accounts, ecsData, push, leggi, nota =
       // Senza gli ascoltatori resta l'indirizzo, e l'arco andrà al load balancer stesso; senza le regole restano le
       // azioni di default.
       const porte = new Map()
-      const lo = await leggi('listeners', chiE(alb), () => client.send(new DescribeListenersCommand({ LoadBalancerArn: lb.LoadBalancerArn })))
-      for (const l of lo?.Listeners ?? []) {
+      const listeners = await leggi('listeners', chiE(alb), () =>
+        tuttePagine((pagina) => client.send(new DescribeListenersCommand({ LoadBalancerArn: lb.LoadBalancerArn, ...pagina })), (o) => o.Listeners),
+      )
+      for (const l of listeners ?? []) {
         const tgs = new Set(arnDeiTarget(l.DefaultActions))
-        const ro = await leggi('listener rules', chiE(alb), () => client.send(new DescribeRulesCommand({ ListenerArn: l.ListenerArn })))
-        for (const r of ro?.Rules ?? []) for (const a of arnDeiTarget(r.Actions)) tgs.add(a)
+        const regole = await leggi('listener rules', chiE(alb), () =>
+          tuttePagine((pagina) => client.send(new DescribeRulesCommand({ ListenerArn: l.ListenerArn, ...pagina })), (o) => o.Rules),
+        )
+        for (const r of regole ?? []) for (const a of arnDeiTarget(r.Actions)) tgs.add(a)
         const dietro = [...tgs].map((tg) => ecsByTg.get(`${acct}|${tg}`)).filter(Boolean)
         if (l.Port != null && dietro.length) porte.set(l.Port, [...new Set(dietro)])
       }
       if (lb.DNSName) perDns.set(lb.DNSName.toLowerCase(), { key: albKey, scheme: lb.Scheme ?? null, porte })
 
       // Archi `lb`: chi sta dietro i target group agganciati a questo load balancer.
-      const tgo = await leggi('target groups', chiE(alb), () => client.send(new DescribeTargetGroupsCommand({ LoadBalancerArn: lb.LoadBalancerArn })))
-      for (const tg of tgo?.TargetGroups ?? []) {
+      const gruppi = await leggi('target groups', chiE(alb), () =>
+        tuttePagine((pagina) => client.send(new DescribeTargetGroupsCommand({ LoadBalancerArn: lb.LoadBalancerArn, ...pagina })), (o) => o.TargetGroups),
+      )
+      for (const tg of gruppi ?? []) {
         const ecsKey = ecsByTg.get(`${acct}|${tg.TargetGroupArn}`)
         if (ecsKey && ecsKey !== albKey) {
           push(albKey, ecsKey, 'lb')
