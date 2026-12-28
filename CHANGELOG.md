@@ -36,6 +36,13 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **I log arrivano subito, e con meno chiamate ad AWS** (28/12/2026). La lettura si allarga in base a quanto scrive il
+  servizio, una richiesta alla volta: dove si scrive poco, un giorno costa circa cinque chiamate invece di quattordici.
+  Prima le richieste in più superavano il limite di AWS e si aspettavano le riprove. La pagina mostra le righe recenti
+  mentre cerca più indietro, e dice fin dove è arrivata. `/api/logs` risponde intera come prima; con `pezzi=1` risponde
+  dopo circa un secondo con quello che ha letto, e `finoA` è il valore da passare in `prima` per continuare.
+- **WAF, budget, spesa e grafici sono già pronti all'apertura** (28/12/2026). Si leggono all'avvio, e quando scadono si
+  consegna il dato di prima con la sua età mentre arriva quello nuovo.
 - **Ogni servizio ha la sua pagina, con tutto sulla stessa linea del tempo** (28/12/2026). Prima era un pannello laterale
   con delle schede. Ora richieste, errori, tempi, CPU, memoria e volume dei log stanno uno sotto l'altro, con i rilasci e
   le esecuzioni dei cron segnati sopra: si vede se gli errori sono cominciati dopo un rilascio. Trascinando sul grafico i

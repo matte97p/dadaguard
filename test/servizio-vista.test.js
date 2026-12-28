@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { confronto, cronologia, finestraDa, indirizzoServizio, intervallo, quotaCorta, rigaLog, segniDi, serieDisegnate, trovaServizio, valoreCorto } from '../web/servizioVista.js'
+import { confronto, cronologia, finestraDa, indirizzoServizio, intervallo, quotaCorta, rigaLog, unisciPezzi, segniDi, serieDisegnate, trovaServizio, valoreCorto } from '../web/servizioVista.js'
 import { vistaAttiva } from '../web/posti.js'
 
 const H = 3_600_000
@@ -71,4 +71,26 @@ test('trascinare sceglie fasce intere, anche al contrario e oltre il bordo', () 
   assert.deepEqual(intervallo(g, 250, 410), { da: 200, a: 500 })
   assert.deepEqual(intervallo(g, 410, 250), { da: 200, a: 500 })
   assert.deepEqual(intervallo(g, 900, 5000), { da: 900, a: 1000 })
+})
+
+test('i pezzi di una lettura dei log si uniscono dal piu vecchio, e si sa quando e finita', () => {
+  const uno = unisciPezzi(null, { events: [{ ts: 30 }], streams: ['b'], healthSkipped: 2, truncated: false, finoA: 20 }, 3)
+  assert.equal(uno.riprendi, 20)
+  const due = unisciPezzi(uno.dati, { events: [{ ts: 5 }, { ts: 10 }], streams: ['a'], healthSkipped: 1, truncated: false }, 3)
+  assert.deepEqual(due.dati.events.map((e) => e.ts), [5, 10, 30])
+  assert.deepEqual([due.riprendi, due.dati.healthSkipped, due.dati.truncated], [null, 3, false])
+  assert.deepEqual(due.dati.streams, ['a', 'b'])
+})
+
+test('con le righe chieste gia tutte ci si ferma, e si dice che ce ne sono altre', () => {
+  const r = unisciPezzi(null, { events: [{ ts: 1 }, { ts: 2 }], finoA: 1 }, 2)
+  assert.equal(r.riprendi, null)
+  assert.equal(r.dati.truncated, true)
+})
+
+test('un pezzo caduto ferma la lettura e tiene le righe gia arrivate', () => {
+  const r = unisciPezzi({ events: [{ ts: 9 }] }, { error: 'accesso negato', logGroup: 'g' }, 200)
+  assert.equal(r.riprendi, null)
+  assert.equal(r.dati.error, 'accesso negato')
+  assert.deepEqual(r.dati.events, [{ ts: 9 }])
 })
