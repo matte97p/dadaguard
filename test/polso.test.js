@@ -71,3 +71,14 @@ test('se i servizi letti sono meno di quelli trovati lo si dice', () => {
   assert.deepEqual(polsoFlotta(dati([servizio('prod', 'negozio')], { bersagli: { trovati: 40, mostrati: 30 } })).tagliati, { mostrati: 30, trovati: 40 })
   assert.equal(polsoFlotta(dati([servizio('prod', 'negozio')])).tagliati, null)
 })
+
+test('un bilanciatore e i servizi dietro contano una volta sola, e gli errori hanno il nome del servizio', () => {
+  const davanti = servizio('prod', 'ingresso', { richieste: [300, 300, 300], errori: [0, 12, 2], p90: [900, 900, 900] })
+  const dietro = (nome, extra) => ({ ...servizio('prod', nome, extra), dietro: 'prod|ingresso' })
+  const p = polsoFlotta(dati([davanti, dietro('negozio', { errori: [0, 12, 0] }), dietro('catalogo', { p90: [400, 400, 400] })]))
+  assert.deepEqual(p.serie.richieste, [300, 300, 300], 'le 100 che mancano sono di un servizio non monitorato')
+  assert.equal(p.totale.errori, 14)
+  assert.deepEqual(p.colpevoli.map((c) => [c.servizio, c.n]), [['negozio', 12], ['ingresso', 2]])
+  assert.equal(p.lento.servizio, 'catalogo')
+  assert.equal(istantePolso(p, 1).chi.servizio, 'negozio')
+})

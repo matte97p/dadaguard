@@ -19,7 +19,7 @@ import {
   taglia,
   andamentoServizi,
 } from '../server/andamentoServizi.js'
-import { quantileMisto, serieInsieme, kpiAndamento, righeAndamento, perServizioAndamento, unoSu, livelloErrori } from '../shared/serviziSerie.js'
+import { quantileMisto, senzaDoppioni, serieInsieme, kpiAndamento, righeAndamento, perServizioAndamento, unoSu, livelloErrori } from '../shared/serviziSerie.js'
 import { fasceLarghe, riduci } from '../web/grafici.js'
 import { demoAndamentoServizi } from '../server/demo.js'
 
@@ -196,6 +196,26 @@ test('serie insieme: somme fascia per fascia, buco dove nessuno ha avuto richies
   assert.equal(k.errori, 11)
   assert.equal(k.tasso, 11 / 2410)
   assert.deepEqual(kpiAndamento([]), { richieste: 0, errori: 0, tasso: null, p50: null, p90: null })
+})
+
+test('doppioni: chi sta dietro un bilanciatore in elenco non si somma, da solo o filtrato conta', () => {
+  const g = grigliaAndamento(24, ORA)
+  const bersagli = [
+    { account: 'prod', servizio: 'ingresso', lb: 'app/a/1', tg: null },
+    { account: 'prod', servizio: 'api', lb: 'app/a/1', tg: 'targetgroup/t/2' },
+    { account: 'prod', servizio: 'altrove', lb: 'app/b/3', tg: 'targetgroup/u/4' },
+    { account: 'staging', servizio: 'api', lb: 'app/a/1', tg: 'targetgroup/v/5' },
+  ]
+  const risultati = [500, 200, 30, 4].map((v, i) => ({ Id: `b${i}_richieste`, Timestamps: [new Date(g.inizio)], Values: [v] }))
+  const servizi = componiAndamento(bersagli, risultati, g)
+  assert.deepEqual(servizi.map((s) => s.dietro), [undefined, 'prod|ingresso', undefined, undefined])
+  assert.equal(kpiAndamento(servizi).richieste, 534)
+  assert.equal(serieInsieme(servizi, g.punti).richieste[0], 534)
+  assert.equal(kpiAndamento(servizi.filter((s) => s.servizio === 'api')).richieste, 204, 'senza il bilanciatore il servizio conta')
+  assert.equal(senzaDoppioni(servizi).length, 3)
+  // Stesso nome per il bilanciatore e per il servizio: nessuno dei due deve sparire dalla somma.
+  const omonimi = componiAndamento([{ ...bersagli[0], servizio: 'api' }, bersagli[1]], risultati, g)
+  assert.equal(senzaDoppioni(omonimi).length, 2)
 })
 
 test('uno su N: una cifra significativa, zero senza errori, null senza richieste', () => {

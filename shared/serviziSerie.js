@@ -49,10 +49,19 @@ export function quantileMisto(pezzi, q) {
 const pezzoDi = (s, i) => ({ p50: s.p50[i], p90: s.p90[i], w: s.richieste[i] })
 const somma = (v) => v.reduce((a, b) => a + (b ?? 0), 0)
 
+// Un bilanciatore dichiarato come servizio conta gia' le richieste di chi gli sta dietro (`dietro` = il suo
+// `k`): sommarli tutti e due raddoppia il traffico e gli errori. Si tiene il bilanciatore, che vede anche i
+// servizi non monitorati. Se non e' nell'elenco (un filtro, il tetto) il servizio torna a contare. Puro.
+export function senzaDoppioni(servizi = []) {
+  const ci = new Set(servizi.map((s) => s.k))
+  return servizi.filter((s) => !s.dietro || !ci.has(s.dietro))
+}
+
 // Le serie di tutti i servizi scelti insieme, fascia per fascia: richieste ed errori sommati, tempo di
 // risposta di solito e nei momenti lenti dalla miscela. Una fascia senza richieste ha la latenza null
 // (un buco, non uno zero) e i conteggi a zero. Puro.
-export function serieInsieme(servizi = [], punti = 0) {
+export function serieInsieme(scelti = [], punti = 0) {
+  const servizi = senzaDoppioni(scelti)
   const fuori = { richieste: [], errori: [], tasso: [], p50: [], p90: [] }
   for (let i = 0; i < punti; i++) {
     const r = somma(servizi.map((s) => s.richieste[i]))
@@ -69,7 +78,8 @@ export function serieInsieme(servizi = [], punti = 0) {
 
 // I numeri di tutta la finestra: le richieste e gli errori contati, i tempi dalla miscela di tutte le
 // fasce di tutti i servizi (una fascia con venti richieste non pesa quanto una con ventimila). Puro.
-export function kpiAndamento(servizi = []) {
+export function kpiAndamento(scelti = []) {
+  const servizi = senzaDoppioni(scelti)
   const richieste = somma(servizi.flatMap((s) => s.richieste))
   const errori = somma(servizi.flatMap((s) => s.errori))
   const pezzi = servizi.flatMap((s) => s.richieste.map((_, i) => pezzoDi(s, i)))

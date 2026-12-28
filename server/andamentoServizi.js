@@ -116,6 +116,10 @@ export function blocchi(query, punti) {
 // tempo di risposta anche se ne arrivasse uno: sarebbe di una richiesta che non contiamo. Puro.
 export function componiAndamento(bersagli, risultati, g) {
   const perId = new Map((risultati ?? []).map((r) => [r.Id, r]))
+  // Il bilanciatore monitorato davanti a ogni target group: chi somma le serie deve sapere che le sue
+  // richieste comprendono gia' quelle del servizio (vedi `senzaDoppioni`).
+  const chiave = (b) => `${b.account}|${b.servizio}`
+  const interi = new Map(bersagli.filter((b) => !b.tg).map((b) => [`${b.account}|${b.lb}`, chiave(b)]))
   return bersagli.map((b, i) => {
     const serie = {
       richieste: Array(g.punti).fill(0),
@@ -140,7 +144,8 @@ export function componiAndamento(bersagli, risultati, g) {
       serie.p50[k] = null
       serie.p90[k] = null
     }
-    return { k: `${b.account}|${b.servizio}`, account: b.account, servizio: b.servizio, ...serie }
+    const davanti = b.tg ? interi.get(`${b.account}|${b.lb}`) : null
+    return { k: chiave(b), account: b.account, servizio: b.servizio, ...(davanti && davanti !== chiave(b) ? { dietro: davanti } : {}), ...serie }
   })
 }
 

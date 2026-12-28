@@ -13,19 +13,25 @@ const somma = (v, da, a) => {
 }
 
 // Chi ha fatto gli errori fra due fasce, dal peggiore. Un numero di errori senza il nome di chi li fa manda a
-// cercare: il nome e' la meta' utile.
+// cercare: il nome e' la meta' utile. Di un bilanciatore restano solo gli errori che nessuno dei servizi
+// dietro spiega: gli altri hanno gia' un nome migliore.
 export function chiSbaglia(servizi = [], da = 0, a = 0) {
+  const spiegati = new Map()
+  for (const s of servizi) if (s.dietro) spiegati.set(s.dietro, (spiegati.get(s.dietro) ?? 0) + somma(s.errori, da, a))
   return servizi
-    .map((s) => ({ k: s.k, account: s.account, servizio: s.servizio, n: somma(s.errori, da, a) }))
+    .map((s) => ({ k: s.k, account: s.account, servizio: s.servizio, n: somma(s.errori, da, a) - (spiegati.get(s.k) ?? 0) }))
     .filter((s) => s.n > 0)
     .sort((x, y) => y.n - x.n || x.servizio.localeCompare(y.servizio))
 }
 
 // Il servizio piu' lento nei momenti lenti, fra quelli che qualcuno usa davvero: con tre richieste in un giorno
-// il tempo di una sola decide, e il nome in home sarebbe a caso.
+// il tempo di una sola decide, e il nome in home sarebbe a caso. Un bilanciatore con dei servizi dietro non
+// concorre: e' lento perche' lo e' uno di loro.
 const POCHE = 100
 export function piuLento(servizi = []) {
+  const davanti = new Set(servizi.map((s) => s.dietro).filter(Boolean))
   return servizi
+    .filter((s) => !davanti.has(s.k))
     .map((s) => ({ k: s.k, account: s.account, servizio: s.servizio, ...kpiAndamento([s]) }))
     .filter((s) => s.richieste >= POCHE && s.p90 != null)
     .sort((x, y) => y.p90 - x.p90 || x.servizio.localeCompare(y.servizio))[0] ?? null
