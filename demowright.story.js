@@ -29,7 +29,7 @@
 // aggancia alle ancore `data-posto` (i cinque posti), `data-nav` (le viste del posto aperto), `data-ruolo` e
 // `data-view` (`cerca`, `cose`), `data-gruppo` (rotto, da guardare), `data-signal`/`data-service` (righe),
 // `data-tab` (schede), `data-build` e `data-cron`, più le classi dei componenti di `web/ui/`
-// (`.ui-verdetto`, `.ui-drawer`, `.ui-fix`, `.ui-cmd`, `.ui-pal`), che sono il design system e non
+// (`.ui-verdetto`, `.sv2-caso`, `.ui-fix`, `.ui-cmd`, `.ui-pal`), che sono il design system e non
 // cambiano a ogni pagina. Un selettore mancante non ferma `zoom`/`highlight` ma ferma `wait`/`click`: se il
 // video si rompe, si rompe su una navigazione, non su un'inquadratura vuota.
 
@@ -224,8 +224,8 @@ export function story(lang = 'en') {
         duration: 2200,
       },
       { type: 'key', key: 'Enter' },
-      { type: 'wait', selector: '.ui-drawer .cs-fare' },
-      { type: 'highlight', selector: '.ui-drawer .cs-fare', pad: 4 },
+      { type: 'wait', selector: '.sv2-caso .cs-fare' },
+      { type: 'highlight', selector: '.sv2-caso .cs-fare', pad: 4 },
       {
         type: 'caption',
         text: say(

@@ -1,4 +1,5 @@
 import express from 'express'
+import compression from 'compression'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -18,8 +19,8 @@ import { tempiPerServizio, repoDelleBuild, runDaLeggere, puntiBuild } from './te
 import { githubConfig, nuovoGithub } from './notify/github.js'
 import { attesaConfig, calcolaAttesa, repoDaGuardare, startAttesa, testoAttesa } from './attesa.js'
 import { cloudflareDeploysAccount } from './cloudflare.js'
-import { wafOverview } from './waf.js'
-import { budgetsOverview } from './budgets.js'
+import { WAF_TTL_MS, wafOverview } from './waf.js'
+import { BUDGETS_TTL_MS, budgetsOverview } from './budgets.js'
 import { getFreeTierUsage } from './freetier.js'
 import { deduceTopology } from './topology/deduce.js'
 import { raggruppaLetture } from '../shared/letture.js'
@@ -42,7 +43,7 @@ import { isCloud, MODE, isDemo } from './mode.js'
 import { cleanAwsReason } from './runtime/awsClient.js'
 import { makeT } from './i18n.js'
 import { demoMappaAccessi } from './demo.js'
-import { demoStatus, demoCosts, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza } from './demo.js'
+import { demoStatus, demoCosts, demoCostTrend, demoCostComponents, demoCostCategories, demoApplyType, demoApplyTypeComponents, demoQuotas, demoFreeTier, demoLogs, demoEvents, demoSelfcheck, demoTopology, demoIamPolicies, demoIamPolicy, demoIamAccess, demoSecurity, demoSsoAccess, demoDeploys, demoTaskMetrics, demoWaf, demoBudgets, demoWaste, demoRuns, demoRunLogs, demoNetwork, demoTeleport, demoFlotta, demoEfficienza, demoMetricheServizio } from './demo.js'
 import { listPolicies, policyDetail, accessToResource } from './iam.js'
 import * as teleport from './teleport.js'
 import { collectFindings } from './security.js'
@@ -63,6 +64,7 @@ import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
 import { mappaAccessi } from './mappaAccessi.js'
 import { storicoFlotta } from './storicoAws.js'
 import { demoHistory, demoStoricoDeploy, demoStoricoCron, demoCostDaily, demoAndamentoServizi } from './demo.js'
+import { metricheServizio, oreServizio, chiaveMetriche } from './metricheServizio.js'
 import { andamentoServizi, oreAndamento, payloadAndamento } from './andamentoServizi.js'
 // rd-server-meta: metadati della UI nuova
 import { spesaGiornaliera } from './meta/spesa.js'
@@ -73,6 +75,10 @@ import { demoSpesaGiornaliera } from './demo.js'
 
 const PORT = process.env.PORT ?? 3001
 const app = express()
+// Le risposte escono compresse: il pacchetto della pagina e i JSON (lo stato di una flotta e' testo che si
+// ripete) scendono a un quinto. Un proxy davanti spesso lo fa gia', ma chi apre DadaGuard in locale, da un
+// tunnel o dietro un bilanciatore scaricava tutto per intero.
+app.use(compression())
 app.use(express.json())
 
 // Guard per le funzioni SOLO local-first (scrivono file o usano il repo Terraform locale).
@@ -428,6 +434,11 @@ const spesaGiorniMemo = swrMemo({
   onError: (err, key) => log.error('spesa giorno per giorno: rinfresco in background fallito', { key, err: err.message }),
 })
 
+const spesaGiorni = (key, a, { giorni, categoryName, type }) =>
+  spesaGiorniMemo(`daily:${key}:${giorni}:${categoryName}:${type ?? 'all'}`, () =>
+    getCostDaily({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, type, categoryName, giorni }),
+  )
+
 app.get('/api/costs/daily', async (req, res) => {
   try {
     const giorni = giorniSpesa(req.query.giorni)
@@ -442,9 +453,7 @@ app.get('/api/costs/daily', async (req, res) => {
       Object.entries(accounts).map(async ([key, a]) => {
         if (!isQueryable(a)) return
         try {
-          const { value, at } = await spesaGiorniMemo(`daily:${key}:${giorni}:${categoryName}:${type ?? 'all'}`, () =>
-            getCostDaily({ profile: a.profile, roleArn: a.roleArn, externalId: a.externalId, accountId: a.accountId, type, categoryName, giorni }),
-          )
+          const { value, at } = await spesaGiorni(key, a, { giorni, categoryName, type })
           quando.push(at)
           out[key] = { label: a.label ?? key, color: a.color ?? null, ...value }
         } catch (err) {
@@ -728,20 +737,42 @@ const andamentoLungo = swrMemo({
   onError: (err, key) => log.error('andamento servizi: rinfresco in background fallito', { key, err: err.message }),
 })
 
+const andamentoCached = (ore, conti, t) =>
+  (ore === 24 ? andamentoBreve : andamentoLungo)(`andamento:${ore}:${conti.join(',')}`, async () => {
+    const { accounts, services } = await resolveServices()
+    return andamentoServizi({ services, accounts, ore, conti, errore: (err) => cleanAwsReason(err, t) })
+  })
+
 app.get('/api/servizi/andamento', async (req, res) => {
   try {
     const ore = oreAndamento(req.query.ore)
     const conti = String(req.query.account ?? '').split(',').map((s) => s.trim()).filter(Boolean).sort()
     if (isDemo) return res.json(payloadAndamento(demoAndamentoServizi(ore, Date.now(), conti)))
-    const t = makeT(req.query.lang)
-    const memo = ore === 24 ? andamentoBreve : andamentoLungo
-    const { value, at } = await memo(`andamento:${ore}:${conti.join(',')}`, async () => {
-      const { accounts, services } = await resolveServices()
-      return andamentoServizi({ services, accounts, ore, conti, errore: (err) => cleanAwsReason(err, t) })
-    })
+    const { value, at } = await andamentoCached(ore, conti, makeT(req.query.lang))
     conEta(res, at).json(value)
   } catch (err) {
     res.status(500).json({ error: err.message })
+  }
+})
+
+// Le metriche di UN servizio per la sua pagina (server/metricheServizio.js, col conto di quanto costa).
+// Sull'ultima ora un minuto di cache, sul resto cinque: una fascia e' di cinque minuti o piu'.
+const metricheBrevi = swrMemo({ ttlMs: 60_000, onError: (err, key) => log.error('metriche servizio: rinfresco fallito', { key, err: err.message }) })
+const metricheLunghe = swrMemo({ ttlMs: 5 * 60_000, onError: (err, key) => log.error('metriche servizio: rinfresco fallito', { key, err: err.message }) })
+
+app.get('/api/servizio/metriche', async (req, res) => {
+  const t = makeT(req.query.lang)
+  try {
+    const ore = oreServizio(req.query.ore)
+    if (isDemo) return res.json(demoMetricheServizio(req.query.service, req.query.account, ore))
+    const { accounts, services } = await resolveServices()
+    const svc = findService(services, req.query)
+    if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
+    const memo = ore === 1 ? metricheBrevi : metricheLunghe
+    const { value, at } = await memo(chiaveMetriche(svc, ore), () => metricheServizio(svc, accounts, { ore, t }))
+    conEta(res, at).json(value)
+  } catch (err) {
+    res.status(500).json({ error: cleanAwsReason(err, t) })
   }
 })
 
@@ -840,16 +871,32 @@ app.get('/api/freetier', async (req, res) => {
 // Budget AWS per account + anomalie di costo org-wide: se la spesa è dentro o fuori da quello che
 // avevamo deciso, e cosa è cambiato di colpo. On-demand, read-only, cachato (dati che AWS aggiorna
 // poche volte al giorno).
-app.get('/api/budgets', async (req, res) => {
-  if (isDemo) return res.json(demoBudgets())
-  const t = makeT(req.query.lang)
-  try {
+// I riassunti che la home chiede a ogni apertura e che a cache scaduta costavano da due a cinque secondi. Come
+// lo stato: a scadenza si consegna il giro vecchio con la sua eta' e si rinfresca dietro (util/swr.js). I TTL
+// sono quelli di prima, dichiarati nei due moduli.
+const riassuntiMemo = (ttlMs, nome) => swrMemo({ ttlMs, onError: (err, key) => log.error(`${nome}: rinfresco in background fallito`, { key, err: err.message }) })
+const budgetsMemo = riassuntiMemo(BUDGETS_TTL_MS, 'budget')
+const wafMemo = riassuntiMemo(WAF_TTL_MS, 'waf')
+
+const budgetsCached = (lang) =>
+  budgetsMemo(`budgets:${lang}`, async () => {
+    const t = makeT(lang)
     const { accounts } = await resolveServices()
     const { org } = loadConfig()
     // Le anomalie sono org-wide e si chiedono dal payer, come il Free Tier: identità `org`, o la
     // catena di default (in cloud = task role, che gira nel payer).
     const orgCreds = org ? { profile: org.profile, roleArn: org.callerRoleArn, externalId: org.externalId } : {}
-    res.json(await budgetsOverview(accounts, { orgCreds, isQueryable, cleanReason: (err) => cleanAwsReason(err, t), lang: req.query.lang ?? '' }))
+    return budgetsOverview(accounts, { orgCreds, isQueryable, cleanReason: (err) => cleanAwsReason(err, t), lang })
+  })
+const wafCached = (hours) => wafMemo(`waf:${hours}`, () => wafOverview({ hours }))
+
+app.get('/api/budgets', async (req, res) => {
+  if (isDemo) return res.json(demoBudgets())
+  const t = makeT(req.query.lang)
+  try {
+    // Solo le lingue che ci sono: la chiave della cache non la decide chi scrive l'indirizzo.
+    const { value, at } = await budgetsCached(req.query.lang === 'en' ? 'en' : 'it')
+    conEta(res, at).json(value)
   } catch (err) {
     res.json({ accounts: {}, anomalies: [], error: cleanAwsReason(err, t) })
   }
@@ -1046,9 +1093,9 @@ app.get('/api/waf', async (req, res) => {
   try {
     if (isDemo) return res.json(demoWaf())
     const hours = Math.min(Number(req.query.hours) || 24, 24 * 7)
-    const out = await wafOverview({ hours })
+    const { value: out, at } = await wafCached(hours)
     // Nessun token Cloudflare → integrazione spenta, non un errore: la UI non mostra la sezione.
-    res.json(out ?? { disabled: true, zones: [] })
+    conEta(res, at).json(out ?? { disabled: true, zones: [] })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1057,7 +1104,7 @@ app.get('/api/waf', async (req, res) => {
 // Log recenti di un servizio (on-demand, read-only): il "perché è rosso". Lambda/ECS o logGroup.
 app.get('/api/logs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoLogs({ service: req.query.service, errorsOnly: req.query.errorsOnly === 'true' }))
+    if (isDemo) return res.json(demoLogs({ ...req.query, errorsOnly: req.query.errorsOnly === 'true', skipHealth: req.query.skipHealth !== 'false', minutes: Number(req.query.minutes) || 60, limit: Number(req.query.limit) || 100 }))
     const { accounts, services } = await resolveServices()
     const svc = findService(services, req.query)
     if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
@@ -1072,7 +1119,12 @@ app.get('/api/logs', async (req, res) => {
         // Health-check scartati per default: su un servizio HTTP sano sono ~90% del log e da soli
         // esaurirebbero il tetto di righe. Il pannello li rimette con un interruttore.
         skipHealth: req.query.skipHealth !== 'false',
+        q: typeof req.query.q === 'string' ? req.query.q : null, // testo cercato, dentro la finestra
         task: req.query.task || null, // una sola istanza (task ECS) invece di tutte
+        // La pagina legge a pezzi: le prime righe subito, le più vecchie dopo. Chi non lo chiede (`pezzi`)
+        // riceve come sempre la risposta intera.
+        prima: req.query.prima || null,
+        tempoMs: req.query.pezzi === '1' ? 1000 : Infinity,
         // Numeri non numerici (`?minutes=abc`) tornano al default: passandoli avanti la finestra
         // diventa NaN e il pannello risponde "nessun evento", che è la bugia peggiore possibile qui.
         minutes: Number.isFinite(Number(req.query.minutes)) ? Number(req.query.minutes) : 60,
@@ -1090,7 +1142,7 @@ app.get('/api/logs', async (req, res) => {
 // di quello. Read-only, TTL breve lato server (vedi runsOverview.js).
 app.get('/api/runs', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoRuns(req.query.lang))
+    if (isDemo) return res.json(demoRuns(req.query.lang, req.query.cron))
     const { accounts } = await resolveServices()
     const num = (v, d, max) => (Number.isFinite(Number(v)) ? Math.min(Number(v), max) : d)
     const overview = await runsOverview(accounts, {
@@ -1231,14 +1283,16 @@ app.get('/api/history', async (req, res) => {
 // Eventi recenti di un servizio (on-demand, read-only): ECS/RDS/ASG — il "perché" testuale.
 app.get('/api/events', async (req, res) => {
   try {
-    if (isDemo) return res.json(demoEvents())
+    if (isDemo) return res.json(demoEvents(req.query))
     const { accounts, services } = await resolveServices()
     const svc = findService(services, req.query)
     if (!svc) return res.status(404).json({ error: 'servizio non trovato' })
     // Eventi operativi (ECS/RDS/ASG) + modifiche CloudTrail (la "causa"), in parallelo.
     const t = makeT(req.query.lang)
-    const [evt, chg] = await Promise.all([recentEvents(svc, accounts, { t }), recentChanges(svc, accounts, { t })])
-    res.json({ ...evt, changes: chg.changes ?? null, changesError: chg.error })
+    // Le modifiche seguono la finestra della pagina, fino a una settimana.
+    const ore = Math.min(168, Math.max(24, Number(req.query.ore) || 24))
+    const [evt, chg] = await Promise.all([recentEvents(svc, accounts, { t }), recentChanges(svc, accounts, { t, hours: ore, limit: ore > 24 ? 60 : 30 })])
+    res.json({ ...evt, changes: chg.changes ?? null, changesError: chg.error, changesParziali: chg.parziale || undefined })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -1367,6 +1421,9 @@ if (existsSync(DIST)) {
       },
     }),
   )
+  // Un file che non c'e' piu' (la pagina aperta da ieri, dopo un rilascio) e' un 404, non la pagina: con
+  // l'HTML al posto del codice il browser dava un errore incomprensibile e il pezzo restava bianco.
+  app.get('/assets/*', (_req, res) => res.status(404).set('Cache-Control', 'no-store').end())
   app.get('*', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache')
     res.sendFile(join(DIST, 'index.html'))
@@ -1432,6 +1489,11 @@ const server = app.listen(PORT, '0.0.0.0', () => {
       scaldaInFila([
         ['storico', () => historyCached(entroLimiti('history'), 'it'), 'history'],
         ['andamento cron 7 giorni', () => scaldaCronStorico(7), 'cron-storico'],
+        // Quello che la home chiede oltre allo stato: i grafici, il WAF, i budget e la spesa dei 30 giorni.
+        ['servizi web 24 ore', () => andamentoCached(24, [], makeT('it'))],
+        ['waf', () => wafCached(24)],
+        ['budget', () => budgetsCached('it')],
+        ['spesa 30 giorni', scaldaSpesa],
         ['storico deploy 7 giorni', () => storicoMemo('storico:7', () => leggiStorico(7, 'it'))],
         ['andamento cron 30 giorni', () => scaldaCronStorico(30)],
         ['topologia veloce', () => topologyCached(false)],
@@ -1451,6 +1513,14 @@ const FUSO_SCALDATA = process.env.DADAGUARD_FUSO || 'Europe/Rome'
 async function scaldaCronStorico(giorni) {
   const { accounts } = await resolveServices()
   return storicoCron(accounts, { giorni, tz: FUSO_SCALDATA, t: makeT('it'), lang: 'it' })
+}
+
+// Un account che non si legge non deve togliere agli altri la loro cache.
+async function scaldaSpesa() {
+  const conti = Object.entries(loadConfig().accounts).filter(([, a]) => isQueryable(a))
+  const esiti = await Promise.allSettled(conti.map(([key, a]) => spesaGiorni(key, a, { giorni: 30, categoryName: COST_CATEGORY })))
+  const caduto = esiti.find((e) => e.status === 'rejected')
+  if (caduto) throw caduto.reason
 }
 
 async function scaldaInFila(passi) {

@@ -33,9 +33,9 @@ Un uptime monitor ti dice se un endpoint risponde `200`. Dadaguard va oltre: la 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/adesso-dark.jpeg">
-    <img src="assets/adesso-light.jpeg" alt="Adesso: quante cose sono rotte, l'elenco di quelle rotte e di quelle da guardare, e accanto la scheda di quella scelta, con cosa succede e cosa fare" width="820">
+    <img src="assets/adesso-light.jpeg" alt="Adesso: quante cose sono rotte, richieste, errori e tempo di risposta delle ultime 24 ore, l'elenco di quelle rotte e di quelle da guardare, e accanto la scheda di quella scelta, con cosa succede e cosa fare" width="820">
   </picture><br>
-  <sub><b>Adesso</b> · prima quello che è rotto, poi quello da guardare. Ogni riga dice già cosa fare; accanto c'è <b>cosa succede</b>, <b>il bottone per cominciare</b> e <b>chi ne soffre</b>.</sub>
+  <sub><b>Adesso</b> · l'andamento delle ultime 24 ore coi rilasci segnati sopra, poi quello che è rotto e quello da guardare. Ogni riga dice già cosa fare; accanto c'è <b>cosa succede</b>, <b>il bottone per cominciare</b> e <b>chi ne soffre</b>.</sub>
 </p>
 
 <p align="center">
@@ -95,7 +95,7 @@ Cinque posti, ognuno con una domanda sola. In cima una frase colorata dice subit
 
 | Posto | La domanda | Cosa c'è dentro |
 |---|---|---|
-| **Adesso** | Cosa c'è da sistemare? | Due elenchi: **rotto adesso** e **da guardare**, una riga per cosa: dove, cosa succede, cosa fare. Accanto c'è la scheda di quella scelta (sul telefono si apre con un tocco): il bottone che porta nel posto giusto, l'ultimo errore, chi ne soffre, cosa è cambiato prima |
+| **Adesso** | Cosa c'è da sistemare? | Due elenchi: **rotto adesso** e **da guardare**, una riga per cosa: dove, cosa succede, cosa fare. Accanto c'è la scheda di quella scelta (sul telefono si apre con un tocco): il bottone che porta nel posto giusto, l'ultimo errore, chi ne soffre, cosa è cambiato prima. In cima, richieste, errori e tempo di risposta dei servizi web nelle ultime 24 ore: passando su un picco si leggono l'ora, chi ha fatto gli errori e il rilascio di quel momento |
 | **Mappa** | Cosa ho, e chi dipende da chi? | Le dipendenze lette da AWS, le reti, l'elenco dei servizi |
 | **Tempo** | Cosa è successo, e quando? | Rilasci e cron sulla stessa riga di 24 ore, poi le pagine Deploy e Cron |
 | **Soldi** | Quanto costa, e cosa si recupera? | Una coda di cose da fare, dalla voce più grande, poi Spesa, Efficienza e Limiti |
@@ -129,7 +129,7 @@ mai un servizio rosso:
 
 | Tag | Esempio | Dove si vede |
 |---|---|---|
-| `dadaguard:team` | `pagamenti` | colonna «di chi» e pannello del servizio |
+| `dadaguard:team` | `pagamenti` | colonna «di chi» e pagina del servizio |
 | `dadaguard:slack` | `#pagamenti-allarmi` | pannello, «Di chi è» |
 | `dadaguard:runbook` | `https://wiki.example.com/runbook` | pannello, «Di chi è» |
 | `dadaguard:slo` | `0.999` | disponibilità contro obiettivo e budget di errore |
@@ -274,7 +274,7 @@ forme, quei test cadono: è il loro scopo. Per aggiornarli si ri-registra e si g
 
 ## Architettura
 - `server/` — Express. `GET /api/status` rilegge `services.yaml` ed esegue i check in parallelo (`server/checks/`). Aggiungere un segnale = un file in `checks/` + una riga in `server/status.js`.
-- `web/` (React + Vite): la shell e i componenti condivisi stanno in `web/ui/` (token di colore e font in `web/app.css`, Instrument Sans e JetBrains Mono incluse nel bundle); Ant Design resta per alcuni pannelli interni.
+- `web/` (React + Vite): la shell e i componenti condivisi stanno in `web/ui/` (token di colore in `web/app.css`, il carattere Atkinson Hyperlegible incluso nel bundle). La home si scarica da sola, il resto si carica quando si apre (`web/pigra.jsx`): Ant Design resta per filtri, log e pochi pannelli, avvolti da `components/conAntd.jsx`. `test/apertura.test.js` fallisce se torna nella prima schermata.
 - In cloud Express serve anche il frontend buildato (`dist/`) sulla stessa porta.
 
 ## Licenza

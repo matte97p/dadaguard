@@ -6,6 +6,11 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **I grafici della flotta nella home** (28/12/2026). In cima ad «Adesso» ci sono richieste, errori e tempo di risposta
+  dei servizi web nelle ultime 24 ore, con lo stesso mirino e i rilasci segnati sopra. Passando su un picco si leggono
+  l'ora, il servizio che ha fatto gli errori e il rilascio di quel momento. Un account non letto è scritto per nome, mai
+  contato come zero. Usa la stessa lettura della vista «Andamento», con la stessa cache di 5 minuti; con la home aperta
+  si paga quello che si pagava con quella vista aperta (il conto è in `server/andamentoServizi.js`).
 - **Guida per scrivere un check** (28/12/2026). `docs/writing-a-check.md` ne aggiunge uno dall'inizio alla fine, con un
   esempio che i test eseguono davvero. `npm test` ora dice ogni posto dove manca un check nuovo. Ci sono anche i modelli
   per le issue e per le PR.
@@ -31,6 +36,25 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **I log arrivano subito, e con meno chiamate ad AWS** (28/12/2026). La lettura si allarga in base a quanto scrive il
+  servizio, una richiesta alla volta: dove si scrive poco, un giorno costa circa cinque chiamate invece di quattordici.
+  Prima le richieste in più superavano il limite di AWS e si aspettavano le riprove. La pagina mostra le righe recenti
+  mentre cerca più indietro, e dice fin dove è arrivata. `/api/logs` risponde intera come prima; con `pezzi=1` risponde
+  dopo circa un secondo con quello che ha letto, e `finoA` è il valore da passare in `prima` per continuare.
+- **WAF, budget, spesa e grafici sono già pronti all'apertura** (28/12/2026). Si leggono all'avvio, e quando scadono si
+  consegna il dato di prima con la sua età mentre arriva quello nuovo.
+- **Ogni servizio ha la sua pagina, con tutto sulla stessa linea del tempo** (28/12/2026). Prima era un pannello laterale
+  con delle schede. Ora richieste, errori, tempi, CPU, memoria e volume dei log stanno uno sotto l'altro, con i rilasci e
+  le esecuzioni dei cron segnati sopra: si vede se gli errori sono cominciati dopo un rilascio. Trascinando sul grafico i
+  log diventano quelli di quel momento. Si sceglie da un'ora a sette giorni, ogni numero ha il confronto col periodo
+  prima, e l'indirizzo si può mandare a un collega. Se non ci sono log nel periodo, si vedono gli ultimi scritti.
+- **I log si cercano per testo** (28/12/2026), con `q` anche su `/api/logs`. Nuovo `/api/servizio/metriche`.
+- **«Cosa è cambiato» mostra solo le modifiche** (28/12/2026). Le letture e i ruoli presi in prestito non ci sono più, e
+  le copie aggiunte o tolte dallo scaling non passano per rilasci. Se l'elenco non è completo, lo dice.
+- **La dashboard si apre in un quarto di secondo** (28/12/2026). La prima schermata scarica solo se stessa: le altre
+  pagine arrivano a pagina ferma, quindi il primo clic non aspetta, e filtri, log e mappa quando si aprono. Le risposte
+  escono compresse, anche i JSON delle API. Sulla demo, a cache vuota: da 1,35 a 0,25 secondi con una rete da ufficio,
+  da 2,4 a 0,9 con un telefono in 4G. Se esce una versione nuova a pagina aperta, la pagina si ricarica da sola.
 - **Interfaccia ripensata: cinque posti invece di dodici pagine** (28/12/2026). Adesso, Mappa, Tempo, Soldi e Accessi: ogni
   posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un elenco: prima
   quello che è rotto, poi quello da guardare, e ogni riga dice già cosa fare. Accanto c'è la scheda di quella scelta: un
@@ -46,6 +70,8 @@ All notable changes to Dadaguard are documented here. Format based on
 - **Un cron che sta ancora girando non è più segnato come fallito** (28/12/2026). Bastava una riga di errore nel log a
   metà corsa per accendere il rosso, anche su un lavoro che poi finiva bene. Ora si guarda se il task ECS è ancora vivo:
   se lo è, la pagina dice che sta girando e che l'esito si saprà alla fine. Un esito certo di ECS vince sempre.
+- **I log recenti di un servizio non sono più sempre vuoti** (28/12/2026). Senza un intervallo scelto il server leggeva
+  la finestra del 1970 e scriveva «nessun evento» su ogni servizio. Lo stesso valeva per le esecuzioni ancora in corso.
 - **Un cron che si è ripreso da solo non è più rosso** (28/12/2026). Bastava una corsa fallita nelle ultime 24 ore, anche
   con migliaia di corse riuscite dopo. Ora la home lo segnala solo se dopo il fallimento non ha più girato bene.
 - **Il numero accanto ad «Adesso» è lo stesso in ogni pagina** (28/12/2026). La home leggeva più fonti delle altre pagine,

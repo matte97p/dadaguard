@@ -21,6 +21,7 @@ import { grigliaFuso, serieLambda, rigaLambda, rigaEcs, rispostaStorico } from '
 import { runsFromStreams } from './runs.js'
 import { espandiCron, cadenzaRate } from './util/nextrun.js'
 import { quantile } from '../shared/tempiSerie.js'
+import { grigliaServizio, pannelliDi, pannelloLog, payloadServizio, queryServizio } from './metricheServizio.js'
 import { grigliaAndamento } from './andamentoServizi.js'
 
 const ACC = {
@@ -958,19 +959,142 @@ const ERRORE_DEMO = {
   'image-resizer': { msg: 'cannot read source image: AccessDenied on s3://demo-uploads', code: 'AccessDenied' },
   'admin-frontend': { msg: 'fetch to checkout-api timed out after 10s', code: 'ETIMEDOUT' },
 }
-// Come le righe vere: con `errorsOnly` arrivano solo gli errori, e il gruppo e' quello del servizio chiesto.
-export function demoLogs({ service = 'payments-worker', errorsOnly = false } = {}) {
-  const now = Date.now()
-  const riga = (fa, level, o) => ({ ts: now - fa, level, message: JSON.stringify({ level, ...o }) })
-  const righe = [
-    riga(9000, 'info', { msg: 'charge captured', id: 'ch_8812', amount: 49.0 }),
-    riga(6000, 'warn', { msg: 'gateway slow, retrying', attempt: 2 }),
-    riga(3000, 'error', ERRORE_DEMO[service] ?? { msg: 'upstream did not answer', code: 'ECONNREFUSED' }),
-  ]
+// Un numero fra 0 e 1 dal testo (un hash FNV rimescolato): stesso testo, stesso numero, comunque si sposti la
+// finestra. Senza, i grafici della demo cambierebbero forma a ogni rinfresco.
+const caso = (testo) => {
+  let h = 2166136261
+  for (const c of String(testo)) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  h = Math.imul(h ^ (h >>> 15), 1 | h)
+  h = (h + Math.imul(h ^ (h >>> 7), 61 | h)) ^ h
+  return ((h ^ (h >>> 14)) >>> 0) / 4294967296
+}
+
+// Come si comportano i servizi della demo: traffico al minuto, tempi, e da quando (ore fa) hanno un guasto.
+// Il guasto comincia sempre poco dopo una modifica (`demoEvents`): e' la cosa che la pagina deve far vedere.
+const STORIE = {
+  'checkout-api': { alMinuto: 900, ms: 140, errori: 0.0003, cpu: 34, mem: 58 },
+  web: { alMinuto: 2400, ms: 55, errori: 0.0001, cpu: 22, mem: 47 },
+  'public-lb': { alMinuto: 3300, ms: 70, errori: 0.0002 },
+  'payments-worker': { alMinuto: 104, ms: 620, errori: 0.002, guasto: { ore: 3, errori: 0.042, lento: 2.4 } },
+  'image-resizer': { alMinuto: 18, ms: 900, errori: 0.004, guasto: { ore: 2, errori: 0.97, lento: 1.2 } },
+  notifier: { alMinuto: 2, ms: 240, errori: 0 },
+  // Fermi o rari: nella finestra non hanno scritto niente, e la pagina deve dire quando l'ultima volta.
+  'nightly-report': { alMinuto: 0, ms: 0, errori: 0, ultimaOreFa: 62 },
+  'user-db': { cpu: 41, mem: 0, connessioni: 86 },
+  sessions: { cpu: 3, mem: 21, connessioni: 40 },
+  'events-stream': { alMinuto: 5200, ms: 420, errori: 0 },
+  'order-flow': { alMinuto: 0.01, ms: 41_000, errori: 0 },
+  'legacy-api': { cpu: 12, mem: 0, alMinuto: 25 },
+  'nightly-bi-refresh': { corse: true },
+}
+const storiaDi = (nome) => STORIE[nome] ?? { alMinuto: 30, ms: 180, errori: 0.001, cpu: 18, mem: 40 }
+const giornoDemo = (t) => {
+  const d = new Date(t)
+  const h = d.getHours() + d.getMinutes() / 60
+  return 0.18 + 0.82 * Math.max(0, Math.sin((Math.PI * (h - 6)) / 16))
+}
+// Righe al minuto: un paio per chiamata, mai piu' di quante ne scriverebbe un servizio vero.
+const righeAlMinuto = (st, t) => (st.corse ? (new Date(t).getHours() === 3 ? 9 : 0) : (st.alMinuto ?? 0) * 2 * giornoDemo(t))
+
+const CONFIG_DEMO = {
+  ecs: (n) => ({ type: 'ecs', cluster: 'demo-cluster', service: n }),
+  lambda: (n) => ({ type: 'lambda', function: n }),
+  rds: (n) => ({ type: 'rds', cluster: n }),
+  alb: (n) => ({ type: 'alb', name: n }),
+  elasticache: (n) => ({ type: 'elasticache', cluster: n }),
+  kinesis: (n) => ({ type: 'kinesis', stream: n }),
+  sfn: (n) => ({ type: 'sfn', arn: `arn:aws:states:eu-west-1:000000000000:stateMachine:${n}` }),
+  ec2: () => ({ type: 'ec2', instanceId: 'i-00000000000000000' }),
+}
+const GRUPPO_DEMO = { ecs: (n) => `/ecs/demo/${n}`, lambda: (n) => `/aws/lambda/${n}`, 'ecs-scheduled': (n) => `/ecs/demo/cron-${n}` }
+
+// Le metriche di un servizio, nella forma in cui le da' CloudWatch: passano dal codice vero
+// (server/metricheServizio.js), cosi' la demo mostra quello che la pagina fa davvero.
+export function demoMetricheServizio(nome, conto, ore = 24, ora = Date.now()) {
+  const g = grigliaServizio(ore, ora)
+  const tipo = demoStatus('it').services.find((s) => s.name === nome && (!conto || s.account?.key === conto))?.type
+  const st = storiaDi(nome)
+  const cfg = CONFIG_DEMO[tipo]?.(nome) ?? { type: tipo }
+  const web = tipo === 'ecs' || tipo === 'alb' ? { lb: 'app/demo/0000000000000000', tg: tipo === 'ecs' ? `targetgroup/${nome}/0000000000000000` : null } : {}
+  const gruppo = GRUPPO_DEMO[tipo]?.(nome) ?? null
+  const pannelli = [...pannelliDi(cfg, web), ...(gruppo ? [pannelloLog(gruppo)] : [])]
+  const minuti = g.passoMs / 60_000
+  const valore = (m, t) => {
+    const { MetricName: q } = m.MetricStat.Metric
+    const r = caso(`${nome}|${q}|${m.MetricStat.Stat}|${t}`)
+    const giorno = giornoDemo(t)
+    const rotto = st.guasto && t >= ora - st.guasto.ore * 3_600_000 ? st.guasto : null
+    const chiamate = Math.round((st.alMinuto ?? 0) * minuti * giorno * (0.88 + 0.24 * caso(`${nome}|n|${t}`)))
+    const ms = (st.ms ?? 0) * (0.85 + 0.25 * giorno + 0.18 * r) * (rotto?.lento ?? 1) * (m.MetricStat.Stat === 'p95' ? 2.6 : 1)
+    if (['RequestCount', 'Invocations', 'IncomingRecords', 'ExecutionsStarted'].includes(q)) return chiamate
+    if (['HTTPCode_Target_5XX_Count', 'Errors', 'ExecutionsFailed'].includes(q)) return Math.round(chiamate * (rotto?.errori ?? st.errori ?? 0) * (0.6 + 0.8 * r))
+    if (q === 'TargetResponseTime') return chiamate ? ms / 1000 : null
+    if (['Duration', 'ExecutionTime', 'GetRecords.IteratorAgeMilliseconds'].includes(q)) return chiamate ? ms : null
+    const alto = m.MetricStat.Stat === 'Maximum' ? 1.35 : 1
+    if (q === 'CPUUtilization' || q === 'EngineCPUUtilization') return Math.min(99, (st.cpu ?? 10) * (0.5 + 0.6 * giorno + 0.15 * r) * alto)
+    if (q === 'MemoryUtilization' || q === 'DatabaseMemoryUsagePercentage') return Math.min(99, (st.mem ?? 30) * (0.96 + 0.06 * r) * (alto > 1 ? 1.06 : 1))
+    if (q === 'DatabaseConnections' || q === 'CurrConnections') return Math.round((st.connessioni ?? 20) * (0.6 + 0.5 * giorno + 0.1 * r))
+    if (q === 'ReadLatency') return 0.0008 + 0.0009 * r
+    if (q === 'WriteLatency') return 0.0014 + 0.0012 * r
+    if (q === 'FreeableMemory') return (9 - 2.2 * giorno + 0.3 * r) * 1_073_741_824
+    if (q === 'NetworkIn' || q === 'NetworkOut') return Math.round(minuti * 1_400_000 * giorno * (0.8 + 0.4 * r) * (q === 'NetworkOut' ? 2.1 : 1))
+    if (q === 'IncomingLogEvents') return Math.round(righeAlMinuto(st, t) * minuti * (0.9 + 0.2 * r))
+    return 0
+  }
+  const risultati = queryServizio(pannelli, g.passoMs / 1000).map((m) => {
+    const Timestamps = []
+    const Values = []
+    for (let k = -g.punti; k < g.punti; k++) {
+      const t = g.inizio + k * g.passoMs
+      const v = valore(m, t)
+      // Come CloudWatch: un conteggio a zero non esce affatto.
+      if (v == null || (v === 0 && m.MetricStat.Stat === 'Sum')) continue
+      Timestamps.push(new Date(t))
+      Values.push(v)
+    }
+    return { Id: m.Id, StatusCode: 'Complete', Timestamps, Values }
+  })
+  const da = st.ultimaOreFa ? Math.floor((ora - st.ultimaOreFa * 3_600_000) / 3_600_000) * 3_600_000 : null
+  return payloadServizio({ g, tipo, pannelli, risultati, gruppo, ultima: da ? { da, a: da + 3_600_000 } : null })
+}
+
+// Le righe che un servizio della demo scriverebbe, dalla piu' vecchia: stessa finestra, stesso testo cercato e
+// stesso filtro degli errori delle righe vere, e il gruppo e' quello del servizio chiesto.
+export function demoLogs({ service = 'payments-worker', errorsOnly = false, minutes = 60, from = null, to = null, q = null, limit = 100, skipHealth = true } = {}) {
+  const ora = Date.now()
+  const st = storiaDi(service)
+  const errore = ERRORE_DEMO[service] ?? { msg: 'upstream did not answer', code: 'ECONNREFUSED' }
+  const a = Number(to) || ora
+  const da = Number(from) || ora - minutes * 60_000
+  const vuoto = !st.corse && !(st.alMinuto > 0)
+  const righe = []
+  // Una riga ogni tanto quante servono a riempire l'elenco: la finestra lunga le dirada, non le moltiplica.
+  const passo = Math.max(2000, (a - da) / 140)
+  for (let ts = a - 3000; ts > da; ts -= passo) {
+    if (st.corse && new Date(ts).getHours() !== 3) continue
+    const scritta = st.ultimaOreFa && Math.abs(ora - ts - st.ultimaOreFa * 3_600_000) < 3_600_000
+    if (vuoto && !scritta) continue
+    const r = caso(`${service}|${Math.round((ora - ts) / 1000)}`)
+    const rotto = st.guasto && ts >= ora - st.guasto.ore * 3_600_000
+    const ultimo = righe.length === 0 && !vuoto && !st.corse
+    const livello = ultimo || (rotto && r < Math.max(0.12, st.guasto.errori)) ? 'error' : r > 0.94 ? 'warn' : 'info'
+    const n = Math.floor(caso(`${ts}|id`) * 9000) + 1000
+    const corpo =
+      livello === 'error'
+        ? errore
+        : livello === 'warn'
+          ? { msg: 'gateway slow, retrying', attempt: 2, request_id: `req_${n}` }
+          : [{ msg: 'charge captured', id: `ch_${n}`, amount: 49.0 }, { msg: 'request completed', status: 200, duration_ms: 40 + (n % 300), request_id: `req_${n}` }, { msg: 'job picked from queue', job: `job_${n}` }][n % 3]
+    righe.push({ ts: Math.round(ts), message: JSON.stringify({ level: livello, ...corpo }), stream: `demo/${service}/${n % 2 ? '3f7a91c2e5b84d16a0c9f2e7b1d48a35' : 'b82d4e6f1a9c47b38e5d0f2a6c71b849'}` })
+  }
+  const cerca = String(q ?? '').trim()
+  const buone = righe.filter((r) => (!errorsOnly || r.message.includes('"error"')) && (!cerca || r.message.includes(cerca))).slice(0, limit)
   return {
-    logGroup: `/aws/lambda/${service}`,
-    truncated: false,
-    events: righe.filter((r) => !errorsOnly || r.level === 'error').map(({ ts, message }) => ({ ts, message })),
+    logGroup: GRUPPO_DEMO[demoStatus('it').services.find((s) => s.name === service)?.type]?.(service) ?? `/aws/lambda/${service}`,
+    truncated: righe.length >= limit,
+    healthSkipped: skipHealth && st.alMinuto > 500 ? 380 : 0,
+    streams: [...new Set(buone.map((r) => r.stream))].sort(),
+    events: buone.reverse(),
   }
 }
 
@@ -1506,19 +1630,43 @@ export function demoHistory(ore = 24) {
   return componiStorico({ perConto, ora, ore })
 }
 
-export function demoEvents() {
+const MODIFICHE_DEMO = {
+  lambda: [
+    ['UpdateFunctionCode', 'github-actions', 'lambda.amazonaws.com'],
+    ['UpdateFunctionConfiguration', 'alex', 'lambda.amazonaws.com'],
+  ],
+  ecs: [
+    ['UpdateService', 'github-actions', 'ecs.amazonaws.com'],
+    ['PutScalingPolicy', 'alex', 'application-autoscaling.amazonaws.com', 'AccessDenied'],
+  ],
+  altro: [['AddTagsToResource', 'alex', 'tagging.amazonaws.com']],
+}
+
+export function demoEvents({ service = 'web' } = {}) {
   const now = Date.now()
+  const st = storiaDi(service)
+  const g = st.guasto?.ore
+  const min = 60_000
+  const tipo = demoStatus('it').services.find((s) => s.name === service)?.type
+  const lambda = tipo === 'lambda'
   return {
-    events: [
-      { ts: now - 180000, message: '(service web) has started 1 tasks' },
-      { ts: now - 120000, message: '(service web) deployment ECS-svc completed' },
-      { ts: now - 60000, message: '(service web) has reached a steady state' },
-    ],
-    changes: [
-      { ts: now - 130000, eventName: 'UpdateService', user: 'github-actions', source: 'ecs.amazonaws.com', errorCode: null },
-      { ts: now - 900000, eventName: 'RegisterTaskDefinition', user: 'github-actions', source: 'ecs.amazonaws.com', errorCode: null },
-      { ts: now - 3600000, eventName: 'PutScalingPolicy', user: 'alex', source: 'application-autoscaling.amazonaws.com', errorCode: 'AccessDenied' },
-    ],
+    // Gli eventi «servizio stabile» li ha solo un servizio ECS che sta acceso.
+    ...(tipo !== 'ecs'
+      ? { notApplicable: true }
+      : {
+          events: [
+            { ts: now - 60 * min, message: `(service ${service}) has reached a steady state` },
+            { ts: now - 62 * min, message: `(service ${service}) deployment ECS-svc completed` },
+            { ts: now - 65 * min, message: `(service ${service}) has started 1 tasks` },
+          ],
+        }),
+    changes: MODIFICHE_DEMO[lambda ? 'lambda' : tipo?.startsWith('ecs') ? 'ecs' : 'altro'].map(([eventName, user, source, errorCode], i) => ({
+      ts: now - (i ? 11 * 60 : g ? g * 60 + 4 : 66) * min,
+      eventName,
+      user,
+      source,
+      errorCode: errorCode ?? null,
+    })),
   }
 }
 
@@ -1697,7 +1845,7 @@ export function demoApplyType(costs, type) {
 // LUNGO a metà corsa, un cron che ha finito con exit code 0 ma con dei traceback dentro, uno ucciso
 // per memoria, uno andato in timeout, uno spento di proposito, e i job di un orchestratore esterno
 // che in AWS non comparirebbero affatto.
-export function demoRuns() {
+export function demoRuns(_lang, solo) {
   const now = Date.now()
   const min = 60_000
   const run = (o) => ({ failedScanned: true, source: 'log', ...o })
@@ -1778,6 +1926,29 @@ export function demoRuns() {
     runs: [],
   }
 
+  // Il cron che ha anche una riga fra i servizi: la sua pagina ne chiede le corse per nome.
+  const alleTre = new Date(now)
+  alleTre.setHours(3, 0, 0, 0)
+  if (alleTre.getTime() > now - 90 * min) alleTre.setDate(alleTre.getDate() - 1)
+  const notturno = {
+    key: 'prod/nightly-bi-refresh',
+    name: 'nightly-bi-refresh',
+    type: 'ecs-scheduled',
+    account: 'prod',
+    accountLabel: 'Production',
+    color: '#cf1322',
+    region: 'eu-west-1',
+    logGroup: '/ecs/demo/cron-nightly-bi-refresh',
+    scheduleExpr: 'cron(0 3 * * ? *)',
+    scheduleMinutes: 1440,
+    scheduleTz: 'Europe/Rome',
+    enabled: true,
+    nextRunAt: alleTre.getTime() + 1440 * min,
+    runs: [0, 1, 2, 3, 4, 5, 6].map((g) =>
+      run({ id: `bi-${g}`, startedAt: alleTre.getTime() - g * 1440 * min, endedAt: alleTre.getTime() - g * 1440 * min + (52 + g) * min, running: false, exitCode: g === 4 ? 1 : 0, outcome: g === 4 ? 'failed' : 'ok', stream: `cron/bi/${g}` }),
+    ),
+  }
+
   const withSummary = (c) => ({
     ...c,
     running: c.runs.filter((r) => r.running).length,
@@ -1789,7 +1960,7 @@ export function demoRuns() {
   return {
     window: 4320,
     truncated: false,
-    crons: [crawler, digest, legacy].map(withSummary).map((c) => ({ ...c, durataTipicaMs: durataTipica(c.runs) })),
+    crons: (solo ? [crawler, digest, legacy, notturno].filter((c) => c.key === solo) : [crawler, digest, legacy]).map(withSummary).map((c) => ({ ...c, durataTipicaMs: durataTipica(c.runs) })),
     problems: [],
     prefect: {
       runs: [
@@ -1804,6 +1975,7 @@ export function demoRuns() {
 
 // I log di una esecuzione, in demo: abbastanza righe da far vedere come si legge un fallimento.
 export function demoRunLogs(query = {}) {
+  if (query.cron === 'prod/nightly-bi-refresh') return demoLogs({ ...query, service: 'nightly-bi-refresh', errorsOnly: query.errorsOnly === 'true', skipHealth: true })
   const now = Date.now()
   const errori = String(query.errorsOnly) === 'true'
   const events = [

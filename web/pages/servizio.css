@@ -1,0 +1,224 @@
+/* La pagina di un servizio. Le strisce e i log hanno il loro foglio; qui c'e' come stanno insieme. */
+.sv2-frase {
+  display: block;
+  font-size: 20px;
+  letter-spacing: 0;
+  margin-top: 3px;
+}
+.sv2-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sv2-indietro {
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.sv2-indietro:hover {
+  text-decoration: underline;
+}
+.sv2,
+.sv2-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.sv2-aiuto {
+  margin: -12px 0 0;
+  font-size: 13px;
+  color: var(--mute);
+}
+.sv2-attesa {
+  height: 420px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.sv2-log {
+  scroll-margin-top: 12px;
+  min-width: 0;
+}
+@media (min-width: 1200px) {
+  .sv2-due {
+    grid-template-columns: minmax(0, 1fr) 372px;
+  }
+  .sv2-due > .sv2-caso {
+    grid-column: 2;
+    position: sticky;
+    top: 16px;
+  }
+  .sv2-due > .sv2-corpo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+.sv2-parte h2 {
+  margin: 4px 0 10px;
+  font-size: 17px;
+}
+.sv2-parte h2 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mute);
+}
+.sv2-task {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sv2-task small,
+.sv2-uso small {
+  color: var(--mute);
+  font-size: 13px;
+}
+.sv2-uso {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 7px;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.sv2-uso i {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--u, var(--chart-1)) 0 0) 0 0 / var(--w) 100% no-repeat var(--off-soft);
+}
+.sv2-uso-warn {
+  --u: var(--warn-pieno);
+}
+.sv2-uso-crit {
+  --u: var(--crit-pieno);
+}
+.sv2-fermati {
+  margin-top: 10px;
+}
+.sv2-fermati summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+.sv2-fermati ul,
+.sv2-storia,
+.sv2-controlli {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.sv2-fermati li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 4px 0;
+}
+.sv2-storia li {
+  display: grid;
+  grid-template-columns: 118px 10px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sv2-storia time {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.sv2-storia i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--e);
+  transform: rotate(45deg);
+}
+.sv2-storia .st-e-off {
+  border-radius: 50%;
+  opacity: 0.55;
+}
+.sv2-storia span {
+  overflow-wrap: anywhere;
+}
+.sv2-storia small,
+.sv2-controlli small {
+  color: var(--mute);
+}
+.sv2-carte {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px 32px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.sv2-carte > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sv2-carte .ui-meter {
+  flex: none;
+}
+.sv2-carte a:not(.ui-link) {
+  color: var(--brand);
+}
+.sv2-uso b {
+  white-space: nowrap;
+}
+.sv2-carte h3,
+.sv2-carte .cs h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand);
+}
+.sv2-carte .cs h4 {
+  margin-bottom: 7px;
+}
+.sv2-carte p {
+  margin: 0;
+}
+.sv2-controlli li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+  padding: 4px 0;
+  align-items: baseline;
+}
+.sv2-controlli small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sv-kv .sv2-kv {
+  display: contents;
+}
+@media (max-width: 760px) {
+  .sv2-storia li {
+    grid-template-columns: 10px minmax(0, 1fr);
+  }
+  .sv2-storia time {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .sv2-storia i {
+    grid-row: 1;
+  }
+  .sv2-storia li > span {
+    grid-column: 2;
+  }
+  .ui-row.sv2-istanza > .ui-pill,
+  .sv2-istanza > .sv2-task {
+    grid-column: span 1;
+  }
+  .sv2-istanza > .sv2-task {
+    grid-column: span 2;
+  }
+}

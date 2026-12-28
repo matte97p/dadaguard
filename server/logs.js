@@ -15,6 +15,15 @@ import { clientOpts, cleanAwsReason } from './runtime/awsClient.js'
 // pattern CloudWatch: eventi che contengono uno di questi termini (OR)
 const ERROR_PATTERN = '?ERROR ?Error ?error ?Exception ?exception ?FATAL ?CRITICAL ?Traceback'
 
+// Un testo cercato diventa un filtro di CloudWatch: fra virgolette vuol dire «questa frase, cosi' com'e'».
+// Virgolette e barre dentro vanno protette, o la frase finisce prima e il filtro diventa un altro. Puro.
+export function filtroTesto(q) {
+  const pulito = String(q ?? '').trim().slice(0, 200)
+  return pulito ? `"${pulito.replace(/[\\"]/g, '\\$&')}"` : null
+}
+// Le parole dell'errore come le vede il filtro sopra, per quando il filtro e' gia' occupato da un testo.
+const ERRORE = /ERROR|Error|error|Exception|exception|FATAL|CRITICAL|Traceback/
+
 // Riga di access log di un health-check (ALB/target group verso l'endpoint di liveness). Su un
 // servizio HTTP sano sono la maggioranza schiacciante del log — 3 nodi ALB ogni 10s = ~1000 righe/h —
 // e riempiono il tetto di righe cacciando fuori tutto il resto: un turno di chat appena eseguito
@@ -71,25 +80,37 @@ export async function resolveLogGroup(service, aws) {
   return { logGroup: null } // tipo senza log applicativi su CloudWatch
 }
 
-// FETTE A RITROSO, dalla più recente alla più vecchia, in minuti-fa: `[fromAgo, toAgo]`.
-// Servono perché FilterLogEvents restituisce gli eventi dal PIÙ VECCHIO: chiedere "le ultime 100
-// righe" alla finestra intera dà le 100 più VECCHIE. Su un servizio chiacchierone (3 nodi ALB che
-// fanno health-check ogni 10s = ~1000 righe/h) il tetto si esaurisce nei primi 90 secondi della
-// finestra, e l'attività di adesso — quella per cui hai aperto il pannello — non compare affatto.
+// FETTE A RITROSO, dalla più recente alla più vecchia. Servono perché FilterLogEvents restituisce gli
+// eventi dal PIÙ VECCHIO: chiedere "le ultime 100 righe" alla finestra intera dà le 100 più VECCHIE. Su
+// un servizio chiacchierone (3 nodi ALB che fanno health-check ogni 10s = ~1000 righe/h) il tetto si
+// esaurisce nei primi 90 secondi della finestra, e l'attività di adesso non compare affatto.
 //
-// Le fette crescono (1, 2, 4, 8… minuti): sui casi densi la prima basta, e una finestra da 48h senza
-// nessun match si copre in una ventina di chiamate invece di seicento. Tetto per fetta a 4h: oltre,
-// una singola chiamata tornerebbe a spazzolare troppo per riempire il tetto di righe.
-export function backwardSlices(minutes) {
-  const out = []
-  let toAgo = 0
-  let size = 1
-  while (toAgo < minutes) {
-    out.push([toAgo, Math.min(minutes, toAgo + size)])
-    toAgo += size
-    size = Math.min(size * 2, 240)
-  }
-  return out
+// Quanto è larga la prossima lo dicono quelle già lette, perché il costo vero è il NUMERO DI CHIAMATE:
+// AWS ne accetta poche al secondo per account, e quelle oltre il limite tornano indietro e si riprovano.
+// Con fette fisse (1, 2, 4… minuti, a quattro insieme) un servizio che scrive cinque righe al giorno ne
+// costava quattordici, e fra una riprova e l'altra si arrivava a venti secondi. Quindi: una alla volta;
+// se non si è trovato niente la prossima è otto volte più larga, se no è larga quanto serve a riempire le
+// righe che mancano. `pagine` tiene a bada le fette costose: una funzione con molti stream restituisce
+// una quindicina di righe per pagina. Puro, in minuti.
+const PRIMA_FETTA = 3
+const SALTO = 8
+const PAGINE_BUONE = 8
+export function prossimaFetta({ ultima = null, letti = 0, righe = 0, mancano = 0, finestra, giaLetti = 0 }) {
+  const resta = finestra - letti
+  // Riprendendo una lettura a pezzi si parte larghi quanto quello che c'è già: da capo con tre minuti, una
+  // giornata non finirebbe mai.
+  if (!ultima) return Math.min(resta, Math.max(PRIMA_FETTA, giaLetti))
+  const utile = righe > 0 ? ((mancano * letti) / righe) * 1.25 : Infinity
+  const perPagine = ultima.pagine > 2 ? (ultima.minuti * PAGINE_BUONE) / ultima.pagine : Infinity
+  return Math.min(resta, Math.max(1, Math.min(utile, perPagine, ultima.minuti * SALTO)))
+}
+
+// Un istante in millisecondi, o null se non c'e'. ⚠️ `Number(null)` fa 0, che e' un numero valido: con
+// `Number.isFinite(Number(from))` una richiesta SENZA intervallo leggeva la finestra del 1970, cioe' niente.
+export function istante(v) {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 const MAX_PAGES_PER_SLICE = 10
@@ -98,7 +119,7 @@ const MAX_PAGES_TOTAL = 40
 // Le `need` righe PIÙ RECENTI di una fetta, in ordine cronologico. `more` = nella fetta c'era altro
 // prima di queste (scartato di proposito, o pagine finite): serve a marcare la risposta troncata.
 // `skipped` = righe di health-check buttate via strada facendo, da dire al lettore.
-export async function readSlice(cw, params, need, budget, { skipHealth = true } = {}) {
+export async function readSlice(cw, params, need, budget, { skipHealth = true, soloErrori = false } = {}) {
   const events = []
   let nextToken
   let pages = 0
@@ -112,6 +133,7 @@ export async function readSlice(cw, params, need, budget, { skipHealth = true } 
         skipped += 1
         continue
       }
+      if (soloErrori && !ERRORE.test(message)) continue
       // `stream` = il log stream di provenienza. Su ECS è `<prefisso>/<container>/<taskId>`, quindi
       // identifica LA REPLICA che ha scritto la riga: senza di lui i flussi di 2-3 task arrivano
       // mescolati e una sostituzione di task sembra un log che salta.
@@ -129,14 +151,17 @@ export async function readSlice(cw, params, need, budget, { skipHealth = true } 
     pages += 1
     budget.pages += 1
   } while (nextToken && pages < MAX_PAGES_PER_SLICE && budget.pages < MAX_PAGES_TOTAL)
-  return { events, more: dropped || Boolean(nextToken), skipped }
+  // `incompleta` = pagine finite prima della fine. Le pagine arrivano dalla più vecchia, quindi quello che
+  // manca sono proprio le righe più RECENTI della fetta: chi legge deve rifarla più stretta, non mostrarla.
+  return { events, more: dropped || Boolean(nextToken), skipped, pages, incompleta: Boolean(nextToken) }
 }
 
 // Le righe di UNA finestra chiusa da entrambi i lati, su uno stream preciso quando lo si conosce: è
 // così che si leggono i log di UNA esecuzione. `to` assente = run ancora in corso, si legge fino ad
 // adesso. Condivisa fra i log di servizio e quelli per-esecuzione (server/runs.js), così la lettura
 // resta una sola implementazione.
-export async function readWindow(cw, { logGroup, stream = null, from, to = null, limit = 200, errorsOnly = false, skipHealth = true }) {
+export async function readWindow(cw, { logGroup, stream = null, from, to = null, limit = 200, errorsOnly = false, skipHealth = true, q = null }) {
+  const testo = filtroTesto(q)
   const budget = { pages: 0 }
   const slice = await readSlice(
     cw,
@@ -144,13 +169,14 @@ export async function readWindow(cw, { logGroup, stream = null, from, to = null,
       logGroupName: logGroup,
       startTime: Number(from),
       // +1 min di coda: l'ultima riga di un traceback arriva dopo la fine dichiarata della run.
-      endTime: Number.isFinite(Number(to)) ? Number(to) + 60_000 : Date.now(),
+      endTime: istante(to) != null ? istante(to) + 60_000 : Date.now(),
       ...(stream ? { logStreamNames: [stream] } : {}),
-      ...(errorsOnly ? { filterPattern: ERROR_PATTERN } : {}),
+      ...(testo || errorsOnly ? { filterPattern: testo ?? ERROR_PATTERN } : {}),
     },
     Math.min(Math.max(1, Number(limit) || 200), 500),
     budget,
-    { skipHealth },
+    // Il filtro di CloudWatch e' uno: con un testo cercato, gli errori si scelgono qui.
+    { skipHealth, soloErrori: Boolean(testo && errorsOnly) },
   )
   return {
     logGroup,
@@ -164,6 +190,9 @@ export async function readWindow(cw, { logGroup, stream = null, from, to = null,
 // Ritorna { logGroup, events:[{ts,message,stream}], truncated, healthSkipped, streams, task } |
 // { notApplicable } | { logGroup, error }. `task` = l'id del task a cui la lettura è stata ristretta.
 //
+// `tempoMs` = oltre questo tempo si risponde con quello che si è letto, e `finoA` dice fin dove: chi
+// chiama continua con `prima: finoA`. Senza, la risposta è sempre intera.
+//
 // `stream` + `from`/`to` = i log di UNA SOLA ESECUZIONE (vedi server/runs.js). Perché così e non
 // filtrando per request id: su Lambda le righe dell'applicazione non contengono il request id, lo
 // stampa la piattaforma su START/REPORT, non un `print`, quindi cercarlo restituirebbe tre righe di
@@ -173,7 +202,7 @@ export async function readWindow(cw, { logGroup, stream = null, from, to = null,
 export async function recentLogs(
   service,
   accounts,
-  { errorsOnly = false, minutes = 60, limit = 100, skipHealth = true, task = null, stream: wantStream = null, from = null, to = null, t = (k) => k } = {},
+  { errorsOnly = false, minutes = 60, limit = 100, skipHealth = true, task = null, stream: wantStream = null, from = null, to = null, q = null, prima = null, tempoMs = Infinity, t = (k) => k, client = null } = {},
 ) {
   const acct = service.account ? accounts[service.account] : null
   const aws = {
@@ -196,13 +225,14 @@ export async function recentLogs(
   // spiegazione — e `task` nella risposta dice al pannello se il filtro ha davvero attecchito.
   const stream = wantStream ?? (task ? ecsStreamName(resolved, task) : null)
 
-  const cw = new CloudWatchLogsClient(clientOpts(aws))
+  const cw = client ?? new CloudWatchLogsClient(clientOpts(aws))
   const now = Date.now()
   // Finestra e tetto sono aritmetica: un NaN non alza un errore, si propaga e fa restituire "nessun
   // evento" (o tutto quanto). Numeri non validi → default, non NaN.
   const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback)
   const windowMinutes = Math.max(1, num(minutes, 60))
   const cap = Math.min(Math.max(1, num(limit, 100)), 200)
+  const testo = filtroTesto(q)
   try {
     // "Log recenti" vuol dire le righe più recenti: si raccoglie dal presente verso il passato e si
     // ferma appena il tetto è pieno. Le fette più vecchie non vengono nemmeno chieste.
@@ -212,40 +242,63 @@ export async function recentLogs(
     const budget = { pages: 0 }
     // Intervallo ESPLICITO (una singola esecuzione): niente fette a ritroso, la finestra è già quella
     // giusta e chiuderla da entrambi i lati è ciò che tiene fuori la run precedente e la successiva.
-    if (Number.isFinite(Number(from))) {
-      const out = await readWindow(cw, { logGroup, stream, from, to, limit: cap, errorsOnly, skipHealth })
+    if (istante(from) != null) {
+      const out = await readWindow(cw, { logGroup, stream, from, to, limit: cap, errorsOnly, skipHealth, q })
       return { ...out, task: stream ? task : null }
     }
-    for (const [fromAgo, toAgo] of backwardSlices(windowMinutes)) {
+    // `prima` = riprendi da qui verso il passato (il pezzo dopo di una lettura a pezzi).
+    const inizio = now - windowMinutes * 60_000
+    let fino = Math.min(istante(prima) ?? now + 1, now + 1)
+    const daLeggere = (fino - inizio) / 60_000
+    const cominciata = Date.now()
+    let ultima = null
+    let letti = 0
+    let finoA = null
+    while (daLeggere - letti > 0.001) {
       const need = cap - events.length
       if (need <= 0 || budget.pages >= MAX_PAGES_TOTAL) {
         truncated = true
         break
       }
+      // Il tempo è finito: si consegna quello che c'è, e `finoA` dice da dove riprendere.
+      if (letti > 0 && Date.now() - cominciata >= tempoMs) {
+        finoA = Math.round(fino)
+        break
+      }
+      const minuti = prossimaFetta({ ultima, letti, righe: events.length, mancano: need, finestra: daLeggere, giaLetti: (now - inizio) / 60_000 - daLeggere })
+      const da = Math.max(inizio, fino - minuti * 60_000)
       const slice = await readSlice(
         cw,
         {
           logGroupName: logGroup,
-          startTime: now - toAgo * 60 * 1000,
-          endTime: now - fromAgo * 60 * 1000,
+          startTime: Math.round(da),
+          // Per AWS i due estremi sono compresi: senza il -1 la riga sul confine uscirebbe due volte.
+          endTime: Math.round(fino) - 1,
           // Filtrare per istanza va chiesto a CloudWatch, non fatto a valle: un task chiacchierone
           // riempirebbe il tetto di righe e degli altri non resterebbe niente da mostrare.
           ...(stream ? { logStreamNames: [stream] } : {}),
-          ...(errorsOnly ? { filterPattern: ERROR_PATTERN } : {}),
+          ...(testo || errorsOnly ? { filterPattern: testo ?? ERROR_PATTERN } : {}),
         },
         need,
         budget,
-        { skipHealth },
+        { skipHealth, soloErrori: Boolean(testo && errorsOnly) },
       )
-      events.unshift(...slice.events) // la fetta appena letta è più vecchia di quelle già raccolte
+      ultima = { minuti, pagine: slice.pages }
+      if (slice.incompleta && minuti > 1 && budget.pages < MAX_PAGES_TOTAL) {
+        ultima = { minuti: minuti / 4 / SALTO, pagine: 1 } // la prossima, dallo stesso punto, è un quarto
+        continue
+      }
+      events.unshift(...slice.events) // ogni fetta è più vecchia di quelle già raccolte
       healthSkipped += slice.skipped
       if (slice.more) truncated = true
+      letti += minuti
+      fino = da
     }
     // Gli stream incontrati: è da qui che il pannello ricava le istanze da offrire nel filtro, quindi
     // vengono elencati anche quando un filtro è già attivo (in quel caso è uno solo, e il pannello
     // tiene le opzioni che aveva).
     const streams = [...new Set(events.map((e) => e.stream).filter(Boolean))].sort()
-    return { logGroup, events, truncated, healthSkipped, streams, task: stream ? task : null }
+    return { logGroup, events, truncated, healthSkipped, streams, task: stream ? task : null, ...(finoA != null ? { finoA } : {}) }
   } catch (err) {
     return { logGroup, error: cleanAwsReason(err, t) } // es. group inesistente / permessi
   }

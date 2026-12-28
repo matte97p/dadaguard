@@ -19,7 +19,7 @@ import { CostExplorerClient, GetAnomaliesCommand } from '@aws-sdk/client-cost-ex
 import { clientOpts } from './runtime/awsClient.js'
 import { cachedCall } from './util/cache.js'
 
-const TTL_MS = 30 * 60 * 1000 // i budget si aggiornano ~3 volte al giorno: mezz'ora non perde nulla
+export const BUDGETS_TTL_MS = 30 * 60 * 1000 // i budget si aggiornano ~3 volte al giorno: mezz'ora non perde nulla
 const GLOBAL = 'us-east-1'
 
 const num = (v) => {
@@ -130,7 +130,7 @@ export async function budgetsOverview(accounts = {}, { orgCreds = null, isQuerya
   // La lingua sta nella chiave perché in questa risposta ci sono anche i MESSAGGI D'ERRORE, già
   // tradotti: senza, il primo che apre la pagina decide in che lingua li legge chiunque altro per
   // mezz'ora.
-  return cachedCall(`budgets:overview:${lang}`, TTL_MS, async () => {
+  return cachedCall(`budgets:overview:${lang}`, BUDGETS_TTL_MS, async () => {
     const perAccount = {}
     await Promise.all(
       Object.entries(accounts).map(async ([key, a]) => {

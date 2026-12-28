@@ -33,9 +33,6 @@
   border-color: var(--brand);
   color: var(--brand);
 }
-.sv-filtri:not(.sv-filtri-aperti) {
-  display: none;
-}
 @media (max-width: 720px) {
   /* Due per riga: con la larghezza minima di ognuna, sette tendine su un telefono andavano a capo a
      caso, una lunga e una corta, e l'ultima restava sola in mezzo alla riga. */

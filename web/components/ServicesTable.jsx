@@ -1,6 +1,6 @@
 import { RightOutlined } from '@ant-design/icons'
 import { IconaTipo, Lista, Pill, NomeLungo } from '../ui/index.js'
-import { fmtMs, fmtSchedule } from '../format.js'
+import { fmtMs, fmtSchedule, latencyOf } from '../format.js'
 import {
   prettyBedrock,
   splitFamily,
@@ -15,7 +15,6 @@ import { livelloServizio, ownerServizio, teamServizio, rangoLivello } from '../a
 import { cosaSuccede, altriProblemi } from '../servizi.js'
 import { fraseControllo } from '../casi.js'
 import { maiuscola } from './CosaSuccede.jsx'
-import { latencyOf } from './signals.jsx'
 import './servizi.css'
 
 // La lista della flotta: una riga per servizio, come nel resto della nuova interfaccia. Una riga

@@ -1,4 +1,5 @@
 import { Drawer, Badge, Typography, Tag, Space, Empty } from 'antd'
+import { conAntd } from './conAntd.jsx'
 
 const { Text, Paragraph } = Typography
 
@@ -6,7 +7,7 @@ const CARD = { border: '1px solid var(--dg-line)', borderRadius: 10, padding: 12
 
 // #6 Meta-salute: Dadaguard riesce a raggiungere/assumere ogni account? (sonda STS).
 // Diagnostica occasionale → drawer laterale (popup), non una pagina.
-export default function MetaHealthDrawer({ open, onClose, health, accountLabels, t }) {
+function MetaHealthDrawer({ open, onClose, health, accountLabels, t }) {
   const accounts = (health?.accounts ?? []).filter((a) => !accountLabels || accountLabels.has(a.label))
   const exposure = health?.exposure
   return (
@@ -65,3 +66,5 @@ export default function MetaHealthDrawer({ open, onClose, health, accountLabels,
     </Drawer>
   )
 }
+
+export default conAntd(MetaHealthDrawer)
