@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Typography, Space, Button, Divider, Tag } from 'antd'
+import { conAntd } from './conAntd.jsx'
 import { ReloadOutlined } from '@ant-design/icons'
 import Loading from './Loading.jsx'
 
@@ -12,7 +13,7 @@ const { Text } = Typography
 // drawer che copriva il primo — si perdeva di vista il servizio che si stava guardando, e chiudendolo
 // riappariva l'altro. Il fetch parte al mount, e la scheda si monta solo quando la apri: resta
 // on-demand come prima.
-export default function EventsPanel({ service, account, resourceId = null, t = (k) => k, lang }) {
+function EventsPanel({ service, account, resourceId = null, t = (k) => k, lang }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -124,3 +125,5 @@ export default function EventsPanel({ service, account, resourceId = null, t = (
     </>
   )
 }
+
+export default conAntd(EventsPanel)

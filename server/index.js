@@ -1,4 +1,5 @@
 import express from 'express'
+import compression from 'compression'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -73,6 +74,10 @@ import { demoSpesaGiornaliera } from './demo.js'
 
 const PORT = process.env.PORT ?? 3001
 const app = express()
+// Le risposte escono compresse: il pacchetto della pagina e i JSON (lo stato di una flotta e' testo che si
+// ripete) scendono a un quinto. Un proxy davanti spesso lo fa gia', ma chi apre DadaGuard in locale, da un
+// tunnel o dietro un bilanciatore scaricava tutto per intero.
+app.use(compression())
 app.use(express.json())
 
 // Guard per le funzioni SOLO local-first (scrivono file o usano il repo Terraform locale).
@@ -1367,6 +1372,9 @@ if (existsSync(DIST)) {
       },
     }),
   )
+  // Un file che non c'e' piu' (la pagina aperta da ieri, dopo un rilascio) e' un 404, non la pagina: con
+  // l'HTML al posto del codice il browser dava un errore incomprensibile e il pezzo restava bianco.
+  app.get('/assets/*', (_req, res) => res.status(404).set('Cache-Control', 'no-store').end())
   app.get('*', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache')
     res.sendFile(join(DIST, 'index.html'))

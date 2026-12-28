@@ -11,6 +11,12 @@ import '@fontsource-variable/atkinson-hyperlegible-mono'
 import './app.css'
 import './ui/ui.css'
 import App from './App.jsx'
+import { ricaricaSeVecchia } from './versione.js'
+
+// Un pezzo che non si trova piu' (la versione e' cambiata a pagina aperta): si riparte da quella nuova.
+window.addEventListener('vite:preloadError', (e) => {
+  if (ricaricaSeVecchia()) e.preventDefault()
+})
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

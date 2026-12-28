@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Switch, Segmented, Alert, Empty, Typography, Space, Button, Select } from 'antd'
+import { conAntd } from './conAntd.jsx'
 import { ReloadOutlined } from '@ant-design/icons'
 import { taskOfStream, instanceOptions } from '../format.js'
 import { LogLines } from '../logline.jsx'
@@ -16,7 +17,7 @@ const { Text } = Typography
 // quando la apri: resta on-demand come prima.
 const shortTask = (taskId) => String(taskId ?? '').slice(0, 8)
 
-export default function LogsPanel({
+function LogsPanel({
   service,
   account,
   resourceId = null, // identità della risorsa: fra due omonime dice di QUALE sono i log
@@ -215,3 +216,5 @@ export default function LogsPanel({
     </>
   )
 }
+
+export default conAntd(LogsPanel)

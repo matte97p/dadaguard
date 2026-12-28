@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Table, Typography, Alert, Empty, Space, Button, Tag, Progress, Tooltip } from 'antd'
+import { conAntd } from './conAntd.jsx'
 import { ReloadOutlined, FileTextOutlined } from '@ant-design/icons'
 import Loading from './Loading.jsx'
 import { isTransientTargetState } from '../../shared/targetStates.js'
@@ -63,7 +64,7 @@ const fmtBytes = (n) => {
 // Pannello "Istanze": una riga per task ECS. Le metriche di servizio sono MEDIE sulla flotta, e una
 // media su tre replica nasconde il caso che si sta cercando — un task che macina CPU mentre gli altri
 // stanno bene. Qui i task sono separati, e da ognuno si salta ai suoi log.
-export default function InstancesPanel({ service, account, resourceId = null, onTaskLogs, t = (k) => k, lang }) {
+function InstancesPanel({ service, account, resourceId = null, onTaskLogs, t = (k) => k, lang }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -277,3 +278,5 @@ export default function InstancesPanel({ service, account, resourceId = null, on
     </>
   )
 }
+
+export default conAntd(InstancesPanel)

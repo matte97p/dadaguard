@@ -7,10 +7,13 @@ import { controlliDi, cosaSuccede, linkAltrove, sloDi, pct, diChi, risorsaLeggib
 import { tipoLabel, latenzaTesto } from './ServicesTable.jsx'
 import SchedaCaso from './SchedaCaso.jsx'
 import ChiNeSoffre, { useDipendenze } from './ChiNeSoffre.jsx'
-import LogsPanel from './LogsPanel.jsx'
-import EventsPanel from './EventsPanel.jsx'
-import InstancesPanel from './InstancesPanel.jsx'
+import Loading from './Loading.jsx'
+import { Arriva, pigra } from '../pigra.jsx'
 import './servizi.css'
+
+const LogsPanel = pigra(() => import('./LogsPanel.jsx'))
+const EventsPanel = pigra(() => import('./EventsPanel.jsx'))
+const InstancesPanel = pigra(() => import('./InstancesPanel.jsx'))
 
 // Il pannello di un servizio, UNO solo da qualunque pagina lo si apra. Prima le quattro domande di chi ha un
 // guaio davanti, nell'ordine in cui se le fa: cosa succede, cosa faccio, chi ne soffre, cosa e' cambiato
@@ -100,34 +103,36 @@ export default function ServiceDetailDrawer({
               lang={lang}
             />
           )}
-          {attiva === 'instances' && (
-            <InstancesPanel
-              service={service.name}
-              account={service.account?.key}
-              resourceId={service.resourceId}
-              onTaskLogs={(taskId, allTasks) => {
-                setLogFocus({ task: taskId, tasks: allTasks ?? [] })
-                onTab?.('logs')
-              }}
-              t={t}
-              lang={lang}
-            />
-          )}
-          {attiva === 'logs' && (
-            <LogsPanel
-              service={service.name}
-              account={service.account?.key}
-              resourceId={service.resourceId}
-              focus={logFocus}
-              defaultMinutes={logsDefaultMinutes}
-              defaultErrorsOnly={logsDefaultErrorsOnly}
-              t={t}
-              lang={lang}
-            />
-          )}
-          {attiva === 'events' && (
-            <EventsPanel service={service.name} account={service.account?.key} resourceId={service.resourceId} t={t} lang={lang} />
-          )}
+          <Arriva t={t} chiave={attiva} attesa={<Loading text={t('ui.arriva')} />}>
+            {attiva === 'instances' && (
+              <InstancesPanel
+                service={service.name}
+                account={service.account?.key}
+                resourceId={service.resourceId}
+                onTaskLogs={(taskId, allTasks) => {
+                  setLogFocus({ task: taskId, tasks: allTasks ?? [] })
+                  onTab?.('logs')
+                }}
+                t={t}
+                lang={lang}
+              />
+            )}
+            {attiva === 'logs' && (
+              <LogsPanel
+                service={service.name}
+                account={service.account?.key}
+                resourceId={service.resourceId}
+                focus={logFocus}
+                defaultMinutes={logsDefaultMinutes}
+                defaultErrorsOnly={logsDefaultErrorsOnly}
+                t={t}
+                lang={lang}
+              />
+            )}
+            {attiva === 'events' && (
+              <EventsPanel service={service.name} account={service.account?.key} resourceId={service.resourceId} t={t} lang={lang} />
+            )}
+          </Arriva>
         </>
       )}
     </Drawer>

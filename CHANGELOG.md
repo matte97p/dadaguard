@@ -31,6 +31,10 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **La dashboard si apre in un quarto di secondo** (28/12/2026). La prima schermata scarica solo se stessa: le altre
+  pagine arrivano a pagina ferma, quindi il primo clic non aspetta, e filtri, log e mappa quando si aprono. Le risposte
+  escono compresse, anche i JSON delle API. Sulla demo, a cache vuota: da 1,35 a 0,25 secondi con una rete da ufficio,
+  da 2,4 a 0,9 con un telefono in 4G. Se esce una versione nuova a pagina aperta, la pagina si ricarica da sola.
 - **Interfaccia ripensata: cinque posti invece di dodici pagine** (28/12/2026). Adesso, Mappa, Tempo, Soldi e Accessi: ogni
   posto risponde a una domanda, e le pagine di prima sono le sue viste. La home è un elenco: prima
   quello che è rotto, poi quello da guardare, e ogni riga dice già cosa fare. Accanto c'è la scheda di quella scelta: un

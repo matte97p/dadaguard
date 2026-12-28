@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Drawer, Select, Switch, Button, List, Tag, Alert, Space, Typography, Checkbox, message } from 'antd'
+import { conAntd } from './conAntd.jsx'
 
 const KIND_COLOR = { lambda: 'purple', ecs: 'blue', asg: 'green' }
 const CRON_RE = 'cron|scale|housekeeper'
 
 const { Text } = Typography
 
-export default function DiscoverDrawer({ open, onClose, existingNames = [], onAdded, t = (k) => k }) {
+function DiscoverDrawer({ open, onClose, existingNames = [], onAdded, t = (k) => k }) {
   const [accounts, setAccounts] = useState([])
   const [account, setAccount] = useState(null)
   const [hideCron, setHideCron] = useState(true)
@@ -168,3 +169,5 @@ export default function DiscoverDrawer({ open, onClose, existingNames = [], onAd
     </Drawer>
   )
 }
+
+export default conAntd(DiscoverDrawer)

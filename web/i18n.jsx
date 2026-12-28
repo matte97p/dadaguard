@@ -845,6 +845,9 @@ const STRINGS = {
     'ui.copiato': 'Copiato',
     'ui.seleziona': 'Selezionalo a mano',
     'ui.chiudi': 'Chiudi',
+    'ui.arriva': 'Arriva…',
+    'ui.pezzoNonArrivato': 'Questa parte non si è caricata: la rete è caduta, o è uscita una versione nuova.',
+    'ui.ricarica': 'Ricarica',
     // ── Deploy e Cron (pagine rifatte) ──
     'rilasci.adesso': 'adesso',
     'rilasci.altrove': 'Apri altrove',
@@ -3112,6 +3115,9 @@ const STRINGS = {
     'ui.copiato': 'Copied',
     'ui.seleziona': 'Select it by hand',
     'ui.chiudi': 'Close',
+    'ui.arriva': 'Loading…',
+    'ui.pezzoNonArrivato': 'This part did not load: the network dropped, or a new version is out.',
+    'ui.ricarica': 'Reload',
     // ── Deploy and Cron (redesigned pages) ──
     'rilasci.adesso': 'now',
     'rilasci.altrove': 'Open elsewhere',
