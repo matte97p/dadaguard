@@ -295,7 +295,7 @@ export async function ecsScheduledRuntime(cfg, aws, opts = {}) {
     // fatto), la home lo dice in un altro modo.
     const rilascio = rilascioJob(td.taskDefinition?.registeredAt, await ultimoCambioSegreti(aws, td.taskDefinition))
     const rilasciatoAt = statoRilascio({ rilascio, ultimaFallita: at }) ? rilascio : null
-    return { status: 'down', summary: t('ecssched.failed', { sched: fmtDur(schedMin, t) }) + dur, ...base, ...(rilasciatoAt ? { rilasciatoAt } : {}) }
+    return { status: 'down', summary: t('ecssched.failed', { sched: fmtDur(schedMin, t) }) + dur, ...base, ...(Number.isFinite(at) ? { fallitaAt: at } : {}), ...(rilasciatoAt ? { rilasciatoAt } : {}) }
   }
   return { status: 'up', summary: t('ecssched.ok', { sched: fmtDur(schedMin, t) }) + dur, ...base }
 }

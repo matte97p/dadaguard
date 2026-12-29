@@ -49,3 +49,26 @@ test('portale AWS: la sessione scaduta e\' un errore, un account che non lo gest
   aws = awsFinto({ ListInstancesCommand: negato() })
   assert.deepEqual(await ssoAccess(accounts), { available: false, permissionSets: [] })
 })
+
+test('secondo fattore: conta chi ha una password, non un utente con le sole chiavi', async () => {
+  aws = awsFinto({
+    ...VUOTI,
+    ListUsersCommand: { Users: [{ UserName: 'persona' }, { UserName: 'macchina' }] },
+    ListMFADevicesCommand: { MFADevices: [] },
+    ListAccessKeysCommand: {},
+    GetLoginProfileCommand: ({ UserName }) => {
+      if (UserName === 'macchina') throw errore('NoSuchEntityException')
+      return { LoginProfile: { UserName } }
+    },
+  })
+  const { findings, unread } = await collectFindings({ alpha: accounts.alpha }, [], 'it')
+  assert.deepEqual(findings.map((f) => [f.resource, f.codice]), [['persona', 'userNoMfa']])
+  assert.deepEqual(unread, [])
+})
+
+test('secondo fattore: senza il permesso di sapere se c\'e\' una password, e\' non letto e non un problema', async () => {
+  aws = awsFinto({ ...VUOTI, ListUsersCommand: { Users: [{ UserName: 'macchina' }] }, ListMFADevicesCommand: { MFADevices: [] }, ListAccessKeysCommand: {}, GetLoginProfileCommand: negato() })
+  const { findings, unread } = await collectFindings({ alpha: accounts.alpha }, [], 'it')
+  assert.deepEqual(findings, [])
+  assert.deepEqual(unread.map((u) => [u.what, u.reason]), [['IAM users', 'denied']])
+})

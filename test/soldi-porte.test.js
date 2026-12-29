@@ -75,3 +75,12 @@ test('una riga di log in JSON si riduce a livello e messaggio; il resto passa co
   assert.equal(rigaLeggibile('{rotto'), '{rotto')
   assert.equal(rigaLeggibile('{"durata":3}'), '{"durata":3}')
 })
+
+test('cosa fare: il consiglio e\' quello del controllo, e senza il suo quello della categoria', () => {
+  const t = (k) => ({ 'porte.fare.userNoMfa': 'attiva MFA', 'porte.fare.iam': 'generico' })[k] ?? k
+  const f = { category: 'iam', severity: 'medium', account: 'a1', accountLabel: 'Alpha', resource: 'x', detail: 'd' }
+  const fare = (codice) => vociPorte({ findings: [{ ...f, codice }], t })[0].fare
+  assert.equal(fare('userNoMfa'), 'attiva MFA')
+  assert.equal(fare('nuovo'), 'generico')
+  assert.equal(fare(undefined), 'generico')
+})

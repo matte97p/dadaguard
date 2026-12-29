@@ -82,8 +82,28 @@ export function tettiNonLetti({ budgets = null, quote = null, freetier = null, a
   ]
 }
 
-// Le anomalie di costo viste da AWS, senza quelle che qualcuno ha gia' marcato come attese.
-export const anomalieAperte = (budgets) => (budgets?.anomalies ?? []).filter((a) => a.feedback !== 'YES')
+// Le anomalie di costo viste da AWS, senza quelle che qualcuno ha gia' marcato come attese e senza quelle degli account
+// nascosti dal filtro. Una di un account fuori dalla config resta: non si sa di chi e', e non deve sparire.
+export const anomalieAperte = (budgets, accountLabels = null) =>
+  (budgets?.anomalies ?? []).filter((a) => {
+    const conto = budgets.accounts?.[a.accountKey]?.label
+    return a.feedback !== 'YES' && (!accountLabels || !conto || accountLabels.has(conto))
+  })
+
+// Finita da piu' di una settimana: e' successa, ma non c'e' piu' niente da fermare. Senza date non si sa, e resta aperta.
+const SETTIMANA_MS = 7 * 24 * 3_600_000
+export function anomaliaPassata(a, now = Date.now()) {
+  const fine = Date.parse(a.end ?? a.start ?? '')
+  return Number.isFinite(fine) && now - fine > SETTIMANA_MS
+}
+
+// Il tipo di consumo di AWS senza la sigla della region, e le istanze come si dicono a voce: `EUC1-SpotUsage:m5.large` e'
+// «Spot m5.large». Due anomalie dello stesso servizio si distinguono da qui.
+export const nomeConsumo = (u) =>
+  (u ?? '')
+    .replace(/^[A-Z]{2,4}\d{0,2}-/, '')
+    .replace(/^SpotUsage:/, 'Spot ')
+    .replace(/^BoxUsage:/, 'On-Demand ') || null
 
 // L'account id scritto quando lo si sa; altrimenti chiesto ad AWS, sulla stessa strada del comando (un `aws sts` annidato
 // dentro un `tsh aws` cadrebbe di nuovo sul login SSO).
