@@ -61,6 +61,7 @@ import { swrMemo } from './util/swr.js'
 import { leggiAccessi, statoAccessi } from './accessi.js'
 import { statoFlotta } from './flotta.js'
 import { proteggi } from './permessi.js'
+import { chiHaPermesso, lettorePermessi } from './permessiAws.js'
 import { entroLimiti, elenco as elencoFinestre } from './finestre.js'
 import { mappaAccessi } from './mappaAccessi.js'
 import { storicoFlotta } from './storicoAws.js'
@@ -90,7 +91,15 @@ const requireLocal = (feature) => (_req, res, next) => {
 }
 
 // Prima di ogni rotta: Soldi e Accessi solo a chi puo' vederli (vedi permessi.js). In demo non c'e' niente di vero.
-proteggi(app, () => (isDemo ? null : loadConfig().permessi))
+const conPermesso = lettorePermessi({
+  leggi: async (nomi) => {
+    const mappa = await chiHaPermesso(loadConfig().accounts, nomi)
+    for (const n of nomi) if (!mappa.has(n)) log.warn('permessi: questo permission set non esiste in AWS, quindi non apre niente', { nome: n })
+    return mappa
+  },
+  onErrore: (err) => log.error('permessi: chi ha i permessi AWS non si legge', { err: err.message }),
+})
+proteggi(app, () => (isDemo ? null : loadConfig().permessi), { conPermesso })
 
 // Liveness dell'app (container/orchestratori): NON chiama AWS, conferma solo che il server è su.
 app.get('/healthz', (_req, res) => res.json({ ok: true, mode: MODE }))
@@ -1510,6 +1519,11 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   // rilascio paga il giro intero (fra 7,6 e 28,2 secondi misurati), e un rilascio succede a ogni merge
   // su main. Non blocca l'avvio: se fallisce lo dice e la prima richiesta ricalcola come prima.
   if (!isDemo) warmStatus().finally(() => pronto.fatto('status'))
+  // Chi ha i permessi AWS che aprono Soldi e Accessi: letto subito, o il primo che entra lo aspetta.
+  if (!isDemo) {
+    const daAws = Object.values(loadConfig().permessi?.aws ?? {}).flat()
+    if (daAws.length) conPermesso([...new Set(daAws)]).catch(() => {})
+  }
   // Stessa ragione per le due pagine più care dopo lo stato, con le chiavi che la pagina chiede
   // all'apertura (finestra e numero di run di default). Scalate: tre giri insieme all'avvio si
   // contenderebbero la quota di CloudWatch Logs (~10 richieste al secondo per account) e il primo

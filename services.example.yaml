@@ -338,8 +338,8 @@ services:
 # permessi:
 #   cloudflareAccess: { team: acme, aud: <Application Audience Tag> }
 #   aree:
-#     soldi: [anna@example.com]
-#     accessi: ["@ops.example.com"]             # un dominio intero
+#     soldi: [{ aws: costs-readonly }]          # chi ha questo permission set in AWS Identity Center
+#     accessi: ["@ops.example.com", anna@example.com]   # oppure un dominio intero, o un'email
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 # Accessi: chi entra dove (audit del cluster Teleport) e chi ha il dev-env indietro (heartbeat).

@@ -178,16 +178,16 @@ Policy: [`deploy/policies/security.json`](../deploy/policies/security.json)
 | `s3:GetBucketPublicAccessBlock` | is public access to the bucket blocked | no | `server/security.js` |
 | `secretsmanager:ListSecrets` | secrets nobody rotates. Names and dates, never values | no | `server/security.js` |
 | `sso:ListInstances` | who has access through Identity Center | no | `server/sso.js` |
-| `sso:ListPermissionSets` | who has access through Identity Center | yes | `server/sso.js` |
-| `sso:DescribePermissionSet` | who has access through Identity Center | yes | `server/sso.js` |
-| `sso:ListAccountsForProvisionedPermissionSet` | who has access through Identity Center | yes | `server/sso.js` |
-| `sso:ListAccountAssignments` | who has access through Identity Center | yes | `server/sso.js` |
+| `sso:ListPermissionSets` | who has access through Identity Center | yes | `server/permessiAws.js`, `server/sso.js` |
+| `sso:DescribePermissionSet` | who has access through Identity Center | yes | `server/permessiAws.js`, `server/sso.js` |
+| `sso:ListAccountsForProvisionedPermissionSet` | who has access through Identity Center | yes | `server/permessiAws.js`, `server/sso.js` |
+| `sso:ListAccountAssignments` | who has access through Identity Center | yes | `server/permessiAws.js`, `server/sso.js` |
 | `sso:GetInlinePolicyForPermissionSet` | what that access allows | yes | `server/sso.js` |
 | `sso:ListManagedPoliciesInPermissionSet` | what that access allows | yes | `server/sso.js` |
 | `sso:ListCustomerManagedPolicyReferencesInPermissionSet` | what that access allows | yes | `server/sso.js` |
-| `identitystore:DescribeUser` | names behind an assignment | yes | `server/sso.js` |
+| `identitystore:DescribeUser` | names behind an assignment | yes | `server/permessiAws.js`, `server/sso.js` |
 | `identitystore:DescribeGroup` | names behind an assignment | yes | `server/sso.js` |
-| `identitystore:ListGroupMemberships` | names behind an assignment | yes | `server/sso.js` |
+| `identitystore:ListGroupMemberships` | names behind an assignment | yes | `server/permessiAws.js`, `server/sso.js` |
 | `organizations:ListAccounts` | accounts of the organization | no | `server/org.js`, `server/sso.js` |
 
 ### Secrets
