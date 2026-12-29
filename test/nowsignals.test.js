@@ -394,7 +394,7 @@ test('aree dei problemi: ogni segnale nella sua; i segnali con uno storico porta
 test('un job schedulato giu\' e\' rosso ma sotto un servizio giu\'; con una versione nuova dopo il fallimento e\' «rilasciato»', () => {
   const services = [
     { name: 'api', overall: 'down', account: { key: 'p' } },
-    { name: 'settimanale', type: 'ecs-scheduled', overall: 'down', cause: 'runtime', account: { key: 'p' }, checks: { runtime: { status: 'down', summary: 'fallita' } } },
+    { name: 'settimanale', type: 'ecs-scheduled', overall: 'down', cause: 'runtime', account: { key: 'p' }, checks: { runtime: { status: 'down', summary: 'fallita', fallitaAt: NOW - 7200_000 } } },
     {
       name: 'notturno',
       type: 'ecs-scheduled',
@@ -406,7 +406,8 @@ test('un job schedulato giu\' e\' rosso ma sotto un servizio giu\'; con una vers
     { name: 'pulizia', type: 'lambda', overall: 'down', account: { key: 'p' }, checks: { runtime: { schedule: '1d' } } },
   ]
   const out = buildSignals({ services, now: NOW, t, nameOf: (s) => s.name })
-  assert.deepEqual(out.map((s) => [s.title, s.level]), [['api', 'crit'], ['settimanale', 'bad'], ['pulizia', 'bad'], ['notturno', 'fixed']])
+  assert.deepEqual(out.map((s) => [s.title, s.level]), [['api', 'crit'], ['pulizia', 'bad'], ['settimanale', 'bad'], ['notturno', 'fixed']], 'a pari livello chi non ha una data sta sopra')
+  assert.equal(out.find((s) => s.title === 'settimanale').when, NOW - 7200_000, 'la data della corsa fallita')
   const fixed = out.find((s) => s.title === 'notturno')
   assert.equal(fixed.when, NOW - 3600_000, 'la data e\' quella del rilascio')
   assert.match(fixed.detail, /now\.rilasciato · tra 5h$/)

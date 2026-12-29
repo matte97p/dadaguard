@@ -67,9 +67,9 @@ function serviceSignals(services = [], t, nameOf) {
       kind: 'service',
       title: nameOf(s),
       detail: rilasciato ? [dettaglio, t('now.rilasciato'), cause.nextRunLabel].filter(Boolean).join(' · ') : dettaglio,
-      // Stato in corso: "quanto fa" non si applica, e inventarlo sarebbe peggio. Per un job rilasciato
-      // invece c'e' una data vera, quella del rilascio.
-      when: rilasciato ? cause.rilasciatoAt : null,
+      // Stato in corso: "quanto fa" non si applica, e inventarlo sarebbe peggio. Un job invece ha una data
+      // vera: quella del rilascio, o della corsa fallita.
+      when: rilasciato ? cause.rilasciatoAt : s.overall === 'down' && Number.isFinite(cause?.fallitaAt) ? cause.fallitaAt : null,
       to: '/servizi',
       accountKey: s.account?.key ?? null,
       accountLabel: s.account?.label ?? null,

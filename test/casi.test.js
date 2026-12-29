@@ -94,3 +94,9 @@ test('i cambiamenti: con lo storico le build finite non si contano due volte', (
   assert.deepEqual(righeCambiamenti({ build, storico }).map((r) => r.etichetta), ['inCorso', 'rilascio'])
   assert.equal(righeCambiamenti({ build }).length, 2)
 })
+
+test('un cron fallito dice da quando, anche se lo racconta solo il controllo del servizio', () => {
+  const s = { name: 'pulizia', type: 'ecs-scheduled', overall: 'down', livello: 'crit', cause: 'runtime', account: { key: 'p' }, checks: { runtime: { status: 'down', livello: 'crit', outcome: 'failed', summary: 'fallita', fallitaAt: 1000 } } }
+  const caso = { servizio: s, righe: [{ kind: 'service', livello: 'crit', schedulato: true, detail: 'fallita' }] }
+  assert.deepEqual(vociDi(caso).map((v) => [v.frase, v.when]), [['cronFallito', 1000]])
+})
