@@ -124,6 +124,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Una quota AWS non letta non passa più per «nessuna quota vicina»** (29/12/2026). Se un servizio non risponde, in «Limiti»
+  e «Soldi» compare quale, in che account e perché; gli altri restano in elenco. Se non risponde nessuno, è l'account intero a
+  risultare non letto. La lettura si rifà presto, invece di restare a metà per un quarto d'ora. In `/api/quotas` si aggiunge
+  `nonLette`.
 - **I filtri ci sono sempre e fanno quello che dicono** (29/12/2026). La scelta dell'ambiente è in ogni pagina e resta dopo
   un ricaricamento; in «Chi è entrato» e «Mac del team», che non si dividono per ambiente, è ferma su «Tutti gli ambienti» e lo dice.
   In «Soldi» filtrava senza farsi vedere. «Chi può entrare» ora segue l'ambiente, e chi non si sa dove
