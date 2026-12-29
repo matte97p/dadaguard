@@ -7,22 +7,32 @@
 // L'elenco viene da `TargetHealthStateEnum` dell'SDK ELBv2, che ha SETTE stati:
 //   draining | healthy | initial | unavailable | unhealthy | unhealthy.draining | unused
 //
-// In transizione sono questi tre:
-//   · `draining`            la copia vecchia sfilata a fine rilascio, finisce le richieste già aperte
-//                           e sparisce dopo il `deregistration_delay` del target group (default 300s)
-//   · `unhealthy.draining`  la stessa cosa, ma il container ha già smesso di rispondere all'health
-//                           check mentre drena (dopo il SIGTERM): stesso motivo AWS
-//                           `Target.DeregistrationInProgress`, e senza questo terzo stato il falso
-//                           allarme rientrava dalla porta di servizio
-//   · `initial`             la copia NUOVA, che deve ancora passare i primi health check
+// In transizione sono questi due:
+//   · `draining`  la copia vecchia sfilata a fine rilascio: finisce le richieste già aperte e sparisce
+//                 dopo il `deregistration_delay` del target group (default 300s, massimo 3600). Allo
+//                 scadere è AWS a chiuderla, anche con connessioni ancora aperte: un `draining` che
+//                 dura per sempre non esiste, quindi non serve misurare da quanto tempo dura
+//   · `initial`   la copia NUOVA, che deve ancora passare i primi health check: finisce sana o rotta
 //
-// Fuori restano gli altri quattro, e non per dimenticanza: `unhealthy` e `unavailable` sono guasti o
-// configurazione, `unused` (`Target.NotInUse`) è un target group scollegato, e nessuno dei tre si
-// risolve da sé aspettando.
-export const TRANSIENT_TARGET_STATES = Object.freeze(['draining', 'unhealthy.draining', 'initial'])
+// ⚠️ `unhealthy.draining` NON è una transizione, anche se il nome lo fa pensare. Esce sugli NLB con un
+// «unhealthy draining interval»: il target ha FALLITO gli health check, non riceve connessioni nuove e
+// tiene solo quelle vecchie, per un tempo che può arrivare a 100 ore. Chi si sta sfilando ha invece lo
+// stato `draining`, anche se era già rotto. Per prudenza vale il MOTIVO: `Target.DeregistrationInProgress`
+// è un'uscita qualunque sia lo stato che lo accompagna.
+//
+// `unavailable` è un terzo caso: la salute non è misurata. O gli health check sono spenti
+// (`Target.HealthCheckDisabled`, il default quando dietro c'è una Lambda), o AWS non riesce a dirla
+// (`Elb.InternalError`). Non è né sano né rotto, e non si finge nessuna delle due cose.
+//
+// Restano `unhealthy`, che è un guasto, e `unused`, un target group scollegato: non passano aspettando.
+export const TRANSIENT_TARGET_STATES = Object.freeze(['draining', 'initial'])
 
 const SET = new Set(TRANSIENT_TARGET_STATES)
 
-export function isTransientTargetState(state) {
-  return SET.has(state)
+export function isTransientTargetState(state, reason = null) {
+  return SET.has(state) || reason === 'Target.DeregistrationInProgress'
+}
+
+export function isUnmeasuredTargetState(state) {
+  return state === 'unavailable'
 }

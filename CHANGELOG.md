@@ -124,6 +124,12 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Un target rotto dietro un NLB non passa più per un rilascio** (29/12/2026). Con un «unhealthy draining interval» il
+  target che fallisce i controlli di salute resta in `unhealthy.draining` anche per ore: Dadaguard lo contava fra quelli
+  in transizione e taceva. Ora è un guasto, col motivo che dà AWS.
+- **Un load balancer con i controlli di salute spenti non è più rosso** (29/12/2026). È il caso predefinito quando dietro
+  c'è una Lambda: AWS non misura quei target, e Dadaguard scriveva «nessun target è sano». Ora la scheda è grigia e dice
+  perché. Se accanto ci sono target misurati, il colore lo decidono loro.
 - **Una quota AWS non letta non passa più per «nessuna quota vicina»** (29/12/2026). Se un servizio non risponde, in «Limiti»
   e «Soldi» compare quale, in che account e perché; gli altri restano in elenco. Se non risponde nessuno, è l'account intero a
   risultare non letto. La lettura si rifà presto, invece di restare a metà per un quarto d'ora. In `/api/quotas` si aggiunge

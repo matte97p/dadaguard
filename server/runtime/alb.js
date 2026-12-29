@@ -7,7 +7,7 @@ import {
 import { clientOpts } from './awsClient.js'
 import { awsState } from '../i18n.js'
 import { truncateList } from '../util/format.js'
-import { isTransientTargetState } from '../../shared/targetStates.js'
+import { isTransientTargetState, isUnmeasuredTargetState } from '../../shared/targetStates.js'
 
 
 // I target NON sani, con il motivo che dà AWS (`Target.FailedHealthChecks`, `Target.Timeout`,
@@ -17,8 +17,8 @@ export function unhealthyList(bad) {
   return truncateList(bad.map((b) => (b.reason ? `${b.id} (${b.reason})` : b.id)))
 }
 
-// Divide le `TargetHealthDescriptions` di un target group in sani / rotti / in transizione (l'elenco
-// degli stati di transizione sta in `shared/targetStates.js`, perché lo usa anche il web).
+// Divide le `TargetHealthDescriptions` di un target group in sani / rotti / in transizione / non
+// misurati (quali stati vanno dove sta in `shared/targetStates.js`, perché lo usa anche il web).
 //
 // I target in transizione escono da ENTRAMBI i conteggi, non solo dalla lista: lasciarli in `total`
 // terrebbe `healthy < total`, cioè il giallo, che è esattamente il falso allarme da togliere. Contarli
@@ -29,16 +29,26 @@ export function unhealthyList(bad) {
 //
 // `registered` resta il numero VERO di target iscritti al target group, transizione compresa: è quello
 // che va detto in chat («2 su 8», non «2 su 1») ed è il denominatore su cui si misura `expectedHealthy`.
-// `total` invece è quanti target stanno davvero servendo o dovrebbero: è la base del colore. Pura/testabile.
+// `total` invece è quanti target stanno davvero servendo o dovrebbero: è la base del colore.
+//
+// `unmeasured` sono i target di cui AWS non dice la salute: fuori dal colore come quelli in transizione,
+// ma dentro `registered`. Contarli rotti teneva rosso per sempre un load balancer davanti a una Lambda.
+// Pura/testabile.
 export function countTargets(descs) {
   let healthy = 0
   let total = 0
   let transitioning = 0
   const bad = []
+  const unmeasured = []
   for (const d of descs ?? []) {
     const state = d.TargetHealth?.State
-    if (isTransientTargetState(state)) {
+    const chi = { id: d.Target?.Id ?? '?', reason: d.TargetHealth?.Reason ?? state ?? null }
+    if (isTransientTargetState(state, d.TargetHealth?.Reason)) {
       transitioning++
+      continue
+    }
+    if (isUnmeasuredTargetState(state)) {
+      unmeasured.push(chi)
       continue
     }
     total++
@@ -46,9 +56,16 @@ export function countTargets(descs) {
       healthy++
       continue
     }
-    bad.push({ id: d.Target?.Id ?? '?', reason: d.TargetHealth?.Reason ?? state ?? null })
+    bad.push(chi)
   }
-  return { healthy, total, transitioning, registered: total + transitioning, bad }
+  return { healthy, total, transitioning, registered: total + transitioning + unmeasured.length, bad, unmeasured }
+}
+
+// Perché la salute non è misurata: controlli spenti di proposito, o AWS che non riesce a dirla. Basta un
+// errore di AWS per dire quello: «spenti» manderebbe a cercare una configurazione. Pura/testabile.
+export function unmeasuredReason(unmeasured, t) {
+  const spenti = unmeasured.every((u) => u.reason === 'Target.HealthCheckDisabled')
+  return t(spenti ? 'alb.healthOff' : 'alb.healthUnavailable')
 }
 
 // Endpoint pubblico di un load balancer (per la card): il DNS name SE è internet-facing (raggiungibile
@@ -71,7 +88,11 @@ export function publicUrlOfLb(lb) {
 // nuova ancora `initial`). Lì il load balancer risponde davvero 503, quindi non si può tacere, ma
 // nemmeno gridare GIÙ per una cosa che rientra da sé: giallo, e il giro di notifica lo conferma solo se
 // REGGE due letture (a 300s l'una fanno dieci minuti di traffico a vuoto, che non è più un rilascio).
-export function albStatus(healthy, total, expected = null, transitioning = 0) {
+//
+// `unmeasured` senza nessun target misurato è «non lo so», anche se altri stanno entrando o uscendo: quelli
+// non misurati il traffico lo ricevono. Se almeno uno è misurato, il colore lo decidono i misurati.
+export function albStatus(healthy, total, expected = null, transitioning = 0, unmeasured = 0) {
+  if (total === 0 && unmeasured > 0) return 'unknown'
   if (total === 0) return transitioning > 0 ? 'degraded' : 'unknown'
   if (healthy === 0) return 'down'
   const atteso = Math.min(Number.isFinite(expected) && expected > 0 ? expected : total, total)
@@ -108,15 +129,18 @@ export function tgExpectedHealthy(tg, registered) {
   return registered
 }
 
-// La frase della card. Tre casi che è facile confondere, e confonderli manda a cercare la cosa
+// La frase della card. Casi che è facile confondere, e confonderli manda a cercare la cosa
 // sbagliata: nessun target ISCRITTO (configurazione, o servizio spento), tutti i target in TRANSIZIONE
-// (rilascio in corso), e il caso normale. Pura/testabile: la composizione è dove si sbaglia il ramo.
-export function targetsSummary({ healthy, total, transitioning, registered, atteso }, t) {
+// (rilascio in corso), nessun target MISURATO, e il caso normale. Pura/testabile: la composizione è dove si sbaglia il ramo.
+export function targetsSummary({ healthy, total, transitioning, registered, atteso, unmeasured = [] }, t) {
+  if (total === 0 && unmeasured.length)
+    return unmeasuredReason(unmeasured, t) + (transitioning > 0 ? t('alb.transitioning', { n: transitioning }) : '')
   if (total === 0) return transitioning > 0 ? t('alb.alltransitioning', { n: transitioning }) : t('alb.notarget')
   return (
     t('alb.targets', { healthy, total }) +
     (atteso < registered ? t('alb.expected', { n: atteso }) : '') +
-    (transitioning > 0 ? t('alb.transitioning', { n: transitioning }) : '')
+    (transitioning > 0 ? t('alb.transitioning', { n: transitioning }) : '') +
+    (unmeasured.length ? t('alb.unmeasured', { n: unmeasured.length }) : '')
   )
 }
 
@@ -149,6 +173,7 @@ export async function albRuntime(cfg, aws, opts = {}) {
   let transitioning = 0 // target che entrano o escono: non sono né sani né rotti (vedi countTargets)
   let dedotto = 0 // pavimento dedotto dagli health check di ruolo, sommato per target group
   const bad = [] // chi è fuori e perché: la notizia è il target FUORI, non quelli dentro
+  const unmeasured = [] // target di cui AWS non dice la salute
   try {
     // paginazione target group (Marker/NextMarker): senza loop si ignorano i TG oltre la prima pagina.
     const tgs = []
@@ -170,24 +195,25 @@ export async function albRuntime(cfg, aws, opts = {}) {
       transitioning += c.transitioning
       dedotto += tgExpectedHealthy(tg, c.registered)
       bad.push(...c.bad)
+      unmeasured.push(...c.unmeasured)
     }
   } catch {
     // Non poter leggere i target è un limite nostro, non un guasto del load balancer.
     return { status: 'unknown', reason: t('alb.healthUnreachable'), url }
   }
 
-  const registered = total + transitioning
+  const registered = total + transitioning + unmeasured.length
   // Dichiarato a mano > dedotto: `expectedHealthy` resta la via di scampo per i casi che nessuna
   // discovery può indovinare, ma non serve dichiarare quello che il target group già dice di sé.
   const expected = Number.isFinite(cfg.expectedHealthy) ? cfg.expectedHealthy : dedotto
   const atteso = expectedHealthyFloor(expected, registered)
-  const status = albStatus(healthy, total, expected, transitioning)
+  const status = albStatus(healthy, total, expected, transitioning, unmeasured.length)
   // In chat il conteggio da solo non basta: `alert` dice quanti sono fuori (non quanti sono dentro),
   // quali e con che motivo. La card tiene il conteggio, che accanto alla metrica è più leggibile.
   // Il denominatore è quello REGISTRATO: «nessuno dei 1 target è sano» con otto iscritti farebbe
   // dimensionare il guasto sul numero sbagliato a chi legge in reperibilità.
   const alert = bad.length && status !== 'up'
-    ? t(healthy === 0 ? 'alb.allunhealthy' : 'alb.unhealthy', {
+    ? t(healthy === 0 && !unmeasured.length ? 'alb.allunhealthy' : 'alb.unhealthy', {
         n: bad.length,
         total: registered,
         list: unhealthyList(bad),
@@ -195,11 +221,13 @@ export async function albRuntime(cfg, aws, opts = {}) {
     : undefined
   return {
     status,
-    summary: targetsSummary({ healthy, total, transitioning, registered, atteso }, t),
+    summary: targetsSummary({ healthy, total, transitioning, registered, atteso, unmeasured }, t),
+    ...(status === 'unknown' && unmeasured.length ? { reason: unmeasuredReason(unmeasured, t) } : {}),
     ...(alert ? { alert } : {}),
     // I target in transizione escono dal COLORE ma non dalla risposta: senza questo campo l'unico posto
     // dove esistono è una frase tradotta, e il prossimo che ne ha bisogno la rilegge con una regex.
     ...(transitioning > 0 ? { transitioning } : {}),
+    ...(unmeasured.length ? { unmeasured: unmeasured.length } : {}),
     registered,
     metrics:
       total === 0
