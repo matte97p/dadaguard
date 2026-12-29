@@ -1,7 +1,7 @@
 // «Chi puo' entrare» e «Chi e' entrato»: le righe che le pagine disegnano. Tutto inventato.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { azioniPerServizio, chiArriva, perAccount, personeEGruppi } from '../web/chiPuo.js'
+import { azioniPerServizio, chiArriva, perAccount, personeEGruppi, soloDegliAccount } from '../web/chiPuo.js'
 import { cercaNeiGruppi, gruppiAccessi, voceDaAprire } from '../web/vociAccessi.js'
 import { daSistemare } from '../web/accessi.js'
 
@@ -36,6 +36,19 @@ test('con Teleport vale la mappa del server, coi team e i ruoli', () => {
   assert.deepEqual(r.persone.map((p) => [p.nome, p.ruoli, p.admin]), [['dario', ['db-ro'], ['Alpha']]])
   assert.equal(r.team.length, 1)
   assert.deepEqual(personeEGruppi(), { persone: [], gruppi: [], team: [] })
+})
+
+test('con un ambiente scelto esce solo chi di sicuro non ci entra', () => {
+  const p = (nome, permessi, ruoli = []) => ({ nome, permessi, ruoli })
+  const chi = {
+    persone: [p('solo-beta', [{ account: 'Beta', accountKey: 'beta' }]), p('tutti-e-due', [{ account: 'Beta', accountKey: 'beta' }, { account: 'Alpha', accountKey: 'alpha' }]), p('non-si-sa', [{ account: 'Fuori' }]), p('teleport', [{ account: 'Beta', accountKey: 'beta' }], ['db-ro'])],
+    gruppi: [p('gruppo-beta', [{ account: 'Beta', accountKey: 'beta' }])],
+    team: [{ team: 'x' }],
+  }
+  const r = soloDegliAccount(chi, ['alpha'])
+  assert.deepEqual(r.persone.map((x) => x.nome), ['tutti-e-due', 'non-si-sa', 'teleport'])
+  assert.deepEqual([r.gruppi.length, r.team.length], [0, 1])
+  assert.equal(soloDegliAccount(chi, []), chi)
 })
 
 test('chi arriva a una risorsa: una riga per persona, col permesso che la fa entrare', () => {

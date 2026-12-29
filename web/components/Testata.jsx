@@ -35,6 +35,8 @@ export default function Testata({
   // Account scelti che non fanno un ambiente intero (dalla tendina di Servizi): nessuna pillola premuta.
   parziale = false,
   onAmbiente,
+  // La pagina non si divide per ambiente: la scelta resta in vista, spenta, e dice che i dati sono di tutti.
+  soloTutti = false,
   onCerca,
   aggiornato,
   inCorso,
@@ -79,8 +81,8 @@ export default function Testata({
         {/* Sul telefono l'ambiente e' una tendina sola: la fila di pillole costava una riga a ogni pagina. */}
         {onAmbiente && (
           <label className="ui-env-tel">
-            <Dot livello={ambienti.find((a) => a.key === ambiente)?.livello ?? peggiore(ambienti)} />
-            <select value={parziale ? ALCUNI : (ambiente ?? '')} aria-label={t('shell.ambiente')} onChange={(e) => onAmbiente(e.target.value || null)}>
+            <Dot livello={(soloTutti ? null : ambienti.find((a) => a.key === ambiente)?.livello) ?? peggiore(ambienti)} />
+            <select value={soloTutti ? '' : parziale ? ALCUNI : (ambiente ?? '')} disabled={soloTutti} title={soloTutti ? t('shell.soloTutti') : undefined} aria-label={t('shell.ambiente')} onChange={(e) => onAmbiente(e.target.value || null)}>
               <option value="">{t('shell.tuttiAmbienti')}</option>
               {parziale && (
                 <option value={ALCUNI} disabled>
@@ -111,8 +113,15 @@ export default function Testata({
             </button>
           ))}
         </nav>
-        {/* Una pillola che non cambia la pagina e' una bugia: dove l'ambiente non conta, non c'e'. */}
-        {onAmbiente && (
+        {onAmbiente && soloTutti && (
+          <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
+            <button type="button" className="ui-env" aria-pressed="true" disabled title={t('shell.soloTutti')}>
+              <Dot livello={peggiore(ambienti)} />
+              {t('shell.tuttiAmbienti')}
+            </button>
+          </div>
+        )}
+        {onAmbiente && !soloTutti && (
           <div className="ui-envs" role="group" aria-label={t('shell.ambiente')}>
             <button type="button" className="ui-env" aria-pressed={ambiente == null && !parziale} onClick={() => onAmbiente(null)}>
               <Dot livello={peggiore(ambienti)} />

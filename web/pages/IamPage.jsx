@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Attesa, NonLetto, Tabs, Verdetto } from '../ui/index.js'
 import Coda from '../components/Coda.jsx'
 import { ChiArriva, ChiHaPolicy } from '../components/Permessi.jsx'
-import { perAccount, personeEGruppi } from '../chiPuo.js'
+import { perAccount, personeEGruppi, soloDegliAccount } from '../chiPuo.js'
 import { cercaNeiGruppi } from '../vociAccessi.js'
 import { fmtAgo } from '../format.js'
 import { leggi } from './spesaKit.js'
@@ -19,7 +19,8 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [r, setR] = useState({})
-  const [query, setQuery] = useState('')
+  // La ricerca sta nell'indirizzo, come nelle altre pagine: resta dopo una ricarica e si manda come link.
+  const query = params.get('q') ?? ''
   // La voce chiesta da un link di prima (`needle`, `arn`) o di adesso (`voce`). Si tiene: una risorsa fuori dall'elenco
   // resterebbe senza riga appena se ne apre un'altra.
   const [chiesta] = useState(() => {
@@ -41,11 +42,11 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
 
   const mappa = r.mappa?.dati
   const sso = r.sso?.dati
-  const chi = useMemo(() => personeEGruppi({ mappa, sso }), [mappa, sso])
+  const chi = useMemo(() => soloDegliAccount(personeEGruppi({ mappa, sso }), accountFilter), [mappa, sso, accountFilter])
   const vista = VISTE[params.get('view')] ?? 'persone'
   const pronta = vista === 'resource' || (vista === 'policy' ? r.policies : r.mappa && r.sso)
 
-  // Un account scelto in alto vale anche qui, tranne che per le persone: una persona ne ha piu' d'uno.
+  // Un account scelto in alto vale anche qui; per le persone vedi `soloDegliAccount`.
   const passa = (k) => k == null || !accountFilter?.length || accountFilter.includes(k)
   const gruppi =
     vista === 'policy' ? gruppiPolicy(r.policies?.dati, passa, t) : vista === 'resource' ? gruppiRisorse(services.filter((s) => passa(s.account?.key)), chiesta, t) : gruppiPersone(chi, t)
@@ -74,10 +75,8 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
         ? { livello: 'warn', forte: t('nonLetto.permessi') }
         : { resto: t('iam.v.nessuno') }
 
-  const cambia = (view) => {
-    setQuery('')
-    setParams(view === 'persone' ? {} : { view }, { replace: true })
-  }
+  const cambia = (view) => setParams(view === 'persone' ? {} : { view }, { replace: true })
+  const indirizzo = ({ voce, q = query }) => setParams({ ...(vista === 'persone' ? {} : { view: vista }), ...(q ? { q } : {}), ...(voce ? { voce } : {}) }, { replace: true })
   const viste = cercaNeiGruppi(gruppi, query)
   const vuoto = query.trim() ? t('accessi.nessunRisultato') : vista === 'policy' ? t('iam.none') : vista === 'resource' ? t('iam.nothing') : senzaPortale ? t('iam.ssoNone') : t('accessi.mappa.vuoto')
 
@@ -92,7 +91,7 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
         ))}
       <div className="ac-filtri">
         <Tabs voci={['persone', 'resource', 'policy'].map((k) => ({ key: k, label: t(`iam.tab.${k}`) }))} attiva={vista} onCambia={cambia} />
-        <input type="search" className="ui-campo" placeholder={t(`iam.cerca.${vista}`)} aria-label={t(`iam.cerca.${vista}`)} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" className="ui-campo" placeholder={t(`iam.cerca.${vista}`)} aria-label={t(`iam.cerca.${vista}`)} value={query} onChange={(e) => indirizzo({ q: e.target.value, voce: params.get('voce') })} />
       </div>
       {!pronta && <Attesa />}
       {pronta && (
@@ -100,7 +99,7 @@ export default function IamPage({ services = [], accountFilter = [], t = (k) => 
           key={vista}
           gruppi={viste}
           iniziale={params.get('voce') ?? chiesta}
-          onScelta={(k) => setParams({ ...(vista === 'persone' ? {} : { view: vista }), ...(k ? { voce: k } : {}) }, { replace: true })}
+          onScelta={(voce) => indirizzo({ voce })}
           onVai={navigate}
           vuoto={errori.length && !query.trim() ? null : <p className="ui-note">{vuoto}</p>}
           t={t}

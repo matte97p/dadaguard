@@ -7,6 +7,7 @@ import {
   passaFiltri,
   opzioniTipo,
   opzioniStato,
+  opzioniTerraform,
   quanteTendine,
   linkAltrove,
   sloDi,
@@ -66,6 +67,12 @@ test('passaFiltri: senza filtri passa tutto, e ogni tendina restringe', () => {
   assert.deepEqual(nomi({ managedFilter: 'managed' }), ['api'])
   assert.deepEqual(nomi({ managedFilter: 'unmanaged' }), ['worker'])
   assert.deepEqual(nomi({ problemsOnly: true }), ['api', 'worker'])
+})
+
+test('opzioniTerraform: solo le risposte che esistono, nessuna se il dato non e\' mai stato letto', () => {
+  assert.deepEqual(opzioniTerraform([{ managed: null }, {}]), [])
+  assert.deepEqual(opzioniTerraform([{ managed: true }, {}]), ['managed'])
+  assert.deepEqual(opzioniTerraform([{ managed: false }, { managed: true }]), ['managed', 'unmanaged'])
 })
 
 test('passaFiltri: «bedrock» nella ricerca trova i modelli, che nel nome non lo dicono', () => {

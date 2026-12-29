@@ -120,6 +120,12 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **I filtri ci sono sempre e fanno quello che dicono** (29/12/2026). La scelta dell'ambiente è in ogni pagina e resta dopo
+  un ricaricamento; in «Chi è entrato» e «Mac del team», che non si dividono per ambiente, è ferma su «Tutti gli ambienti» e lo dice.
+  In «Soldi» filtrava senza farsi vedere. «Chi può entrare» ora segue l'ambiente, e chi non si sa dove
+  entra resta in elenco. Fra le tre viste di «Tempo» restano periodo, ordine e ricerca, e una ricerca fatta lì non
+  accorcia più «Servizi». Le ricerche negli «Accessi» stanno nell'indirizzo. «Terraform» compare solo se il dato c'è: senza,
+  svuotava la lista.
 - **Più comodo col telefono** (29/12/2026). «Altri N» in «Adesso» si tocca senza mirare, e in «Tempo» la riga sotto il nome
   va a capo invece di finire coi puntini. Sotto il nome di un cron ora c'è quello che ha in «Adesso» e in «Servizi»: prima
   lo stesso cron sembrava due cose diverse. «Reaper» è diventato «job di pulizia», e in «Soldi» i consumi del Marketplace

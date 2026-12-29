@@ -106,6 +106,17 @@ function accountLabels(accounts) {
   return m
 }
 
+// account id → chiave della config. Il nome del portale viene dall'organizzazione e puo' non essere quello dell'ambiente
+// in Dadaguard: per filtrare per ambiente serve la chiave. Un account fuori dalla config non ce l'ha.
+export function chiaviAccount(accounts) {
+  const m = {}
+  for (const [key, acc] of Object.entries(accounts ?? {})) {
+    const id = acc.roleArn?.match(/:(\d{12}):/)?.[1]
+    if (id) m[id] = key
+  }
+  return m
+}
+
 // Nomi account dall'organizzazione (id → nome) così i tag non mostrano numeri criptici. Best effort:
 // serve organizations:ListAccounts (l'account che ospita SSO è di norma anche l'org management).
 async function orgAccountNames(acc) {
@@ -181,6 +192,7 @@ export async function ssoAccess(accounts) {
   const labels = accountLabels(accounts)
   const orgNames = await orgAccountNames(inst.acc)
   const nameOf = (id) => orgNames[id] || labels[id] || id
+  const chiavi = chiaviAccount(accounts)
 
   const resolve = makeResolver(idstore, inst.identityStoreId)
 
@@ -223,7 +235,7 @@ export async function ssoAccess(accounts) {
               )
               for (const a of o.AccountAssignments ?? []) {
                 const p = await resolve(a.PrincipalType, a.PrincipalId)
-                assignments.push({ account: nameOf(acctId), type: (a.PrincipalType || '').toLowerCase(), name: p.name, members: p.members })
+                assignments.push({ account: nameOf(acctId), ...(chiavi[acctId] ? { accountKey: chiavi[acctId] } : {}), type: (a.PrincipalType || '').toLowerCase(), name: p.name, members: p.members })
               }
               aat = o.NextToken
             } while (aat)

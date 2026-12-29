@@ -728,7 +728,7 @@ export function demoIamAccess(needle) {
     {
       permissionSet: 'reporting-db-operator',
       actions: ['rds-db:connect'],
-      assignments: [{ account: 'Production', type: 'group', name: 'dba', members: ['db.admin'] }],
+      assignments: [{ account: 'Production', accountKey: 'prod', type: 'group', name: 'dba', members: ['db.admin'] }],
       on: ['user-db'],
     },
     {
@@ -736,7 +736,7 @@ export function demoIamAccess(needle) {
       permissionSet: 'AdministratorAccess',
       actions: ['*'],
       broad: true,
-      assignments: [{ account: 'Production', type: 'group', name: 'admins', members: ['alex', 'sam'] }],
+      assignments: [{ account: 'Production', accountKey: 'prod', type: 'group', name: 'admins', members: ['alex', 'sam'] }],
       on: ['user-db', 'events-stream', 'public-assets', 'web', 'checkout-api'],
     },
   ]
@@ -751,21 +751,21 @@ export function demoSsoAccess() {
       {
         name: 'AdministratorAccess',
         assignments: [
-          { account: 'Production', type: 'group', name: 'platform-admins', members: ['sam.bianchi', 'alice.rossi'] },
-          { account: 'Staging', type: 'group', name: 'platform-admins', members: ['sam.bianchi', 'alice.rossi'] },
+          { account: 'Production', accountKey: 'prod', type: 'group', name: 'platform-admins', members: ['sam.bianchi', 'alice.rossi'] },
+          { account: 'Staging', accountKey: 'staging', type: 'group', name: 'platform-admins', members: ['sam.bianchi', 'alice.rossi'] },
         ],
       },
       {
         name: 'BillingView',
-        assignments: [{ account: 'Production', type: 'group', name: 'finance', members: ['carla.bianchi'] }],
+        assignments: [{ account: 'Production', accountKey: 'prod', type: 'group', name: 'finance', members: ['carla.bianchi'] }],
       },
       {
         name: 'ReadOnly',
         assignments: [
-          { account: 'Production', type: 'group', name: 'engineering', members: ['dev.uno', 'dev.due'] },
-          { account: 'Staging', type: 'group', name: 'engineering', members: ['dev.uno', 'dev.due'] },
-          { account: 'Staging', type: 'group', name: 'interns', members: [] },
-          { account: 'Production', type: 'user', name: 'revisore-esterno' },
+          { account: 'Production', accountKey: 'prod', type: 'group', name: 'engineering', members: ['dev.uno', 'dev.due'] },
+          { account: 'Staging', accountKey: 'staging', type: 'group', name: 'engineering', members: ['dev.uno', 'dev.due'] },
+          { account: 'Staging', accountKey: 'staging', type: 'group', name: 'interns', members: [] },
+          { account: 'Production', accountKey: 'prod', type: 'user', name: 'revisore-esterno' },
         ],
       },
     ],
@@ -900,6 +900,7 @@ export function demoBudgets() {
         service: 'Amazon Bedrock',
         region: 'eu-central-1',
         account: 'Production',
+        accountKey: 'prod',
         usageType: 'EUC1-InputTokenCount',
         impact: 412.5,
         expected: 180.2,
@@ -914,6 +915,7 @@ export function demoBudgets() {
         service: 'AWS Lambda',
         region: 'eu-central-1',
         account: 'Staging',
+        accountKey: 'staging',
         usageType: 'EUC1-Lambda-GB-Second',
         impact: 18.4,
         expected: 4.1,
@@ -2053,8 +2055,8 @@ export function demoMappaAccessi() {
       ssoUtente: 'alex',
       gruppiSso: ['developers'],
       permessi: [
-        { account: 'Staging', permissionSet: 'dev-logs-readonly', via: 'developers' },
-        { account: 'Production', permissionSet: 'dev-logs-readonly', via: 'developers' },
+        { account: 'Staging', accountKey: 'staging', permissionSet: 'dev-logs-readonly', via: 'developers' },
+        { account: 'Production', accountKey: 'prod', permissionSet: 'dev-logs-readonly', via: 'developers' },
       ],
     },
     {
@@ -2080,7 +2082,7 @@ export function demoMappaAccessi() {
       teamsSenzaRuoli: [],
       ssoUtente: 'rin',
       gruppiSso: ['data'],
-      permessi: [{ account: 'Production', permissionSet: 'data-readonly', via: 'data' }],
+      permessi: [{ account: 'Production', accountKey: 'prod', permissionSet: 'data-readonly', via: 'data' }],
       soloSso: true,
     },
   ]
@@ -2096,8 +2098,8 @@ export function demoMappaAccessi() {
       soloRepo: r.length === 0,
     })),
     gruppiSso: [
-      { gruppo: 'developers', membri: ['alex'], permessi: [{ account: 'Staging', permissionSet: 'dev-logs-readonly' }, { account: 'Production', permissionSet: 'dev-logs-readonly' }] },
-      { gruppo: 'data', membri: ['rin'], permessi: [{ account: 'Production', permissionSet: 'data-readonly' }] },
+      { gruppo: 'developers', membri: ['alex'], permessi: [{ account: 'Staging', accountKey: 'staging', permissionSet: 'dev-logs-readonly' }, { account: 'Production', accountKey: 'prod', permissionSet: 'dev-logs-readonly' }] },
+      { gruppo: 'data', membri: ['rin'], permessi: [{ account: 'Production', accountKey: 'prod', permissionSet: 'data-readonly' }] },
     ],
     fonti: {
       teleport: { ok: true, persone: 2 },
