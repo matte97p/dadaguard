@@ -19,7 +19,7 @@
 
 <p align="center">
   <img src="assets/demo.gif" alt="Dadaguard in azione: l'elenco delle cose rotte, il pannello che dice cosa fare, e un servizio che risponde 200 ma non è coerente" width="700"><br>
-  <sub>I primi 30 secondi · <a href="assets/demo.mp4">▶ tour completo (74s)</a> · girato con <a href="https://github.com/matte97p/demowright">demowright</a> da <a href="demowright.story.js">uno script che vive qui</a>: cambia la UI, si ri-registra</sub>
+  <sub>I primi 30 secondi · <a href="assets/demo.mp4">▶ tour completo (66s)</a> · girato con <a href="https://github.com/matte97p/demowright">demowright</a> da <a href="demowright.story.js">uno script che vive qui</a>: cambia la UI, si ri-registra</sub>
 </p>
 
 **Provalo in 10 secondi, senza AWS** — immagine pubblica, dati finti, zero config:
