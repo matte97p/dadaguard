@@ -18,15 +18,13 @@ import { unisciConti, tabellaServizi } from '../shared/spesaSerie.js'
 import { statoRilascio } from '../shared/rilascio.js'
 import { haSchedule } from './topoGraph.js'
 import { fraseAllarme } from './allarmi.js'
+import { anomaliaPassata } from './tetti.js'
 
 const FAILED = new Set(['FAILED', 'FAULT', 'TIMED_OUT'])
 
 // Sopra questa cifra un'anomalia di costo non è una curiosità. Sotto, resta in elenco come `info`:
 // dirla piano è diverso dal non dirla.
 const ANOMALY_LOUD = 50
-
-// Un'anomalia di costo piu' vecchia di cosi' e' storia: la pagina Spesa la tiene, «Da sistemare» no.
-const ANOMALY_OLD_MS = 7 * 24 * 3_600_000
 
 // Ordine dei livelli: è l'ordine in cui si legge la pagina. `fixed` = fallito, ma una versione nuova
 // e' arrivata dopo il fallimento (shared/rilascio.js): resta in elenco finche' un giro non la prova.
@@ -69,9 +67,9 @@ function serviceSignals(services = [], t, nameOf) {
       kind: 'service',
       title: nameOf(s),
       detail: rilasciato ? [dettaglio, t('now.rilasciato'), cause.nextRunLabel].filter(Boolean).join(' · ') : dettaglio,
-      // Stato in corso: "quanto fa" non si applica, e inventarlo sarebbe peggio. Per un job rilasciato
-      // invece c'e' una data vera, quella del rilascio.
-      when: rilasciato ? cause.rilasciatoAt : null,
+      // Stato in corso: "quanto fa" non si applica, e inventarlo sarebbe peggio. Un job invece ha una data
+      // vera: quella del rilascio, o della corsa fallita.
+      when: rilasciato ? cause.rilasciatoAt : s.overall === 'down' && Number.isFinite(cause?.fallitaAt) ? cause.fallitaAt : null,
       to: '/servizi',
       accountKey: s.account?.key ?? null,
       accountLabel: s.account?.label ?? null,
@@ -226,8 +224,7 @@ function budgetSignals(budgets, { now }, t) {
   for (const a of budgets?.anomalies ?? []) {
     // Già marcata come attesa da qualcuno, o finita da piu' di una settimana: resta in elenco (è
     // successa) ma smette di allarmare. Senza date si tiene il livello: non si sa che e' vecchia.
-    const finita = ms(a.end ?? a.start)
-    const vecchia = finita != null && now - finita > ANOMALY_OLD_MS
+    const vecchia = anomaliaPassata(a, now)
     out.push({
       id: `anom:${a.id}`,
       level: a.feedback === 'YES' || vecchia ? 'info' : (a.impact ?? 0) >= ANOMALY_LOUD ? 'warn' : 'info',

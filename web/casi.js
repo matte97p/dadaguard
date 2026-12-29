@@ -149,7 +149,7 @@ export function vociDi(caso, servizio = caso?.servizio ?? null) {
     const colpevole = servizio.cause
     const guasti = controlliDi(servizio).filter((c) => c.livello === 'crit' || c.livello === 'warn')
     guasti.sort((a, b) => Number(b.chiave === colpevole) - Number(a.chiave === colpevole) || rangoLivello(a.livello) - rangoLivello(b.livello))
-    for (const c of guasti) metti({ frase: fraseControllo(c.chiave, c.livello, { schedulato, tipo: servizio.type }), livello: c.livello, testo: c.testo ?? null, full: null, when: null, kind: 'service', to: null })
+    for (const c of guasti) metti({ frase: fraseControllo(c.chiave, c.livello, { schedulato, tipo: servizio.type }), livello: c.livello, testo: c.testo ?? null, full: null, when: c.check?.fallitaAt ?? null, kind: 'service', to: null })
     if (!guasti.length && segnale) metti({ frase: scegli(null, segnale.livello), livello: segnale.livello, testo: segnale.detail ?? null, full: null, when: null, kind: 'service', to: null })
   }
   return [...voci.values()].sort((a, b) => rangoLivello(a.livello) - rangoLivello(b.livello))
