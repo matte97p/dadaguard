@@ -96,10 +96,11 @@ export function declaredFailures(events) {
 // incidente di chi l'ha stampato, il livello ERROR e' il giudizio del job sulla sua corsa.
 //
 // Una corsa ancora VIVA (`inCorso`) non ha un esito: un errore gia' scritto puo' essere un tentativo che il job
-// sta rifacendo. Chiamarla fallita accendeva il rosso su un backup che stava finendo bene.
+// sta rifacendo. Chiamarla fallita accendeva il rosso su un backup che stava finendo bene. Non e' neanche
+// riuscita: si dice «sta girando».
 export function classifyEcsRun({ ran, failed, registrato, dichiarato = false, inCorso = false }) {
   if (!ran) return 'missed'
-  if (inCorso && !registrato) return failed ? 'running' : 'ok'
+  if (inCorso && !registrato) return 'running'
   if (registrato === 'ko') return 'failed'
   if (registrato === 'ok') return dichiarato ? 'failed' : 'ok'
   return failed ? 'failed' : 'ok'
@@ -252,8 +253,11 @@ export async function ecsScheduledRuntime(cfg, aws, opts = {}) {
   // Durata e codice d'uscita dell'ultima run (RunTask non ha un p95 come le Lambda): dai task fermati.
   // Best-effort: se manca il permesso (ecs:ListTasks/DescribeTasks) o non c'è storico → niente.
   const fermati = ran ? await ecsScheduledStopped(cfg, aws) : null
+  // «Sta ancora girando?» si chiede a ECS solo se serve, e una volta sola per check.
+  let viva
+  const staGirando = () => (viva ??= corsaViva(ecs, cfg, stream))
   const registrato = ran
-    ? await esitoRegistrato({ cfg, aws, logGroup, corsa: { stream, startedAt, endedAt: at }, tasks: fermati?.tasks, nome: opts.nome })
+    ? await esitoRegistrato({ cfg, aws, logGroup, corsa: { stream, startedAt, endedAt: at }, tasks: fermati?.tasks, nome: opts.nome, staGirando })
     : undefined
   // Uscita 0 ma righe di guasto nel log: si guarda se fra quelle c'e' un errore dichiarato dal job, che
   // l'uscita non cancella (vedi classifyEcsRun). Una chiamata in piu', solo in questo caso.
@@ -266,7 +270,7 @@ export async function ecsScheduledRuntime(cfg, aws, opts = {}) {
         )
       : false
   // Un errore nel log senza un esito registrato: prima di dire «fallita» si guarda se sta ancora girando.
-  const inCorso = failed && !registrato && stream ? await corsaViva(ecs, cfg, stream) : false
+  const inCorso = !registrato && stream && (failed || viva) ? await staGirando() : false
   const outcome = classifyEcsRun({ ran, failed, registrato, dichiarato, inCorso })
 
   const now = Date.now()
@@ -288,7 +292,7 @@ export async function ecsScheduledRuntime(cfg, aws, opts = {}) {
       : t('ecssched.down', { window: fmtDur(windowMin, t), sched: fmtDur(schedMin, t) })
     return { status: 'down', summary, ...base }
   }
-  if (outcome === 'running') return { status: 'up', summary: t('ecssched.running'), ...base }
+  if (outcome === 'running') return { status: 'up', summary: t(failed ? 'ecssched.running' : 'ecssched.alive'), ...base }
   if (outcome === 'failed') {
     // Una revision registrata dopo la corsa fallita, o un segreto che il job legge riscritto dopo, = la
     // correzione e' gia' rilasciata e aspetta il giro dopo. Lo stato resta `down` (il lavoro non e' stato
@@ -327,7 +331,11 @@ async function ecsScheduledStopped(cfg, aws) {
 // memoria da chi l'ha letto mentre c'era (server/esitiEcs.js), il battito sulla metrica di successo del
 // cron se i suoi allarmi lo dichiarano (server/battitoCron.js). Il battito si cerca per nome del cron
 // (`nome`), la stessa regola con cui la home piega gli allarmi nella riga del cron. Non lancia.
-export async function esitoRegistrato({ cfg, aws, logGroup, corsa, tasks, nome, ora = Date.now() }) {
+//
+// Il battito che manca e' una deduzione: dice «a quest'ora doveva aver finito». Una corsa piu' lunga del
+// solito e' ancora viva, e prima di chiamarla fallita si chiede a ECS (`staGirando`). Resta fallita solo
+// se qualcuno ha registrato il fallimento.
+export async function esitoRegistrato({ cfg, aws, logGroup, corsa, tasks, nome, staGirando, ora = Date.now() }) {
   const { stream, startedAt } = corsa ?? {}
   if (!stream) return undefined
   const id = taskIdDaStream(stream)
@@ -344,8 +352,11 @@ export async function esitoRegistrato({ cfg, aws, logGroup, corsa, tasks, nome, 
   )
   const battito = battiti.get(nome)
   if (!battito) return undefined
-  return esitiDaBattito([{ stream, startedAt, endedAt: corsa.endedAt }], battito, {
-    ora,
-    cadenzaMs: (cfg?.scheduleMinutes ?? 0) * 60_000,
-  }).get(stream)
+  const esito = (running) =>
+    esitiDaBattito([{ stream, startedAt, endedAt: corsa.endedAt, running }], battito, {
+      ora,
+      cadenzaMs: (cfg?.scheduleMinutes ?? 0) * 60_000,
+    }).get(stream)
+  const dedotto = esito(false)
+  return dedotto === 'ko' && (await staGirando?.()) ? esito(true) : dedotto
 }

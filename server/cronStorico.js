@@ -42,6 +42,7 @@
 // Il vincolo vero degli stream non e' il prezzo, e' la quota (25 richieste al secondo per account, 5 per
 // `FilterLogEvents`): per questo si leggono quattro cron alla volta e c'e' il tetto di scansioni.
 import { CloudWatchClient, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch'
+import { ECSClient } from '@aws-sdk/client-ecs'
 import { CloudWatchLogsClient, DescribeLogStreamsCommand, DescribeLogGroupsCommand } from '@aws-sdk/client-cloudwatch-logs'
 import { LambdaClient, ListFunctionsCommand } from '@aws-sdk/client-lambda'
 import { clientOpts, cleanAwsReason } from './runtime/awsClient.js'
@@ -49,6 +50,7 @@ import { listCrons } from './crons.js'
 import { anyFailure, esitiEcs, leggiTaskDef, runsFromStreams } from './runs.js'
 import { esitiDaBattito, leggiBattiti } from './battitoCron.js'
 import { awslogsFromTaskDef } from './logs.js'
+import { corsaViva } from './runtime/ecsScheduled.js'
 import { espandiCron, cadenzaRate, safeTz, zoneFields } from './util/nextrun.js'
 import { griglia, quantile, riassunto } from '../shared/tempiSerie.js'
 import { quantilePesato } from '../shared/cronSerie.js'
@@ -430,6 +432,11 @@ export async function conEsito(logs, logGroup, corse, ora = Date.now(), { cerca 
       out.push({ ...r, esito: noti.get(r.stream), fonteEsito: 'battito' })
       continue
     }
+    // Ancora in corso: nessun esito, e niente da leggere nel log finche' non finisce.
+    if (r.running) {
+      out.push(r)
+      continue
+    }
     if (esitiCorse.has(k)) {
       out.push({ ...r, esito: esitiCorse.get(k) })
       continue
@@ -454,14 +461,30 @@ export async function conEsito(logs, logGroup, corse, ora = Date.now(), { cerca 
   return out
 }
 
+// L'esito dell'ultima corsa e' ancora aperto? Una riuscita dichiarata, un esito ECS o un log gia' letto a
+// corsa finita lo chiudono; un «fallita» dal battito no, perche' puo' essere solo un ritardo.
+const daChiedere = (k, daBattito) => daBattito !== 'ok' && !esitiEcs.has(k) && (daBattito === 'ko' || !esitiCorse.has(k))
+
 async function rigaDaLog(cron, aws, g, ora, battito = null) {
   const { td } = await leggiTaskDef(aws, cron.taskDefinition)
   const { logGroup, streamPrefix, container } = awslogsFromTaskDef(td, cron.container)
   if (!logGroup) return rigaIllegibile(cron, g, 'senza log group')
   const logs = new CloudWatchLogsClient(clientOpts(aws))
   const [letti, retention] = await Promise.all([streamDelJob(logs, logGroup, { da: g.inizio }), retentionGiorni(logs, aws, logGroup).catch(() => null)])
-  const lette = runsFromStreams(letti.streams, { streamPrefix, container, since: g.inizio })
-  const noti = battito ? esitiDaBattito(lette, battito, { ora, cadenzaMs: (cron.scheduleMinutes ?? 0) * MIN }) : null
+  let lette = runsFromStreams(letti.streams, { streamPrefix, container, since: g.inizio })
+  const daBattito = () => (battito ? esitiDaBattito(lette, battito, { ora, cadenzaMs: (cron.scheduleMinutes ?? 0) * MIN }) : null)
+  let noti = daBattito()
+  // Lo stream non dice se la corsa e' finita, e una piu' lunga del solito sembrava fallita (nessun successo
+  // ancora) o riuscita (nessuna riga d'errore ancora). Si chiede a ECS solo per l'ultima, e solo finche' il
+  // suo esito non e' certo.
+  const ultima = lette[0]
+  if (ultima?.stream && daChiedere(`${logGroup}|${ultima.stream}`, noti?.get(ultima.stream))) {
+    const viva = await corsaViva(new ECSClient(clientOpts(aws)), { cluster: cron.cluster ?? undefined, taskDefinition: cron.taskDefinition }, ultima.stream)
+    if (viva) {
+      lette = [{ ...ultima, running: true, endedAt: null }, ...lette.slice(1)]
+      noti = daBattito()
+    }
+  }
   const corse = await conEsito(logs, logGroup, lette, ora, { noti })
   const daRetention = retention ? ora - retention * GIORNO : null
   const copertoDa = Math.max(letti.copertoDa ?? -Infinity, daRetention ?? -Infinity)
