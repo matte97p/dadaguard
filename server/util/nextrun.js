@@ -114,25 +114,24 @@ export function zoneFields(date, tz) {
 }
 
 // Fuso non valido (typo, zona sconosciuta) → si valuta in UTC invece di esplodere.
+// Creare un formato di Intl costa, e i fusi di una flotta sono due o tre: la risposta si ricorda.
+const fusi = new Map()
 export function safeTz(tz) {
   if (!tz) return null
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz })
-    return tz
-  } catch {
-    return null
+  if (!fusi.has(tz)) {
+    let buono = tz
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    } catch {
+      buono = null
+    }
+    fusi.set(tz, buono)
   }
+  return fusi.get(tz)
 }
 
-function matches(date, c, tz) {
-  const f = zoneFields(date, tz)
-  if (!c.minute.has(f.minute)) return false
-  return oraOk(f, c)
-}
-
-// Tutti i campi tranne il minuto: dice se in quell'ORA locale lo schedule puo' scattare.
-function oraOk(f, c) {
-  if (!c.hour.has(f.hour)) return false
+// Il giorno locale e' uno di quelli dello schedule?
+function giornoOk(f, c) {
   if (!c.month.has(f.month)) return false
   if (!c.year.has(f.year)) return false
   const domOk = c.dom.has(f.day)
@@ -143,33 +142,67 @@ function oraOk(f, c) {
   return domOk || dowOk
 }
 
-// Prossimo istante di fire (ms) dopo `fromMs`, o null se non calcolabile entro ~366 giorni.
-// `tz` = ScheduleExpressionTimezone dello schedule (assente → UTC, come le EventBridge Rules).
-export function nextRun(expr, fromMs, tz = null) {
+const MIN = 60_000
+const ORA = 60 * MIN
+const ANNO = 366 * 24 * ORA
+const minutiDi = (c) => [...c.minute].sort((x, y) => x - y)
+
+// Gli scatti dentro l'ora UTC che comincia in `h`, in ordine. In un'ora UTC i minuti locali sono di una o due
+// ore locali (due solo nei fusi a mezz'ora, India o Nepal): `f` e' l'orologio locale all'inizio dell'ora, e se
+// l'ora UTC ne attraversa un'altra si legge anche quella.
+function scattiNellOra(h, f, c, z, minuti) {
+  const fuori = []
+  const confine = f.minute ? h + (60 - f.minute) * MIN : h + ORA
+  const pezzo = (campi, da, a, base) => {
+    if (!c.hour.has(campi.hour) || !giornoOk(campi, c)) return
+    for (const m of minuti) {
+      const t = base + m * MIN
+      if (t >= da && t < a) fuori.push(t)
+    }
+  }
+  pezzo(f, h, confine, h - f.minute * MIN)
+  if (f.minute) {
+    const dopo = zoneFields(new Date(confine), z)
+    pezzo(dopo, confine, h + ORA, confine - dopo.minute * MIN)
+  }
+  return fuori
+}
+
+// Il primo scatto da `da` in avanti (`verso` 1) o all'indietro (-1), entro un anno.
+//
+// ⚠️ Mai un minuto alla volta. Ogni passo legge l'orologio locale da Intl, e uno schedule mensile ne chiedeva
+// decine di migliaia: su una flotta con qualche centinaio di cron, la rilettura dello stato teneva fermo il
+// server per secondi, e chi apriva una pagina in quel momento aspettava. Si va per ore, e un giorno in cui lo
+// schedule non puo' scattare si salta quasi intero. «Quasi»: il giorno in cui torna l'ora legale dura 23 ore, e
+// un salto fino a mezzanotte esatta potrebbe finire oltre.
+function cerca(expr, da, verso, tz) {
   const c = parseCron(expr)
   if (!c) return null
   const z = safeTz(tz)
-  let t = Math.floor(fromMs / 60000) * 60000 + 60000 // prossimo minuto pieno
-  const horizon = t + 366 * 24 * 60 * 60000
-  for (; t <= horizon; t += 60000) {
-    if (matches(new Date(t), c, z)) return t
+  const minuti = minutiDi(c)
+  const fine = da + verso * ANNO
+  let h = Math.floor(da / ORA) * ORA
+  while (verso > 0 ? h <= fine : h + ORA > fine) {
+    const f = zoneFields(new Date(h), z)
+    const scatti = scattiNellOra(h, f, c, z, minuti).filter((t) => (verso > 0 ? t >= da && t <= fine : t <= da && t >= fine))
+    if (scatti.length) return verso > 0 ? scatti[0] : scatti.at(-1)
+    const salto = giornoOk(f, c) ? 1 : Math.max(1, verso > 0 ? 22 - f.hour : f.hour - 1)
+    h += verso * salto * ORA
   }
   return null
+}
+
+// Prossimo istante di fire (ms) dopo `fromMs`, o null se non calcolabile entro ~366 giorni.
+// `tz` = ScheduleExpressionTimezone dello schedule (assente → UTC, come le EventBridge Rules).
+export function nextRun(expr, fromMs, tz = null) {
+  return cerca(expr, Math.floor(fromMs / MIN) * MIN + MIN, 1, tz)
 }
 
 // Fire PRECEDENTE (ms) a `fromMs`, o null. Serve al dead man's switch: "quando avrebbe dovuto
 // girare l'ultima volta?" è l'unica domanda che rende il controllo corretto per i cron che NON
 // hanno cadenza costante (lun-ven, giorni del mese, mesi).
 export function prevRun(expr, fromMs, tz = null) {
-  const c = parseCron(expr)
-  if (!c) return null
-  const z = safeTz(tz)
-  let t = Math.floor(fromMs / 60000) * 60000 // minuto pieno corrente
-  const horizon = t - 366 * 24 * 60 * 60000
-  for (; t >= horizon; t -= 60000) {
-    if (matches(new Date(t), c, z)) return t
-  }
-  return null
+  return cerca(expr, Math.floor(fromMs / MIN) * MIN, -1, tz)
 }
 
 const GRACE_MIN = 10 // pubblicazione metriche CloudWatch (~1-3 min) + durata della run
@@ -200,30 +233,15 @@ export function missedWindow(expr, nowMs, tz = null, graceMin = GRACE_MIN) {
 // (server/cronStorico.js) per contare le corse attese, cioe' quelle che mancano. `null` se l'espressione
 // non si espande (rate, L/W/#): chi chiama lascia il conto vuoto, non a zero.
 //
-// Si scorre per ORE e non per minuti: trenta giorni sono 720 ore contro 43.200 minuti, e per uno
-// schedule col fuso ogni passo costa una lettura di Intl. In un'ora UTC i minuti locali sono di una o
-// due ore locali (due solo nei fusi a mezz'ora, India o Nepal): si guarda l'ora locale all'inizio e,
-// se l'ora UTC ne attraversa un'altra, anche quella.
+// Si scorre per ORE e non per minuti, come in `cerca`.
 export function espandiCron(expr, da, a, tz = null) {
   const c = parseCron(expr)
   if (!c || !(a > da)) return null
   const z = safeTz(tz)
-  const minuti = [...c.minute].sort((x, y) => x - y)
+  const minuti = minutiDi(c)
   const fuori = []
-  for (let h = Math.floor(da / 3_600_000) * 3_600_000; h < a; h += 3_600_000) {
-    const f = zoneFields(new Date(h), z)
-    const pezzi = [{ base: h - f.minute * 60_000, f }]
-    if (f.minute) {
-      const dopo = h + (60 - f.minute) * 60_000
-      pezzi.push({ base: dopo, f: zoneFields(new Date(dopo), z) })
-    }
-    for (const p of pezzi) {
-      if (!oraOk(p.f, c)) continue
-      for (const m of minuti) {
-        const t = p.base + m * 60_000
-        if (t >= h && t < h + 3_600_000 && t >= da && t < a) fuori.push(t)
-      }
-    }
+  for (let h = Math.floor(da / ORA) * ORA; h < a; h += ORA) {
+    for (const t of scattiNellOra(h, zoneFields(new Date(h), z), c, z, minuti)) if (t >= da && t < a) fuori.push(t)
   }
   return fuori
 }
