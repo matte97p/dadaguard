@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Attesa, Verdetto } from '../ui/index.js'
 import Coda from '../components/Coda.jsx'
 import { nomeServizioAws, vociRecupero } from '../recupero.js'
-import { anomalieAperte, cimaTetti, tettiNonLetti, vociTetti } from '../tetti.js'
+import { anomaliaPassata, anomalieAperte, cimaTetti, nomeConsumo, tettiNonLetti, vociTetti } from '../tetti.js'
 import { voceTetto } from '../vociTetti.js'
 import { useVoce } from '../useVoce.js'
 import { comandoAws } from '../../shared/accessoAws.js'
@@ -95,20 +95,34 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
     comando: comando(v),
     elenchi: elenchi(v),
   }))
-  const anomalie = anomalieAperte(fonti.budgets).map((a) => ({
-    key: `anomalia:${a.id}`,
-    livello: 'warn',
-    etichetta: t('soldi.anomalia'),
-    icona: 'anomaly',
-    nome: nomeServizioAws(a.service ?? t('now.anomaly')),
-    sotto: [a.account, a.region].filter(Boolean).join(' · '),
-    cifra: `+${usd(a.impact)}`,
-    cifraSotto: t('soldi.sulPrevisto'),
-    cosa: t('soldi.anomaliaCosa', { v: usd(a.actual), atteso: usd(a.expected) }),
-    perche: a.usageType,
-    fare: t('soldi.fare.anomalia'),
-    link: a.service ? { label: t('soldi.vaiSpesa'), to: `/spesa?voce=${encodeURIComponent(`servizio:${a.service}`)}` } : null,
-  }))
+  // I giorni in UTC, come li conta la fattura.
+  const giorno = (d) => new Date(d).toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const periodo = (a) => {
+    if (!a.start) return null
+    if (!a.end) return t('soldi.dal', { da: giorno(a.start) })
+    return giorno(a.start) === giorno(a.end) ? giorno(a.start) : `${giorno(a.start)} - ${giorno(a.end)}`
+  }
+  const voceAnomalia = (a) => {
+    const passata = anomaliaPassata(a)
+    return {
+      key: `anomalia:${a.id}`,
+      livello: passata ? 'off' : 'warn',
+      etichetta: t(passata ? 'soldi.anomaliaFinita' : 'soldi.anomalia'),
+      icona: 'anomaly',
+      nome: nomeServizioAws(a.service ?? t('now.anomaly')),
+      sotto: [a.account, nomeConsumo(a.usageType), periodo(a)].filter(Boolean).join(' · '),
+      dove: [a.account, a.region, periodo(a)].filter(Boolean).join(' · '),
+      cifra: `+${usd(a.impact)}`,
+      cifraSotto: t('soldi.sulPrevisto'),
+      cosa: t('soldi.anomaliaCosa', { v: usd(a.actual), atteso: usd(a.expected) }),
+      perche: a.usageType ? t('soldi.anomaliaTipo', { tipo: a.usageType }) : null,
+      fare: t(passata ? 'soldi.fare.anomaliaFinita' : 'soldi.fare.anomalia'),
+      link: a.service ? { label: t('soldi.vaiSpesa'), to: `/spesa?voce=${encodeURIComponent(`servizio:${a.service}`)}` } : null,
+    }
+  }
+  const tutteAnomalie = anomalieAperte(fonti.budgets, accountLabels)
+  const anomalie = tutteAnomalie.filter((a) => !anomaliaPassata(a)).map(voceAnomalia)
+  const passate = tutteAnomalie.filter((a) => anomaliaPassata(a)).map(voceAnomalia)
   const cima = cimaTetti(tetti)
   const vicini = tetti.map((x) => voceTetto(x, { t, lang, massimo: cima }))
   const gruppi = [
@@ -117,6 +131,7 @@ export default function SoldiPage({ accountLabels, concessa = () => true, t = (k
     { key: 'vicini', titolo: t('soldi.g.tetti'), sotto: t('soldi.g.viciniSotto'), voci: vicini },
     { key: 'verificare', titolo: t('soldi.g.verificare'), sotto: t('soldi.g.verificareSotto'), voci: ferme(rec.daVerificare, 'info', 'waste.level.check', 'soldi.fare.verifica') },
     { key: 'riserve', titolo: t('soldi.g.riserve'), sotto: t('soldi.g.riserveSotto'), voci: ferme(rec.riserve, 'off', 'waste.level.standby', 'soldi.fare.riserva') },
+    { key: 'passate', titolo: t('soldi.g.passate'), sotto: t('soldi.g.passateSotto'), voci: passate, quante: 3 },
   ]
   const nFuori = anomalie.length + vicini.length
 
