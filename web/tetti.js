@@ -71,13 +71,18 @@ export function vociTetti({ budgets = null, quote = null, freetier = null, accou
   ].sort((a, b) => GRUPPI_TETTI.indexOf(a.gruppo) - GRUPPI_TETTI.indexOf(b.gruppo) || (b.livello === 'crit') - (a.livello === 'crit') || misura(b).pct - misura(a).pct || a.nome.localeCompare(b.nome))
 }
 
+// I servizi di un account che non hanno risposto, uno per motivo: «lambda, ec2: accesso negato».
+const quoteMancanti = (a) => [...Map.groupBy(a.nonLette, (x) => x.error)].map(([motivo, righe]) => `${righe.map((x) => x.service).join(', ')}: ${motivo}`).join('; ')
+
 // Le letture andate storte dentro a una risposta arrivata bene: un account negato non deve sembrare un account a posto.
 export function tettiNonLetti({ budgets = null, quote = null, freetier = null, accountLabels = null } = {}) {
-  const vede = (a) => a?.error && (!accountLabels || accountLabels.has(a.label))
+  const visibile = (a) => a && (!accountLabels || accountLabels.has(a.label))
+  const vede = (a) => a?.error && visibile(a)
   return [
     ...(budgets?.error ? [{ cosa: 'budgets', errore: budgets.error }] : []),
     ...Object.values(budgets?.accounts ?? {}).filter(vede).map((a) => ({ cosa: 'budgets', conto: a.label, errore: a.error })),
     ...(quote?.accounts ?? []).filter(vede).map((a) => ({ cosa: 'quote', conto: a.label, errore: a.error })),
+    ...(quote?.accounts ?? []).filter((a) => !a?.error && a?.nonLette?.length && visibile(a)).map((a) => ({ cosa: 'quote', conto: a.label, errore: quoteMancanti(a) })),
     ...(freetier?.error ? [{ cosa: 'freetier', errore: freetier.error }] : []),
   ]
 }

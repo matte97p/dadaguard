@@ -875,7 +875,7 @@ const conErrore = (righe) => Object.values(righe ?? {}).some((a) => a?.error)
 const QUARTO_DORA = 15 * 60_000
 const wasteMemo = riassuntiMemo(QUARTO_DORA, 'sprechi', conErrore)
 const efficienzaMemo = riassuntiMemo(QUARTO_DORA, 'efficienza', (v) => conErrore(v?.accounts))
-const quoteMemo = riassuntiMemo(QUARTO_DORA, 'quote', (v) => conErrore(v?.accounts))
+const quoteMemo = riassuntiMemo(QUARTO_DORA, 'quote', (v) => conErrore(v?.accounts) || (v?.accounts ?? []).some((a) => a.nonLette?.length))
 const freeTierMemo = riassuntiMemo(QUARTO_DORA, 'free tier')
 const sicurezzaMemo = riassuntiMemo(5 * 60_000, 'sicurezza', (v) => v?.unread?.length > 0)
 const policyMemo = riassuntiMemo(10 * 60_000, 'policy IAM', (v) => conErrore(v?.accounts))

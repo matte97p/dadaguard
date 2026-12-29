@@ -66,7 +66,12 @@ async function quotasForCode(sq, cw, code) {
   return out
 }
 
-// Ritorna { accounts: [{ account, label, color, quotas: [...] , error? }] }.
+// Un servizio che in quella region non ha quote non e' una lettura andata male: AWS risponde che non esiste.
+const senzaQuote = (err) => err?.name === 'NoSuchResourceException'
+
+// Ritorna { accounts: [{ account, label, color, quotas: [...], nonLette?: [{ service, error }], error? }] }.
+// `nonLette` sono i servizi che non hanno risposto: senza, un permesso mancante sembrerebbe «nessuna quota vicina».
+// Se non ne ha risposto nessuno, l'account intero non e' letto e vale `error`, come per gli altri riassunti.
 export async function nearLimitQuotas(accounts, t = (k) => k) {
   const out = await Promise.all(
     Object.entries(accounts).map(async ([key, a]) => {
@@ -75,9 +80,23 @@ export async function nearLimitQuotas(accounts, t = (k) => k) {
       try {
         const sq = new ServiceQuotasClient(clientOpts(aws))
         const cw = new CloudWatchClient(clientOpts(aws))
-        const lists = await Promise.all(SERVICE_CODES.map((c) => quotasForCode(sq, cw, c).catch(() => [])))
+        const nonLette = []
+        let primo = null
+        const lists = await Promise.all(
+          SERVICE_CODES.map((c) =>
+            quotasForCode(sq, cw, c).catch((err) => {
+              if (senzaQuote(err)) return []
+              primo ??= err
+              nonLette.push({ service: c, error: cleanAwsReason(err, t) })
+              return []
+            }),
+          ),
+        )
+        if (nonLette.length === SERVICE_CODES.length) throw primo
         const quotas = lists.flat().sort((x, y) => y.pct - x.pct)
-        return { account: key, label: a.label ?? key, color: a.color ?? null, quotas }
+        // Nell'ordine in cui si chiedono, non in quello in cui hanno fallito: due giri uguali danno la stessa riga.
+        nonLette.sort((x, y) => SERVICE_CODES.indexOf(x.service) - SERVICE_CODES.indexOf(y.service))
+        return { account: key, label: a.label ?? key, color: a.color ?? null, quotas, ...(nonLette.length && { nonLette }) }
       } catch (err) {
         return { account: key, label: a.label ?? key, color: a.color ?? null, error: cleanAwsReason(err, t) }
       }

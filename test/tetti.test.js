@@ -45,6 +45,12 @@ test('tetti: un account negato si dice, e non sembra un account a posto', () => 
   assert.deepEqual(tettiNonLetti({ budgets, accountLabels: new Set(['Alpha']) }), [])
 })
 
+test('tetti: i servizi di quote non letti si dicono, uno per motivo, e col filtro degli account', () => {
+  const parziali = { accounts: [{ label: 'Alpha', quotas: [], nonLette: [{ service: 'lambda', error: 'negato' }, { service: 'ec2', error: 'lento' }, { service: 'rds', error: 'negato' }] }] }
+  assert.deepEqual(tettiNonLetti({ quote: parziali }), [{ cosa: 'quote', conto: 'Alpha', errore: 'lambda, rds: negato; ec2: lento' }])
+  assert.deepEqual(tettiNonLetti({ quote: parziali, accountLabels: new Set(['Beta']) }), [])
+})
+
 test('anomalie: quelle marcate come attese non tornano fra le cose da fare', () => {
   assert.deepEqual(anomalieAperte({ anomalies: [{ id: 1, feedback: 'YES' }, { id: 2, feedback: null }] }).map((a) => a.id), [2])
   assert.deepEqual(anomalieAperte(null), [])
