@@ -18,6 +18,7 @@ export default function FilterBar({
   typeOptions = [],
   statusOptions = [],
   regionOptions = [],
+  managedOptions = [],
   presets = [],
   problemsOnly = false,
   setProblemsOnly,
@@ -38,7 +39,10 @@ export default function FilterBar({
       {/* Con una region sola non c'e' niente da scegliere. */}
       {(regionOptions.length > 1 || asList(regionFilter).length > 0) && <Molti titolo={t('filter.region')} opzioni={regionOptions} scelte={regionFilter} onScelte={setRegionFilter} />}
       <Uno titolo={t('filter.parte')} opzioni={['cron', 'ondemand'].map(uno)} scelta={scheduleFilter} onScelta={setScheduleFilter} />
-      <Uno titolo="Terraform" opzioni={['managed', 'unmanaged'].map(uno)} scelta={managedFilter} onScelta={setManagedFilter} />
+      {/* Un link vecchio puo' averlo gia' scelto: allora si vede comunque, per poterlo togliere. */}
+      {(managedOptions.length > 0 || managedFilter !== 'all') && (
+        <Uno titolo="Terraform" opzioni={(managedOptions.length ? managedOptions : [managedFilter]).map(uno)} scelta={managedFilter} onScelta={setManagedFilter} />
+      )}
       <Gruppo titolo={t('preset.label')}>
         {presets.map((p) => (
           <span key={p.name} className="fl-mia">

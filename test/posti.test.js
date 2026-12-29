@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { POSTI, VISTE, postiVisibili, vistaAttiva } from '../web/posti.js'
+import { POSTI, VISTE, indirizzoVista, postiVisibili, vistaAttiva } from '../web/posti.js'
 import { AREE } from '../server/permessi.js'
 import { seTuttoLetto } from '../web/letto.js'
 
@@ -27,12 +27,23 @@ test('la vista aperta viene dall\'indirizzo, e un indirizzo sconosciuto porta al
   assert.equal(vistaAttiva('/non-esiste').key, 'now')
 })
 
-test('la scelta dell\'ambiente c\'e\' solo nelle pagine che la ascoltano', () => {
+test('una pagina filtra per ambiente, oppure lo dice: mai filtrata senza la scelta in vista', () => {
   for (const v of VISTE) {
     const da = app.indexOf(`path="${v.to}"`)
     const rotta = app.slice(da, app.indexOf('<Route', da))
-    assert.equal(rotta.includes('accountFilter='), !v.senzaAmbienti, v.to)
+    assert.equal(/account(Filter|Labels)=/.test(rotta), !v.tuttiAmbienti, v.to)
   }
+  // La testata riceve sempre la scelta: non c'e' piu' una vista che la fa sparire.
+  assert.match(app, /onAmbiente=\{scegliInAlto\}/)
+})
+
+test('fra le viste di «Tempo» restano periodo, ordine e ricerca; altrove si riparte puliti', () => {
+  // Dal menu arrivano le viste di POSTI, che non portano il nome del loro posto.
+  const v = (to) => POSTI.flatMap((x) => x.viste).find((x) => x.to === to)
+  assert.equal(indirizzoVista(v('/cron'), { posto: 'tempo', search: '?ore=168&q=api&apri=x&mostra=mano' }), '/cron?ore=168&q=api')
+  assert.equal(indirizzoVista(v('/cron'), { posto: 'tempo', search: '' }), '/cron')
+  assert.equal(indirizzoVista(v('/cron'), { posto: 'now', search: '?ore=168' }), '/cron')
+  assert.equal(indirizzoVista(v('/accessi'), { posto: 'tempo', search: '?ore=168' }), '/accessi')
 })
 
 test('un\'area chiusa a questo login non sta nel menu; senza risposta del server ci sono tutte', () => {

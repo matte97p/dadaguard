@@ -147,7 +147,7 @@ function rovesciaSso(sso) {
 
   for (const ps of sso?.permissionSets ?? []) {
     for (const a of ps.assignments ?? []) {
-      const permesso = { account: a.account, permissionSet: ps.name }
+      const permesso = { account: a.account, ...(a.accountKey ? { accountKey: a.accountKey } : {}), permissionSet: ps.name }
       if (a.type === 'group') {
         const g = perGruppo(a.name)
         g.permessi.push(permesso)

@@ -305,6 +305,11 @@
 .ui-env:hover {
   background: color-mix(in srgb, var(--tinta-velo) 40%, transparent);
 }
+.ui-env:disabled,
+.ui-env-tel select:disabled {
+  opacity: 0.8;
+  cursor: default;
+}
 .ui-env[aria-pressed='true'] {
   background: color-mix(in srgb, var(--tinta-velo) 62%, transparent);
   color: #fff;
@@ -1183,6 +1188,13 @@
     border-width: 0 2px 2px 0;
     transform: translateY(-2px) rotate(45deg);
     pointer-events: none;
+  }
+  /* Ferma: senza freccia e senza fondo, o sembra da aprire. */
+  .ui-env-tel:has(select:disabled)::after {
+    display: none;
+  }
+  .ui-env-tel:has(select:disabled) {
+    background: none;
   }
   .ui-env-tel select {
     appearance: none;

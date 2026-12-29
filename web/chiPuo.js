@@ -19,7 +19,7 @@ function daPortale(sso) {
   const metti = (m, nome, permesso) => m.set(nome, [...(m.get(nome) ?? []), permesso])
   for (const ps of sso?.permissionSets ?? [])
     for (const a of ps.assignments ?? []) {
-      const permesso = { account: a.account, permissionSet: ps.name }
+      const permesso = { account: a.account, ...(a.accountKey ? { accountKey: a.accountKey } : {}), permissionSet: ps.name }
       if (a.type !== 'group') metti(persone, a.name, permesso)
       else if (a.members == null) metti(gruppi, a.name, permesso)
       else for (const m of a.members) metti(persone, m, { ...permesso, via: a.name })
@@ -39,6 +39,14 @@ export function personeEGruppi({ mappa = null, sso = null } = {}) {
     gruppi: [...portale.gruppi].map(([nome, permessi]) => ({ nome, permessi })).sort(perNome((g) => g.nome)),
     team: (mappa?.configurato ? (mappa.teams ?? []) : []).slice().sort(perNome((x) => x.team)),
   }
+}
+
+// Chi puo' entrare negli account scelti in alto. Esce solo chi di sicuro non ci entra: un permesso su un account che la
+// config non conosce, o un ruolo Teleport (che non dice su quale account vale), lasciano la riga in vista.
+export function soloDegliAccount(chi, accountFilter = []) {
+  if (!accountFilter?.length) return chi
+  const entra = (x) => Boolean(x.ruoli?.length) || !x.permessi?.length || x.permessi.some((p) => !p.accountKey || accountFilter.includes(p.accountKey))
+  return { ...chi, persone: chi.persone.filter(entra), gruppi: chi.gruppi.filter(entra) }
 }
 
 // I permessi di una persona per account: «Production: ReadOnly, BillingView».

@@ -4,12 +4,12 @@ import { makeT, resolveLang } from './i18n.jsx'
 import Testata from './components/Testata.jsx'
 import SessioneScaduta from './components/SessioneScaduta.jsx'
 import SenzaPermesso from './components/SenzaPermesso.jsx'
-import { vistaAttiva, postiVisibili } from './posti.js'
+import { vistaAttiva, postiVisibili, indirizzoVista } from './posti.js'
 import { indirizzoServizio } from './servizioVista.js'
 import { Arriva, aRiposo, pigra } from './pigra.jsx'
 import { Attesa, Modale } from './ui/index.js'
 import { asList, matchesAny, isFiltering, listaDaUrl, potaSconosciuti, filtriDaUrl, filtriInUrl } from './filters.js'
-import { passaFiltri, opzioniTipo, opzioniStato } from './servizi.js'
+import { passaFiltri, opzioniTipo, opzioniStato, opzioniTerraform } from './servizi.js'
 import CommandPalette from './components/CommandPalette.jsx'
 import { displayName } from './serviceName.js'
 import { ambienti as raggruppaAmbienti, livelloServizio, peggiore } from './adattatori.js'
@@ -87,6 +87,17 @@ function scrivi(chiave, valore) {
   }
 }
 
+// L'ambiente scelto resta per questa scheda del browser, anche dopo una ricarica. Non di piu': riaprire Dadaguard domani e
+// trovarlo ancora su Staging nasconderebbe un guasto in produzione.
+const CHIAVE_AMBIENTE = 'dadaguard-ambiente'
+function ambienteSalvato() {
+  try {
+    return asList(JSON.parse(sessionStorage.getItem(CHIAVE_AMBIENTE)))
+  } catch {
+    return []
+  }
+}
+
 function ioSalvato() {
   try {
     const io = JSON.parse(leggi('dadaguard-io'))
@@ -155,11 +166,18 @@ export default function App() {
   // ruolo preciso), e quella pagina non mostra la barra dei filtri, quindi il filtro globale si
   // accenderebbe invisibile e si scoprirebbe pagine dopo, con la flotta tagliata a un account che
   // nessuno ha scelto.
-  const [accountFilter, setAccountFilter] = useState(() =>
-    typeof window === 'undefined' || window.location.pathname.startsWith('/iam')
-      ? []
-      : listaDaUrl(window.location.search, 'account'),
-  )
+  const [accountFilter, setAccountFilter] = useState(() => {
+    if (typeof window === 'undefined') return []
+    const chiesti = window.location.pathname.startsWith('/iam') ? [] : listaDaUrl(window.location.search, 'account')
+    return chiesti.length ? chiesti : ambienteSalvato()
+  })
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CHIAVE_AMBIENTE, JSON.stringify(accountFilter))
+    } catch {
+      /* finestra privata: l'ambiente vale finche' la pagina e' aperta */
+    }
+  }, [accountFilter])
   // Le tendine di Servizi partono dall'URL (`?type=bedrock&status=down`), ma solo su quella pagina:
   // altrove `status` o `type` potrebbero essere parametri di qualcun altro, e un filtro acceso da un
   // parametro che non era suo si scoprirebbe arrivando su Servizi con mezza flotta sparita.
@@ -174,8 +192,9 @@ export default function App() {
   // Filtro iniziale da `?q=`, per la stessa ragione di `?account=`: il quadro dei deploy in Slack linka
   // qui le risorse di una sua riga (le Lambda aggiornate insieme, i servizi di un'immagine condivisa),
   // e senza arriveresti sull'intera flotta da cercare a mano.
+  // Solo su Servizi, come le tendine: altrove `q` e' la ricerca di quella pagina, e qui taglierebbe la flotta.
   const [nameQuery, setNameQuery] = useState(() =>
-    typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? ''),
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/servizi') ? (new URLSearchParams(window.location.search).get('q') ?? '') : '',
   )
   const [problemsOnly, setProblemsOnly] = useState(daUrl.problemsOnly ?? false) // scorciatoia: rossi e arancio (conProblemi)
 
@@ -386,6 +405,7 @@ export default function App() {
 
   const typeOptions = useMemo(() => opzioniTipo(services, t), [services, t])
   const statusOptions = useMemo(() => opzioniStato(services, t), [services, t])
+  const managedOptions = useMemo(() => opzioniTerraform(services), [services])
 
   const filtri = useMemo(
     () => ({ accountFilter, regionFilter, typeFilter, statusFilter, scheduleFilter, managedFilter, nameQuery, problemsOnly }),
@@ -557,7 +577,7 @@ export default function App() {
   }, [location.pathname])
 
   const activeNav = vistaAttiva(location.pathname)
-  const vai = (v) => v && navigate(v.to)
+  const vai = (v) => v && navigate(indirizzoVista(v, { posto: activeNav.posto, search: location.search }))
   // La navigazione nasconde le superfici a cui il ruolo assunto non ha accesso (deciso lato server via
   // SimulatePrincipalPolicy → health.surfaces): 'denied' = negato in tutti gli account → via.
   // 'allowed'/'unknown'/assente (selfcheck non ancora arrivato) → mostra: default sicuro, mai una
@@ -588,6 +608,11 @@ export default function App() {
     (key) => setAccountFilter(key == null ? [] : listaAmbienti.find((a) => a.key === key)?.accounts ?? []),
     [listaAmbienti],
   )
+  // La pagina di un servizio e' di un ambiente solo: sceglierne uno in alto porta all'elenco di quello.
+  const scegliInAlto = (key) => {
+    scegliAmbiente(key)
+    if (location.pathname.startsWith('/servizio/')) navigate('/servizi')
+  }
 
   const nRotti = cose.gruppi.rotti.length
   const nGuardare = cose.gruppi.guardare.length
@@ -623,6 +648,7 @@ export default function App() {
     accountOptions,
     typeOptions,
     statusOptions,
+    managedOptions,
     regionOptions,
     filtersActive,
     resetFilters,
@@ -653,7 +679,8 @@ export default function App() {
         ambienti={listaAmbienti}
         ambiente={ambienteAttivo}
         parziale={ambienteParziale && ambienteAttivo == null}
-        onAmbiente={activeNav.senzaAmbienti ? null : scegliAmbiente}
+        onAmbiente={scegliInAlto}
+        soloTutti={Boolean(activeNav.tuttiAmbienti)}
         onCerca={() => setPaletteOpen(true)}
         aggiornato={aggiornato}
         inCorso={loading}

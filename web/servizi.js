@@ -81,6 +81,13 @@ export function opzioniStato(servizi = [], t = (k) => k) {
   return countByStatus(servizi).map(({ status }) => ({ value: status, label: etichetta(t, `svc.stato.${status}`, status) }))
 }
 
+// «Terraform» si offre solo se qualche servizio dice se e' gestito: il dato nasce dalla scoperta con lo state, e una
+// flotta che non l'ha mai letto avrebbe due pillole che svuotano sempre la lista.
+export function opzioniTerraform(servizi = []) {
+  const visti = new Set(servizi.map((s) => s?.managed))
+  return [visti.has(true) && 'managed', visti.has(false) && 'unmanaged'].filter(Boolean)
+}
+
 // Quanti filtri sono scelti: e' il numero sul bottone «Filtri», che li tiene chiusi. Senza, un filtro scelto ieri
 // resta acceso sotto un bottone chiuso e la lista sembra corta per nessun motivo. «Solo problemi» sta li' dentro,
 // quindi conta; la ricerca no, perche' si vede sempre.

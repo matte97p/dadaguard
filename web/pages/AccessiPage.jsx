@@ -32,7 +32,7 @@ export default function AccessiPage({ t, lang }) {
   const chieste = Number(params.get('ore'))
   const ore = FINESTRE_RIPIEGO.includes(chieste) ? chieste : destinazione.ancora ? 24 : 1
   const [gradini, setGradini] = useState(FINESTRE_RIPIEGO)
-  const [query, setQuery] = useState('')
+  const query = params.get('q') ?? ''
   useEffect(() => {
     fetch('/api/finestre')
       .then((r) => (r.ok ? r.json() : null))
@@ -101,7 +101,7 @@ export default function AccessiPage({ t, lang }) {
             ))}
           </div>
         )}
-        <input type="search" className="ui-campo" placeholder={t('accessi.search')} aria-label={t('accessi.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" className="ui-campo" placeholder={t('accessi.search')} aria-label={t('accessi.search')} value={query} onChange={(e) => metti('q', e.target.value)} />
       </div>
       {audit.errore && <div className="ui-readwarn">{audit.errore}</div>}
       {/* ⚠️ Un campione spacciato per totale e' peggio di nessun numero. */}
