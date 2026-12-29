@@ -4,7 +4,7 @@
 // mente. Questo si ri-registra con un comando: `demowright` pilota il browser sui dati della MODALITÀ
 // DEMO (zero AWS, zero credenziali) e cuce caption, cursore e zoom dentro i frame. Riscritto il
 // 28/12/2026 per i cinque posti: l'elenco delle cose rotte e il pannello che dice cosa fare, poi Mappa, Tempo,
-// Soldi e Accessi, switch Sviluppo/DevOps e palette ⌘K.
+// Soldi e Accessi, e la palette ⌘K.
 //
 // Registrare (server demo su :3001, poi un comando per lingua):
 //   npm run build && DADAGUARD_DEMO=1 PORT=3001 node server/index.js
@@ -103,6 +103,8 @@ export function story(lang = 'en') {
         duration: 3200,
       },
       { type: 'highlightHide' },
+      // I grafici in cima spingono la scheda sotto il bordo: si scende prima di parlarne.
+      { type: 'scroll', selector: '.no-due > .ca .cs-fare', duration: 700 },
       { type: 'click', selector: '[data-gruppo="crit"] [data-signal="service"]' },
       { type: 'wait', selector: '.no-due > .ca .cs-fare' },
       {
@@ -188,13 +190,11 @@ export function story(lang = 'en') {
       // ── Soldi: cosa si può smettere di pagare ────────────────────────────────────────────────
       { type: 'click', selector: posto('soldi') },
       { type: 'wait', selector: '.cd-voce' },
-      { type: 'zoom', selector: '.ui-verdetto h1', scale: 1.3 },
       {
         type: 'caption',
         text: say('Money: what you can stop paying, starting from the biggest.', 'Soldi: cosa puoi smettere di pagare, dalla voce più grande.'),
         duration: 3000,
       },
-      { type: 'zoomReset' },
 
       // ── Accessi: quali porte sono aperte ─────────────────────────────────────────────────────
       { type: 'click', selector: posto('accessi') },
