@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Lista, Pill } from '../ui/index.js'
-import { isTransientTargetState } from '../../shared/targetStates.js'
+import { isTransientTargetState, isUnmeasuredTargetState } from '../../shared/targetStates.js'
 import { quotaCorta, valoreCorto } from '../servizioVista.js'
 
 // Le istanze di un servizio ECS, una riga per task. Le strisce sono MEDIE sul servizio, e una media su tre
@@ -23,7 +23,7 @@ function Uso({ nome, pct, lang }) {
 // usa il servizio quello e' giu'.
 function statoDi(r, t) {
   if (r.gone) return ['off', t('instances.gone')]
-  if (r.target) return [r.target.state === 'healthy' ? 'ok' : isTransientTargetState(r.target.state) ? 'off' : 'crit', r.target.state, r.target.reason ?? r.target.description]
+  if (r.target) return [r.target.state === 'healthy' ? 'ok' : isTransientTargetState(r.target.state, r.target.reason) || isUnmeasuredTargetState(r.target.state) ? 'off' : 'crit', r.target.state, r.target.reason ?? r.target.description]
   if (r.health) return [r.health === 'HEALTHY' ? 'ok' : 'warn', r.health.toLowerCase()]
   return ['off', (r.status ?? '-').toLowerCase()]
 }

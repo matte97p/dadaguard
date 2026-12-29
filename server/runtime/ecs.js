@@ -11,7 +11,7 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing-v2'
 import { clientOpts, cleanAwsReason } from './awsClient.js'
 import { cached } from '../util/ttlcache.js'
-import { publicUrlOfLb, unhealthyList, countTargets } from './alb.js'
+import { publicUrlOfLb, unhealthyList, countTargets, unmeasuredReason } from './alb.js'
 import { principalName } from '../util/principal.js'
 
 // Le stesse informazioni servivano a DUE check diversi (`runtime` e `version`), che girano in
@@ -132,14 +132,20 @@ export function classifyEcs(svc, now = Date.now(), graceMs = GRACE_MS) {
 // che un servizio con tutti i target in draining (zero traffico servito, 503 a chi chiama) usciva dalla
 // regola dalla porta di servizio, e la card tornava verde proprio nel caso che questa funzione esiste
 // per prendere. Il rilascio resta coperto da `deploying`, che è il posto giusto per quel silenzio.
+//
+// Nessun target misurato (AWS non dice la salute di nessuno) non è «zero sani»: il traffico potrebbe
+// arrivare benissimo. Il verde dei task da solo però non basta, quindi diventa «non lo so».
 export function applyTargetHealth({ status, desiredCount = 0, deploying = false }, health) {
   if (deploying || !health) return { status, changed: false }
   const registered = health.registered ?? health.total
   if (!registered) return { status, changed: false }
+  if (soloNonMisurati(health)) return status === 'up' ? { status: 'unknown', changed: true } : { status, changed: false }
   if (health.healthy === 0 && desiredCount > 0) return { status: 'down', changed: true }
   if (health.total > 0 && health.healthy < health.total && status === 'up') return { status: 'degraded', changed: true }
   return { status, changed: false }
 }
+
+const soloNonMisurati = (health) => Boolean(health && !health.total && health.unmeasured?.length)
 
 // Salute dei TARGET dietro l'ALB: quanti bersagli il load balancer considera sani.
 //
@@ -174,8 +180,9 @@ async function targetHealth(svc, aws) {
         transitioning: a.transitioning + b.transitioning,
         registered: a.registered + b.registered,
         bad: [...a.bad, ...b.bad],
+        unmeasured: [...a.unmeasured, ...b.unmeasured],
       }),
-      { total: 0, healthy: 0, transitioning: 0, registered: 0, bad: [] },
+      { total: 0, healthy: 0, transitioning: 0, registered: 0, bad: [], unmeasured: [] },
     )
   } catch (err) {
     // Permesso mancante o chiamata fallita: non è un guasto, ma nemmeno una conferma. Lo si dice a chi
@@ -220,7 +227,14 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
   }
   // Task a posto ma target non leggibili: il traffico potrebbe non arrivare, e non lo sappiamo. Un
   // guasto già visto dai task resta tale, e durante un rilascio i target non si giudicano comunque.
-  const motivo = letta?.errore && status === 'up' && !deploying ? t('ecs.targetsUnreadable', { why: cleanAwsReason(letta.errore, t) }) : null
+  const motivo =
+    status !== 'up' || deploying
+      ? null
+      : letta?.errore
+        ? t('ecs.targetsUnreadable', { why: cleanAwsReason(letta.errore, t) })
+        : soloNonMisurati(health)
+          ? unmeasuredReason(health.unmeasured, t)
+          : null
   const finalStatus = motivo ? 'unknown' : applyTargetHealth({ status, desiredCount, deploying }, health).status
   const targetiFuori = Boolean(health && health.total > 0 && health.healthy < health.total && !deploying)
   // I target in transizione non contano nel colore, ma vanno DETTI: senza questa coda un servizio con
@@ -228,19 +242,20 @@ export async function ecsRuntime(cfg, aws, opts = {}) {
   // caso in cui stanno uscendo tutti mostrerebbe la sola riga dei task, senza nessuna spiegazione.
   const inTransizione = Boolean(health && health.transitioning > 0 && !deploying)
   const codaTransizione = inTransizione
-    ? health.total === 0
+    ? health.total === 0 && !health.unmeasured.length
       ? ` · ${t('alb.alltransitioning', { n: health.transitioning })}`
       : t('alb.transitioning', { n: health.transitioning })
     : ''
   const finalSummary =
     (targetiFuori ? `${summary} · ${t('ecs.targets', { healthy: health.healthy, total: health.total })}` : summary) +
     codaTransizione +
+    (health?.total > 0 && health.unmeasured.length && !deploying ? t('alb.unmeasured', { n: health.unmeasured.length }) : '') +
     (motivo ? ` · ${motivo}` : '')
   // In chat il conteggio dei task non spiega niente se il problema sta dietro al load balancer: qui si
   // dice quale target è fuori e con che motivo (dalla stessa risposta AWS già in mano).
   const alert =
     targetiFuori && (health.bad ?? []).length
-      ? `${summary} · ${t(health.healthy === 0 ? 'alb.allunhealthy' : 'alb.unhealthy', {
+      ? `${summary} · ${t(health.healthy === 0 && !health.unmeasured.length ? 'alb.allunhealthy' : 'alb.unhealthy', {
           n: health.bad.length,
           // denominatore = target ISCRITTI, transizione compresa: «2 su 8» è la flotta vera, «2 su 2»
           // farebbe sembrare l'intero servizio fuori a chi legge la notifica di notte.

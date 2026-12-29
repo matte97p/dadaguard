@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { applyTargetHealth } from '../server/runtime/ecs.js'
-import { albStatus, countTargets, expectedHealthyFloor, targetsSummary, tgExpectedHealthy } from '../server/runtime/alb.js'
+import { albStatus, countTargets, expectedHealthyFloor, targetsSummary, tgExpectedHealthy, unmeasuredReason } from '../server/runtime/alb.js'
 
 // Comodità per scrivere i casi come li racconta AWS: stato + motivo, non la forma della risposta.
 const target = (id, State, Reason = null) => ({ Target: { Id: id }, TargetHealth: { State, ...(Reason ? { Reason } : {}) } })
@@ -88,26 +88,70 @@ test('countTargets: draining e initial non sono guasti, e non contano nel totale
     target('10.0.106.240', 'draining', 'Target.DeregistrationInProgress'),
     target('10.0.88.24', 'draining', 'Target.DeregistrationInProgress'),
   ])
-  assert.deepEqual(out, { healthy: 2, total: 2, transitioning: 2, registered: 4, bad: [] })
+  assert.deepEqual(out, { healthy: 2, total: 2, transitioning: 2, registered: 4, bad: [], unmeasured: [] })
   // e il verdetto che ne esce è VERDE: prima era 2 sani su 4, cioè giallo
   assert.equal(albStatus(out.healthy, out.total, null, out.transitioning), 'up')
 })
 
-test('countTargets: `unhealthy.draining` è draining, non un guasto', () => {
-  // Il terzo stato di deregistrazione dell'enum ELBv2: il container ha già smesso di rispondere
-  // all'health check (SIGTERM ricevuto) mentre finisce le connessioni aperte. Stesso motivo AWS del
-  // caso di sopra, quindi dimenticarlo rimetteva in piedi lo stesso falso allarme.
+test('countTargets: `unhealthy.draining` è un target ROTTO, non uno che esce', () => {
+  // NLB con un «unhealthy draining interval»: health check falliti, niente connessioni nuove, anche per ore.
   const out = countTargets([
     target('10.0.1.1', 'healthy'),
-    target('10.0.88.24', 'unhealthy.draining', 'Target.DeregistrationInProgress'),
+    target('10.0.1.2', 'unhealthy.draining', 'Target.FailedHealthChecks'),
   ])
-  assert.deepEqual(out, { healthy: 1, total: 1, transitioning: 1, registered: 2, bad: [] })
-  assert.equal(albStatus(out.healthy, out.total, null, out.transitioning), 'up')
+  assert.deepEqual(out, {
+    healthy: 1,
+    total: 2,
+    transitioning: 0,
+    registered: 2,
+    bad: [{ id: '10.0.1.2', reason: 'Target.FailedHealthChecks' }],
+    unmeasured: [],
+  })
+  assert.equal(albStatus(out.healthy, out.total, null, out.transitioning), 'degraded')
+})
+
+test('countTargets: chi si sta deregistrando esce, qualunque sia lo stato che lo accompagna', () => {
+  const out = countTargets([target('10.0.1.1', 'healthy'), target('10.0.1.2', 'unhealthy.draining', 'Target.DeregistrationInProgress')])
+  assert.deepEqual(out, { healthy: 1, total: 1, transitioning: 1, registered: 2, bad: [], unmeasured: [] })
+})
+
+// --- salute non misurata: né sana né rotta ---
+test('countTargets: `unavailable` non è un guasto, e resta fra gli iscritti', () => {
+  const out = countTargets([target('10.0.1.1', 'healthy'), target('fn', 'unavailable', 'Target.HealthCheckDisabled')])
+  assert.deepEqual(out, {
+    healthy: 1,
+    total: 1,
+    transitioning: 0,
+    registered: 2,
+    bad: [],
+    unmeasured: [{ id: 'fn', reason: 'Target.HealthCheckDisabled' }],
+  })
+})
+
+test('albStatus: nessun target misurato è «non lo so», non GIÙ; se uno è misurato decide lui', () => {
+  assert.equal(albStatus(0, 0, null, 0, 1), 'unknown')
+  assert.equal(albStatus(0, 0, null, 2, 1), 'unknown', 'quello non misurato il traffico lo riceve')
+  assert.equal(albStatus(1, 1, 2, 0, 1), 'up')
+  assert.equal(albStatus(1, 2, 3, 0, 1), 'degraded')
+  assert.equal(albStatus(0, 2, null, 0, 1), 'down')
+})
+
+test('applyTargetHealth: nessun target misurato toglie il verde, senza inventare un guasto', () => {
+  const health = { total: 0, healthy: 0, transitioning: 0, registered: 1, bad: [], unmeasured: [{ id: 'a', reason: 'Elb.InternalError' }] }
+  assert.deepEqual(applyTargetHealth({ status: 'up', desiredCount: 1 }, health), { status: 'unknown', changed: true })
+  assert.deepEqual(applyTargetHealth({ status: 'down', desiredCount: 1 }, health), { status: 'down', changed: false })
+  assert.deepEqual(applyTargetHealth({ status: 'up', desiredCount: 1, deploying: true }, health), { status: 'up', changed: false })
+})
+
+test('unmeasuredReason: «spenti» solo se lo sono tutti', () => {
+  const spento = { id: 'a', reason: 'Target.HealthCheckDisabled' }
+  assert.equal(unmeasuredReason([spento], (k) => k), 'alb.healthOff')
+  assert.equal(unmeasuredReason([spento, { id: 'b', reason: 'Elb.InternalError' }], (k) => k), 'alb.healthUnavailable')
 })
 
 test('countTargets: la copia nuova che si sta registrando non è un guasto', () => {
   const out = countTargets([target('10.0.1.1', 'healthy'), target('10.0.1.9', 'initial', 'Elb.RegistrationInProgress')])
-  assert.deepEqual(out, { healthy: 1, total: 1, transitioning: 1, registered: 2, bad: [] })
+  assert.deepEqual(out, { healthy: 1, total: 1, transitioning: 1, registered: 2, bad: [], unmeasured: [] })
   assert.equal(albStatus(out.healthy, out.total, null, out.transitioning), 'up')
 })
 
@@ -123,6 +167,7 @@ test('countTargets: un target davvero rotto resta rotto, con il suo motivo', () 
     transitioning: 1,
     registered: 3,
     bad: [{ id: '10.0.1.2', reason: 'Target.FailedHealthChecks' }],
+    unmeasured: [],
   })
   assert.equal(albStatus(out.healthy, out.total, null, out.transitioning), 'degraded', 'il draining tace, il guasto no')
 })
@@ -136,12 +181,13 @@ test('countTargets: `unused` NON è transizione, è configurazione da guardare',
     transitioning: 0,
     registered: 1,
     bad: [{ id: '10.0.1.1', reason: 'Target.NotInUse' }],
+    unmeasured: [],
   })
 })
 
 test('countTargets: risposta vuota o assente non inventa niente', () => {
-  assert.deepEqual(countTargets([]), { healthy: 0, total: 0, transitioning: 0, registered: 0, bad: [] })
-  assert.deepEqual(countTargets(undefined), { healthy: 0, total: 0, transitioning: 0, registered: 0, bad: [] })
+  assert.deepEqual(countTargets([]), { healthy: 0, total: 0, transitioning: 0, registered: 0, bad: [], unmeasured: [] })
+  assert.deepEqual(countTargets(undefined), { healthy: 0, total: 0, transitioning: 0, registered: 0, bad: [], unmeasured: [] })
 })
 
 // --- tutti i target in transizione: nessuno serve traffico ---
