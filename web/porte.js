@@ -27,6 +27,14 @@ export function frasePorta(f, t = (k) => k) {
   return frase && frase !== k ? frase : f.detail
 }
 
+// Cosa fare, per quel controllo: il consiglio della categoria (chiavi, policy e secondo fattore insieme) vale solo per un
+// codice che non ha il suo.
+function farePorta(f, t) {
+  const k = `porte.fare.${f.codice}`
+  const frase = f.codice ? t(k, f.dati) : null
+  return frase && frase !== k ? frase : t(`porte.fare.${f.category}`)
+}
+
 export const linkIam = (l) => {
   const p = new URLSearchParams({ view: l.view, account: l.account ?? '' })
   if (l.arn) p.set('arn', l.arn)
@@ -80,7 +88,7 @@ export function vociPorte({ findings = [], accessi = [], ore = 24, waf = null, a
       sotto: [f.accountLabel, frasePorta(f, t)].filter(Boolean).join(' · '),
       cosa: frasePorta(f, t),
       perche: f.codice === 'sgOpen' ? null : t(`porte.perche.${f.category}`),
-      fare: f.severity === 'info' ? null : t(`porte.fare.${f.category}`),
+      fare: f.severity === 'info' ? null : farePorta(f, t),
       to: f.link ? linkIam(f.link) : null,
     })
   })

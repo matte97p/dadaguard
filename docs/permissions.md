@@ -171,6 +171,7 @@ Policy: [`deploy/policies/security.json`](../deploy/policies/security.json)
 | `iam:ListEntitiesForPolicy` | who has a policy | yes | `server/iam.js` |
 | `iam:ListUsers` | users without a second factor | no | `server/security.js` |
 | `iam:ListMFADevices` | users without a second factor | yes | `server/security.js` |
+| `iam:GetLoginProfile` | does the user have a console password. Without one a second factor makes no sense | yes | `server/security.js` |
 | `iam:ListAccessKeys` | old access keys | yes | `server/security.js` |
 | `iam:SimulatePrincipalPolicy` | the self check: which of these permissions the role really has | yes | `server/access.js` |
 | `acm:ListCertificates` | certificates close to expiry | no | `server/security.js` |

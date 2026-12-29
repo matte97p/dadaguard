@@ -120,6 +120,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **«Senza un secondo fattore» solo per chi ha una password** (29/12/2026). Gli utenti IAM con le sole chiavi, cioè le
+  macchine, non entrano nella console e non possono avere un MFA: prima risultavano da sistemare lo stesso. Serve il
+  permesso nuovo `iam:GetLoginProfile`; senza, il controllo risulta non letto. In «Da chiudere» il «Cosa fare» ora è
+  quello di quel problema, non uno uguale per tutti.
 - **Il server non si ferma più per qualche secondo a ogni rilettura** (29/12/2026). Per sapere quando un cron doveva
   partire, Dadaguard provava un minuto alla volta, anche per settimane. Con molti cron teneva occupato il server, e chi
   apriva una pagina in quel momento aspettava. Ora va per ore e salta i giorni in cui il cron non può partire: stesse

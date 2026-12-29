@@ -104,6 +104,7 @@
         "iam:ListEntitiesForPolicy",
         "iam:ListUsers",
         "iam:ListMFADevices",
+        "iam:GetLoginProfile",
         "iam:ListAccessKeys",
         "iam:SimulatePrincipalPolicy",
         "acm:ListCertificates",

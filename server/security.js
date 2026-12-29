@@ -14,6 +14,7 @@ import {
   ListUsersCommand,
   ListAccessKeysCommand,
   ListMFADevicesCommand,
+  GetLoginProfileCommand,
 } from '@aws-sdk/client-iam'
 import { SecretsManagerClient, ListSecretsCommand } from '@aws-sdk/client-secrets-manager'
 import { awsReasonText, cleanAwsReason, clientOpts } from './runtime/awsClient.js'
@@ -203,7 +204,19 @@ export async function expiring(accounts, t = makeT(), letture = registroLetture(
   return findings
 }
 
-// Igiene IAM: policy troppo larghe (wildcard), utenti senza MFA, access key non ruotate.
+// Il secondo fattore serve a chi entra nella console con una password. Un utente con le sole access key, cioe' una macchina,
+// non ce l'ha e non puo' averlo: segnarlo sarebbe un rischio inventato. Ogni altro errore risale: non letto non e' un no.
+async function haPassword(iam, UserName) {
+  try {
+    await iam.send(new GetLoginProfileCommand({ UserName }))
+    return true
+  } catch (err) {
+    if (/^NoSuchEntity/.test(err?.name ?? '')) return false
+    throw err
+  }
+}
+
+// Igiene IAM: policy troppo larghe (wildcard), utenti con password e senza MFA, access key non ruotate.
 export async function iamHygiene(accounts, t = makeT(), letture = registroLetture()) {
   const findings = []
   const now = Date.now()
@@ -245,7 +258,7 @@ export async function iamHygiene(accounts, t = makeT(), letture = registroLettur
             (o.Users ?? []).map(async (u) => {
               try {
                 const mfa = await iam.send(new ListMFADevicesCommand({ UserName: u.UserName }))
-                if ((mfa.MFADevices ?? []).length === 0)
+                if ((mfa.MFADevices ?? []).length === 0 && (await haPassword(iam, u.UserName)))
                   findings.push({ category: 'iam', severity: 'medium', account: key, accountLabel: label, resource: u.UserName, detail: t('sec.userNoMfa'), codice: 'userNoMfa' })
               } catch (err) {
                 letture.segna('IAM users', { account: key, service: u.UserName }, err)

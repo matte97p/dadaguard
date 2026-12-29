@@ -142,6 +142,7 @@ data "aws_iam_policy_document" "readonly" {
       "iam:ListUsers",
       "iam:ListAccessKeys",
       "iam:ListMFADevices",
+      "iam:GetLoginProfile",
       "iam:SimulatePrincipalPolicy",   # autodiagnosi: quali di questi permessi ha davvero il ruolo
       "s3:GetBucketPublicAccessBlock", # accesso pubblico al bucket bloccato o no
       "acm:ListCertificates",
