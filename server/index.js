@@ -1518,7 +1518,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   // Scaldata della cache dello stato, in background: senza, il PRIMO che apre una pagina dopo un
   // rilascio paga il giro intero (fra 7,6 e 28,2 secondi misurati), e un rilascio succede a ogni merge
   // su main. Non blocca l'avvio: se fallisce lo dice e la prima richiesta ricalcola come prima.
-  if (!isDemo) warmStatus().finally(() => pronto.fatto('status'))
+  const statoScaldato = isDemo ? null : warmStatus().finally(() => pronto.fatto('status'))
   // Chi ha i permessi AWS che aprono Soldi e Accessi: letto subito, o il primo che entra lo aspetta.
   if (!isDemo) {
     const daAws = Object.values(loadConfig().permessi?.aws ?? {}).flat()
@@ -1548,7 +1548,11 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     // male, passa al successivo: un errore lo ritenta la prima richiesta, come prima. Le cache sono
     // stale-while-revalidate, quindi una volta piene restano calde: a scadenza consegnano il giro vecchio
     // e rinfrescano dietro.
-    setTimeout(() => {
+    //
+    // La fila parte quando lo stato è finito, cioè appena le quote si liberano. Se tarda, parte lo stesso dopo
+    // 90 secondi: un account lento non deve tenere fredde tutte le pagine.
+    const alPiuTardi = new Promise((resolve) => setTimeout(resolve, 90_000).unref())
+    Promise.race([statoScaldato.catch(() => {}), alPiuTardi]).then(() =>
       scaldaInFila([
         ['storico', () => historyCached(entroLimiti('history'), 'it'), 'history'],
         ['andamento cron 7 giorni', () => scaldaCronStorico(7), 'cron-storico'],
@@ -1575,8 +1579,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         ['rete', () => networkCached()],
         ['accesso SSO', () => ssoCached()],
         ['storico deploy 30 giorni', () => storicoMemo('storico:30', () => leggiStorico(30, 'it'))],
-      ])
-    }, 90_000).unref()
+      ]),
+    )
   }
 })
 

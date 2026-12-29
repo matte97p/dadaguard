@@ -50,6 +50,10 @@ All notable changes to Dadaguard are documented here. Format based on
   messaggio e chi li nomina in una variabile. Un inventario esportato prima non ha questo dato: va riesportato.
 
 ### Changed
+- **Un rilascio va online in meno tempo** (29/12/2026). Le prove girano insieme invece che in fila, l'immagine si
+  costruisce mentre girano, e il deploy finisce quando risponde solo la versione nuova, senza aspettare che AWS smonti la
+  rete di quella vecchia (`deploy/wait-rollout.sh`). All'avvio lo storico e i cron si leggono appena finito lo stato,
+  non più a 90 secondi fissi. Le prove sono le stesse di prima.
 - **La versione telefono è pensata per il telefono** (28/12/2026). Prima era quella del computer messa in colonna. Ora la
   testata è una riga sola, con l'ambiente in una tendina. «Adesso» mostra solo quello che è rotto, due righe per cosa:
   quello che è da guardare, la spesa e i grafici si aprono con un tocco. Nella pagina di un servizio si vede subito cosa

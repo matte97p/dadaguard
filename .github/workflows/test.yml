@@ -51,8 +51,31 @@ concurrency:
   group: test-${{ github.workflow }}-${{ github.head_ref || github.sha }}
   cancel-in-progress: true
 
+# Tre lavori INSIEME, non in fila: erano 130 secondi di passi che non dipendono l'uno dall'altro, pagati a
+# ogni PR e di nuovo a ogni deploy. Le prove sono le stesse di prima; la suite è divisa per file.
 jobs:
-  test:
+  suite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # un pezzo rosso non nasconde i rossi degli altri
+      matrix:
+        pezzo: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # la stessa major dell'immagine (Dockerfile: node:22-slim)
+          cache: npm
+
+      # `npm ci` e non `npm install`: rispetta il lockfile e non lo riscrive.
+      - run: npm ci
+
+      - run: npm test -- --test-shard=${{ matrix.pezzo }}/3
+        env:
+          DADAGUARD_VIETATI: ${{ secrets.DADAGUARD_VIETATI }}
+
+  pagine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,16 +90,17 @@ jobs:
 
       - run: npm run build
 
-      - run: npm test
-        env:
-          DADAGUARD_VIETATI: ${{ secrets.DADAGUARD_VIETATI }}
-
       # ⚠️ La prova di FUMO: carica ogni pagina in Chrome e fallisce se la console ha un errore.
       # Serve perche' il 31/08/2026 una pagina e' arrivata in produzione bianca, con un
       # `ReferenceError` a ogni render: il bundler non lo vede (non e' un errore di sintassi) e le
       # asserzioni di `npm test` nemmeno, perche' nessuna RENDERIZZA un componente. Chrome e' gia'
       # installato sui runner, quindi non aggiunge dipendenze ne' tempo di setup.
       - run: npm run smoke
+
+  immagine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       # L'immagine si costruiva SOLO dopo il merge (deploy.yml, release.yml), quindi un guasto che vive
       # solo dentro al container passava tutti i controlli e si scopriva in produzione: è così che dal
@@ -90,3 +114,16 @@ jobs:
         run: |
           docker run --rm --entrypoint node dadaguard-ci \
             -e "import('/app/server/index.js').then(()=>{console.log('server: import ok');process.exit(0)}).catch(e=>{console.error('server: import FALLITO',e);process.exit(1)})"
+
+  # Il nome `test` è quello che il ruleset di main pretende: questo lavoro dice sì solo se lo dicono tutti.
+  # `always()` è necessario: senza, un lavoro rosso lo farebbe SALTARE, e un check saltato vale come passato.
+  test:
+    needs: [suite, pagine, immagine]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ESITI: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$ESITI"
+          for e in $ESITI; do [ "$e" = success ] || exit 1; done
