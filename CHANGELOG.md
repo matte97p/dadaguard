@@ -120,6 +120,10 @@ All notable changes to Dadaguard are documented here. Format based on
   Su una flotta grande era buona parte dell'attesa, e quando la rete rallentava qualche connessione scadeva.
 
 ### Fixed
+- **Più comodo col telefono** (29/12/2026). «Altri N» in «Adesso» si tocca senza mirare, e in «Tempo» la riga sotto il nome
+  va a capo invece di finire coi puntini. Sotto il nome di un cron ora c'è quello che ha in «Adesso» e in «Servizi»: prima
+  lo stesso cron sembrava due cose diverse. «Reaper» è diventato «job di pulizia», e in «Soldi» i consumi del Marketplace
+  si leggono («input tokens»).
 - **Un cron ancora in corso non risulta più fallito** (29/12/2026). Un job ECS più lungo del solito, che non aveva ancora
   scritto il suo segnale di riuscita, diventava rosso in «Adesso» e in «Cron» mentre girava. Ora Dadaguard chiede prima
   a ECS se il task è vivo: se lo è, dice «sta girando adesso». Un fallimento registrato resta un fallimento.

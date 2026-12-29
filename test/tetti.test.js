@@ -67,5 +67,7 @@ test('il tipo di consumo si legge senza la sigla della region', () => {
   assert.equal(nomeConsumo('EUC1-SpotUsage:m5.large'), 'Spot m5.large')
   assert.equal(nomeConsumo('BoxUsage:t3.micro'), 'On-Demand t3.micro')
   assert.equal(nomeConsumo('TimedStorage-ByteHrs'), 'TimedStorage-ByteHrs')
+  assert.equal(nomeConsumo('EUC1-MP:EUC1_input_tokens-Units'), 'input tokens')
+  assert.equal(nomeConsumo('MP:output_tokens'), 'output tokens')
   assert.equal(nomeConsumo(null), null)
 })

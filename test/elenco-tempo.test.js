@@ -61,10 +61,11 @@ test('un cron: fallito, in corso dopo un guasto, spento, mai partito, non ancora
   assert.deepEqual(righe.map((v) => v.cosa), ['tl.corsa.ultimaFallita', 'rilasci.cron.inCorsoDopoFallita', 'rilasci.cron.spento', 'rilasci.cron.nonPartito', 'rilasci.cron.nonAttesa', 'tl.corsa.ok'])
 })
 
-test('un cron col percorso del codice: si legge il nome, il percorso sta sotto e si cerca lo stesso', () => {
+test('un cron col percorso del codice: si legge il nome, sotto c e quello delle altre pagine, e si cerca con tutti', () => {
   const [v] = crons([cron('schedule-x', [corsa('ok', 5)], { etichetta: 'dati/import/listino.py' })])
   assert.equal(v.titolo, 'listino.py')
-  assert.match(v.sotto, /dati\/import$/)
+  assert.match(v.sotto, / · schedule-x$/, 'il nome che ha in «Adesso» e in «Servizi»')
+  assert.match(crons([cron('listino.py', [corsa('ok', 5)], { etichetta: 'dati/import/listino.py' })])[0].sotto, /dati\/import$/, 'stesso nome: si dice dove sta')
   assert.equal(filtraVoci([v], { q: 'dati/import/lis' }).length, 1)
   assert.equal(filtraVoci([v], { q: 'SCHEDULE' }).length, 1)
   assert.equal(filtraVoci([v], { q: 'altro' }).length, 0)
