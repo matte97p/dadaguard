@@ -41,8 +41,9 @@ jobs:
     # lo chiama, se non glieli passa.
     secrets: inherit
 
-  deploy:
-    needs: test
+  # Insieme ai test, non dopo: un'immagine nel registry non la usa nessuno finché `deploy` non la mette nel
+  # servizio, e `deploy` aspetta tutti e due.
+  immagine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +58,6 @@ jobs:
       - name: Build & push image
         run: |
           TAG="${GITHUB_SHA::12}"
-          echo "IMAGE=$ECR:$TAG" >> "$GITHUB_ENV"
           # I tag su ECR sono immutabili: un rilancio a mano sullo stesso commit (serve dopo un apply
           # della task definition, perché il servizio legga le variabili nuove) trovava l'immagine già
           # lì, il push falliva e il servizio restava sulla revision vecchia. Se c'è, si riusa.
@@ -68,8 +68,20 @@ jobs:
           docker build --platform linux/amd64 -t "$ECR:$TAG" .
           docker push "$ECR:$TAG"
 
+  deploy:
+    needs: [test, immagine]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Deploy to ECS (nuova revision con la nuova immagine)
         run: |
+          IMAGE="$ECR:${GITHUB_SHA::12}"
           # Riusa la task definition gestita da Terraform: ne crea una revision col solo
           # campo `image` aggiornato, poi punta il servizio alla nuova revision.
           aws ecs describe-task-definition --task-definition "$SERVICE" --query taskDefinition > td.json
@@ -81,24 +93,13 @@ jobs:
           ARN=$(aws ecs register-task-definition --cli-input-json file://new-td.json \
                 --query taskDefinition.taskDefinitionArn --output text)
           aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$ARN" >/dev/null
+          echo "ARN=$ARN" >> "$GITHUB_ENV"
           echo "Deployato $IMAGE → $ARN"
 
       # `update-service` ritorna appena ECS ACCETTA la richiesta, non quando i task nuovi servono
       # traffico: senza questa attesa il workflow diventava verde mentre l'app rispondeva ancora col
       # codice precedente (visto: due minuti di bundle vecchio dopo un merge "riuscito"). Qui la spia
-      # verde significa "il servizio è stabile sulla nuova revision"; se non ci arriva, il deploy
+      # verde significa "risponde solo la revision nuova"; se non ci arriva in 10 minuti, il deploy
       # FALLISCE — e un rollout che non converge è esattamente ciò che si vuole sapere subito.
-      # Il waiter dell'SDK riprova ogni 15s per un massimo di 10 minuti.
-      - name: Attendi che il servizio sia stabile (rollout completato)
-        run: |
-          if aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"; then
-            echo "Rollout completato: il servizio è stabile sulla nuova revision."
-          else
-            echo "::error::Il servizio non è tornato stabile entro il timeout: rollout non convergente."
-            aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-              --query 'services[0].{desired:desiredCount,running:runningCount,pending:pendingCount,deployments:deployments[].{status:status,rollout:rolloutState,reason:rolloutStateReason}}' \
-              --output json
-            aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-              --query 'services[0].events[:5].message' --output json
-            exit 1
-          fi
+      - name: Attendi che risponda solo la revision nuova
+        run: deploy/wait-rollout.sh "$CLUSTER" "$SERVICE" "$ARN"
