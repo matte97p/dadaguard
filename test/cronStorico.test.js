@@ -214,13 +214,15 @@ test('giro intero con i client finti: una GetMetricData per account, stream e re
     conti.stream++
     return { logStreams: [{ logStreamName: 'cron/job/abc', firstEventTimestamp: ADESSO - ORA, lastEventTimestamp: ADESSO - 30 * MIN }] }
   }
-  ECSClient.prototype.send = async function () {
+  ECSClient.prototype.send = async function (cmd) {
+    // «Quella corsa gira ancora?»: si chiede per il solo job il cui esito non e' ancora certo.
+    if (cmd.constructor.name === 'ListTasksCommand') return (conti.vive = (conti.vive ?? 0) + 1), { taskArns: [] }
     conti.taskdef++
     return { taskDefinition: { registeredAt: new Date(ADESSO - 10 * MIN), containerDefinitions: [{ name: 'job', logConfiguration: { logDriver: 'awslogs', options: { 'awslogs-group': '/ecs/crawler', 'awslogs-stream-prefix': 'cron' } } }] }, tags: [] }
   }
   try {
     const out = await leggiStoricoCron({ prod: { label: 'Production', region: 'eu-west-1' } }, { giorni: 7, tz: 'Europe/Rome', ora: ADESSO, leggiCron: async () => ({ crons, problems: [] }) })
-    assert.deepEqual(conti, { metriche: 1, stream: 1, gruppi: 1, taskdef: 1, esiti: 1, rilasci: 1, allarmi: 1 })
+    assert.deepEqual(conti, { metriche: 1, stream: 1, gruppi: 1, taskdef: 1, esiti: 1, rilasci: 1, allarmi: 1, vive: 1 })
     const per = Object.fromEntries(out.crons.map((c) => [c.nome, c]))
     assert.equal(per.digest.corse[27], 1)
     assert.equal(per.crawler.corse.at(-1), 1)

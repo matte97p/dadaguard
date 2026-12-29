@@ -400,6 +400,11 @@
   .tl-quando small {
     display: none;
   }
+  /* Non c'e' un mouse per leggere il resto: la riga sotto il nome va a capo invece di finire coi puntini. */
+  .tl-nome small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .tl-adesso {
     top: 0;
     bottom: 0;

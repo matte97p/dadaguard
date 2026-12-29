@@ -98,10 +98,12 @@ export function anomaliaPassata(a, now = Date.now()) {
 }
 
 // Il tipo di consumo di AWS senza la sigla della region, e le istanze come si dicono a voce: `EUC1-SpotUsage:m5.large` e'
-// «Spot m5.large». Due anomalie dello stesso servizio si distinguono da qui.
+// «Spot m5.large». Due anomalie dello stesso servizio si distinguono da qui. Quelli del Marketplace ripetono la region
+// e usano il trattino basso: `EUC1-MP:EUC1_input_tokens-Units` e' «input tokens».
 export const nomeConsumo = (u) =>
   (u ?? '')
     .replace(/^[A-Z]{2,4}\d{0,2}-/, '')
+    .replace(/^MP:(?:[A-Z]{2,4}\d{0,2}_)?(.+?)(?:-Units)?$/, (_, nome) => nome.replaceAll('_', ' '))
     .replace(/^SpotUsage:/, 'Spot ')
     .replace(/^BoxUsage:/, 'On-Demand ') || null
 

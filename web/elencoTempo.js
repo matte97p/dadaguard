@@ -211,8 +211,9 @@ export function voceCron(c, { now = Date.now(), ore = 24, avanti = 0, perCron = 
     accountLabel: c.accountLabel ?? null,
     nome: c.name,
     // Il nome si legge, il percorso si consulta: davanti a cento righe con lo stesso prefisso non si trova niente.
+    // Sotto c'e' il nome che lo stesso cron ha in «Adesso» e in «Servizi»: senza, sembravano due cose diverse.
     titolo: ultimoPezzo(nomeCron(c)),
-    sotto: [c.accountLabel, cadenza, c.reaper ? t('rilasci.cron.conReaper') : null, c.infra ? t('rilasci.cron.infra') : null, percorso(nomeCron(c))].filter(Boolean).join(' · '),
+    sotto: [c.accountLabel, cadenza, c.infra ? t('rilasci.cron.infra') : null, c.name && c.name !== ultimoPezzo(nomeCron(c)) ? c.name : percorso(nomeCron(c))].filter(Boolean).join(' · '),
     livello: stato,
     gruppo: stato,
     infra: Boolean(c.infra),

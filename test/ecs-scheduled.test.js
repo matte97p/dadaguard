@@ -249,11 +249,12 @@ test('runOutcome: la riga vera oltre la prima non deve sfuggire → pagina vera 
   assert.equal(logs.inputs.at(-1).limit, 25, 'con limit 1 si leggeva la riga innocua e si rispondeva su quella')
 })
 
-import { corsaViva } from '../server/runtime/ecsScheduled.js'
+import { corsaViva, ecsScheduledRuntime } from '../server/runtime/ecsScheduled.js'
+import { awsFinto } from './awsFinto.js'
 
 test('classifyEcsRun: una corsa ancora viva non e fallita, anche con un errore nel log', () => {
   assert.equal(classifyEcsRun({ ran: true, failed: true, inCorso: true }), 'running')
-  assert.equal(classifyEcsRun({ ran: true, failed: false, inCorso: true }), 'ok')
+  assert.equal(classifyEcsRun({ ran: true, failed: false, inCorso: true }), 'running', 'ne fallita ne riuscita: sta girando')
   assert.equal(classifyEcsRun({ ran: true, failed: true, inCorso: false }), 'failed')
   assert.equal(classifyEcsRun({ ran: true, failed: true, registrato: 'ko', inCorso: true }), 'failed', 'un esito certo vince')
   assert.equal(classifyEcsRun({ ran: false, failed: false, inCorso: true }), 'missed')
@@ -276,4 +277,55 @@ test('corsaViva: cerca il task di quello stream, in tutte le pagine', async () =
 test('corsaViva: senza permesso resta il giudizio del log', async () => {
   const client = { send: async () => { throw Object.assign(new Error('no'), { name: 'AccessDeniedException' }) } }
   assert.equal(await corsaViva(client, { cluster: 'c', taskDefinition: 'x:task-definition/notturno:7' }, 'a/b/c'), false)
+})
+
+// Un job giornaliero con un battito: l'allarme pretende un successo a ogni corsa, e quella di oggi e' partita
+// tre ore fa senza averlo ancora scritto. `vivi` = i task che ECS dice in corso, `fallite` = i punti di
+// fallimento registrati.
+async function corsaSenzaBattito(nome, { vivi = [], fallite = false } = {}) {
+  const partita = Date.now() - 3 * 3600 * 1000
+  const allarme = (AlarmName, resto) => ({ AlarmName, Namespace: 'Acme/Jobs', MetricName: 'Done', Period: 3600, Threshold: 1, ComparisonOperator: 'LessThanThreshold', ...resto })
+  const chiesti = []
+  const aws = awsFinto({
+    DescribeTaskDefinitionCommand: { taskDefinition: { containerDefinitions: [{ name: 'job', logConfiguration: { logDriver: 'awslogs', options: { 'awslogs-group': `/ecs/${nome}` } } }] } },
+    DescribeLogStreamsCommand: { logStreams: [{ logStreamName: 'cron/job/oggi', firstEventTimestamp: partita, lastEventTimestamp: partita + 60_000 }] },
+    FilterLogEventsCommand: { events: [] },
+    ListTasksCommand: ({ desiredStatus }) => {
+      chiesti.push(desiredStatus)
+      return { taskArns: desiredStatus === 'RUNNING' ? vivi.map(arn) : [] }
+    },
+    DescribeAlarmsCommand: {
+      MetricAlarms: [
+        allarme(`${nome}-heartbeat`, { Statistic: 'Sum', EvaluationPeriods: 26, TreatMissingData: 'breaching' }),
+        ...(fallite ? [allarme(`${nome}-run-failed`, { Statistic: 'Minimum', EvaluationPeriods: 1, TreatMissingData: 'notBreaching' })] : []),
+      ],
+    },
+    GetMetricDataCommand: { MetricDataResults: fallite ? [{ Id: 'f0', Timestamps: [new Date(partita + 600_000)], Values: [0] }] : [] },
+  })
+  try {
+    const r = await ecsScheduledRuntime(
+      { cluster: 'c', taskDefinition: `arn:aws:ecs:eu-west-1:000000000000:task-definition/${nome}:1`, scheduleMinutes: 1440, scheduleExpr: 'rate(1 day)' },
+      { profile: nome, region: 'eu-west-1' },
+      { nome },
+    )
+    return { ...r, chiesti }
+  } finally {
+    aws.ripristina()
+  }
+}
+
+test('una corsa piu lunga del solito e ancora viva: sta girando, non e fallita', async () => {
+  const r = await corsaSenzaBattito('acme-lunga', { vivi: ['oggi'] })
+  assert.deepEqual([r.status, r.outcome, r.summary], ['up', 'running', 'ecssched.alive'])
+  assert.equal(r.chiesti.filter((s) => s === 'RUNNING').length, 1, 'a ECS si chiede una volta sola')
+})
+
+test('senza battito e senza un task vivo la corsa resta fallita', async () => {
+  const r = await corsaSenzaBattito('acme-morta', { vivi: ['un-altra'] })
+  assert.deepEqual([r.status, r.outcome], ['down', 'failed'])
+})
+
+test('un fallimento registrato vale anche se il task risulta ancora vivo', async () => {
+  const r = await corsaSenzaBattito('acme-registrata', { vivi: ['oggi'], fallite: true })
+  assert.deepEqual([r.status, r.outcome], ['down', 'failed'])
 })

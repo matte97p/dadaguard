@@ -194,6 +194,11 @@ a.ca-pieno {
   .cd-cifra > span {
     min-width: 0;
   }
+  /* Col dito serve un bersaglio piu' grande. */
+  .cd-altre {
+    min-height: 44px;
+    margin-top: 0;
+  }
 }
 
 .cd-altrove {
