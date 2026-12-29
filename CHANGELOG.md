@@ -123,6 +123,7 @@ All notable changes to Dadaguard are documented here. Format based on
 - **In «Soldi» le spese insolite si distinguono** (29/12/2026). Ogni riga dice il tipo di consumo e i giorni: prima due
   anomalie dello stesso servizio sembravano la stessa. Quelle finite da più di una settimana stanno in fondo, sotto «Già
   rientrate», e non contano fra le voci fuori dal previsto. Il filtro degli account ora vale anche qui.
+  In «Spesa» una voce nuova dice «in novembre non c'era» invece di «nuovo su novembre».
 - **Il server non si ferma più per qualche secondo a ogni rilettura** (29/12/2026). Per sapere quando un cron doveva
   partire, Dadaguard provava un minuto alla volta, anche per settimane. Con molti cron teneva occupato il server, e chi
   apriva una pagina in quel momento aspettava. Ora va per ore e salta i giorni in cui il cron non può partire: stesse

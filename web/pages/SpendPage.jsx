@@ -99,6 +99,12 @@ export default function SpendPage({ accountLabels, t = (k) => k, lang }) {
   const mesi = useMemo(() => mesiSpesi(mergeTrend(Object.values(andamento?.dati ?? {}).filter((a) => !a.error && (!accountLabels || accountLabels.has(a.label))))), [andamento, accountLabels])
   const passo = (c) => (!c ? null : c.nuovo ? t('sp.c.nuovo') : c.variazione == null ? null : Math.abs(c.variazione) < 0.005 ? t('sp.c.pari') : t(c.variazione > 0 ? 'sp.c.su' : 'sp.c.giu', { p: Math.round(Math.abs(c.variazione) * 100) }))
   const prima = nomeMese(mesePrima(mese), lang)
+  // «+6% su novembre», ma «in novembre non c'era»: una voce nuova o ferma non ha una percentuale da confrontare.
+  const rispetto = (c) => {
+    const x = passo(c)
+    if (!x) return null
+    return x === t('sp.c.nuovo') || x === t('sp.c.pari') ? t(c.nuovo ? 'sp.rispettoNuovo' : 'sp.rispettoPari', { m: prima }) : t('sp.rispetto', { x, m: prima })
+  }
   const tutto = giornata ? stessiGiorni(giornata, corrente, giornata.totali) : null
 
   const fonte = { servizio: costi, ambiente: costi, livello: categorie, componente: componenti }[per]
@@ -121,7 +127,7 @@ export default function SpendPage({ accountLabels, t = (k) => k, lang }) {
       etichetta: sale ? t('sp.cresce') : t('sp.delMese', { p: numero(v.quota ?? 0, lang, v.quota < 10 ? 1 : 0) }),
       icona: per === 'servizio' ? iconaSpesa(v.nome) : 'spesa',
       nome,
-      sotto: passo(c) ? t('sp.rispetto', { x: passo(c), m: prima }) : v.conti.length > 1 ? t('sp.inConti', { n: v.conti.length }) : per === 'ambiente' ? t('sp.nServizi', { n: v.parti.length }) : v.conti[0]?.nome,
+      sotto: rispetto(c) ?? (v.conti.length > 1 ? t('sp.inConti', { n: v.conti.length }) : per === 'ambiente' ? t('sp.nServizi', { n: v.parti.length }) : v.conti[0]?.nome),
       cifra: S(v.usd),
       cifraSotto: t('sp.delMese', { p: numero(v.quota ?? 0, lang, v.quota < 10 ? 1 : 0) }),
       quota: v.quota,
