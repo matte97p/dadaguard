@@ -55,9 +55,32 @@ test('ogni area si apre a chi e\' scritto li\', per email o per dominio', async 
   assert.equal((await come('altri@example.com')).motivo, 'nonInElenco')
 })
 
+const conAws = leggiPermessi({ cloudflareAccess: { team: 'acme', aud: 'aud-1' }, aree: { soldi: [{ aws: 'costs-readonly' }, 'capo@example.com'], accessi: { aws: 'org-admin' } } })
+const comeAws = (email, conPermesso) => chiSei({ 'cf-access-jwt-assertion': email && login({ email }) }, conAws, { chiavi, conPermesso })
+
+test('un\'area si apre a chi ha il permesso AWS, e a chi non ce l\'ha dice quale chiedere', async () => {
+  const chiesti = []
+  const conPermesso = async (nomi) => {
+    chiesti.push(nomi)
+    return new Map([['costs-readonly', new Set(['anna@example.com'])]])
+  }
+  assert.deepEqual(await comeAws('Anna@example.com', conPermesso), { email: 'anna@example.com', aree: { soldi: true, accessi: false }, motivo: 'nonInElenco', serve: { accessi: ['org-admin'] } })
+  assert.deepEqual((await comeAws('luca@example.com', conPermesso)).serve, { soldi: ['costs-readonly'], accessi: ['org-admin'] })
+  assert.deepEqual(chiesti[0], ['costs-readonly', 'org-admin'])
+  chiesti.length = 0
+  assert.deepEqual((await comeAws(null, conPermesso)).aree, { soldi: false, accessi: false })
+  assert.equal(chiesti.length, 0, 'senza un login valido non si chiede niente ad AWS')
+})
+
+test('se i permessi AWS non si leggono resta chiuso, ma non si dice «non ce l\'hai»', async () => {
+  const rotto = async () => { throw new Error('rete') }
+  assert.deepEqual(await comeAws('anna@example.com', rotto), { email: 'anna@example.com', aree: { soldi: false, accessi: false }, motivo: 'permessiNonLetti', serve: { soldi: ['costs-readonly'], accessi: ['org-admin'] } })
+  assert.equal((await comeAws('capo@example.com', rotto)).aree.soldi, true, 'chi entra per email non dipende da AWS')
+})
+
 test('senza sapere chi e\' le aree elencate restano chiuse; senza la sezione tutto e\' aperto', async () => {
-  assert.deepEqual(await come(null), { email: null, aree: { soldi: false, accessi: false }, motivo: 'senzaLogin' })
-  assert.deepEqual(await chiSei({}, null), { email: null, aree: { soldi: true, accessi: true }, motivo: null })
+  assert.deepEqual(await come(null), { email: null, aree: { soldi: false, accessi: false }, motivo: 'senzaLogin', serve: {} })
+  assert.deepEqual(await chiSei({}, null), { email: null, aree: { soldi: true, accessi: true }, motivo: null, serve: {} })
   const soloSoldi = leggiPermessi({ cloudflareAccess: { team: 'acme', aud: 'x' }, aree: { soldi: [] } })
   assert.deepEqual((await chiSei({}, soloSoldi)).aree, { soldi: false, accessi: true }, 'un elenco vuoto chiude, un\'area non nominata resta aperta')
 })
@@ -68,6 +91,9 @@ test('una sezione scritta male ferma la config, non apre in silenzio', () => {
   for (const doc of [
     { cloudflareAccess, aree: { soldii: ['a@example.com'] } },
     { cloudflareAccess, aree: { soldi: ['anna'] } },
+    { cloudflareAccess, aree: { soldi: [{ aws: '' }] } },
+    { cloudflareAccess, aree: { soldi: [{ aws: 'costs-readonly', account: 'production' }] } },
+    { cloudflareAccess, aree: { soldi: [{ gruppo: 'finance' }] } },
     { cloudflareAccess, aree: ['soldi'] },
     { aree: { soldi: ['a@example.com'] } },
     { cloudflareAccess: { team: 'acme' }, aree: {} },

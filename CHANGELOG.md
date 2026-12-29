@@ -6,6 +6,10 @@ All notable changes to Dadaguard are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- **Soldi e Accessi si aprono con un permesso AWS** (29/12/2026). In `permessi:` un'area può nominare un permission set di
+  Identity Center (`aws: costs-readonly`): la vede chi ce l'ha, da solo o con un gruppo. Niente elenco di email da tenere
+  a mano: tolto il permesso in AWS, si chiude anche qui. Chi non può legge quale permesso chiedere. Email e domini
+  valgono ancora.
 - **Chi vede Soldi e Accessi lo decide un permesso** (28/12/2026). La sezione `permessi:` del config elenca, per email o
   per dominio, chi può aprire le due aree. Il server controlla la firma del login di Cloudflare Access e rifiuta i dati
   con un 403; chi non può vede scritto perché, e la home dice quali aree mancano. Senza la sezione tutti vedono tutto.

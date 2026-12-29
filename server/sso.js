@@ -67,12 +67,12 @@ async function permissionSetGrants(sso, iam, instanceArn, psArn) {
 
 const SSO_REGION = process.env.DADAGUARD_SSO_REGION || 'eu-central-1' // dove vive Identity Center
 
-function credsFor(acc) {
+export function credsFor(acc) {
   return { profile: acc?.profile, roleArn: acc?.roleArn, externalId: acc?.externalId, region: SSO_REGION }
 }
 
 // Prova gli account finché uno espone un'istanza Identity Center (di norma il management).
-async function findInstance(accounts) {
+export async function findInstance(accounts) {
   // Account configurati + credenziali "locali" del task (nessun profile/roleArn → default chain).
   // Un account MEMBRO vede l'istanza (ListInstances) ma non può gestirla: validiamo con una
   // ListPermissionSets, così scegliamo l'account con i permessi SSO admin (management/delegated) e

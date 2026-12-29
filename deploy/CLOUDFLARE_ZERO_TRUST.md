@@ -152,9 +152,16 @@ permessi:
     team: acme            # il nome in acme.cloudflareaccess.com
     aud: 4714c1358e65…    # Access → la tua applicazione → «Application Audience (AUD) Tag»
   aree:
-    soldi: [anna@example.com]
-    accessi: ["@ops.example.com", anna@example.com]   # un'email, o un dominio intero con la @
+    soldi: [{ aws: costs-readonly }, { aws: billing-admin }]   # chi ha uno di questi permessi in AWS
+    accessi: ["@ops.example.com", anna@example.com]            # oppure un'email, o un dominio intero con la @
 ```
+
+- **`aws:` è la strada consigliata se usi AWS Identity Center.** È il nome di un permission set: l'area si apre a chi ce
+  l'ha assegnato, da solo o con un gruppo, su almeno un account. Le persone si aggiungono e si tolgono solo in AWS. Conta
+  l'email dell'utente in Identity Center, che deve essere quella del login. Dadaguard rilegge ogni 5 minuti circa: un
+  permesso tolto chiude l'area alla prima apertura dopo 15 minuti, o entro un'ora se in quel momento AWS non risponde.
+  Se non riesce a leggere, l'area resta chiusa e la pagina lo dice. I permessi IAM che servono sono quelli della vista
+  «Chi può entrare» ([docs/permissions.md](../docs/permissions.md)).
 
 - Senza la sezione **tutti vedono tutto**, come prima. Un'area che non nomini resta aperta a tutti; un elenco vuoto la
   chiude a tutti.
@@ -163,7 +170,7 @@ permessi:
   controllare, le aree riservate restano chiuse.
 - Il container deve poter raggiungere `https://<team>.cloudflareaccess.com`, da cui legge le chiavi pubbliche una volta
   all'ora.
-- Una sezione scritta male (un'area che non esiste, un'email senza `@`) è un **errore all'avvio della lettura del
+- Una sezione scritta male (un'area che non esiste, un'email senza `@`, una chiave accanto ad `aws:`) è un **errore all'avvio della lettura del
   config**: ignorarla lascerebbe aperto quello che credi chiuso.
 - `/api/me` dice a chi lo apre chi è e quali aree vede: è il primo posto da guardare se qualcosa non torna.
 - Quello che **non** copre: lo stato dei servizi, i log, la mappa e i rilasci restano visibili a chiunque entri, e

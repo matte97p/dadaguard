@@ -104,7 +104,7 @@ export function validateConfig(doc) {
     // Componenti di una status page pubblica: `statusPage: { <id>: [<account>/<nome>, …] }`. Senza,
     // `GET /api/public-status` risponde 404. Cosa esce e cosa no: server/statoPubblico.js.
     statusPage: doc?.statusPage ?? null,
-    // Chi vede Soldi e Accessi, per email: vedi server/permessi.js. Senza, tutti vedono tutto.
+    // Chi vede Soldi e Accessi, per permesso AWS o per email: vedi server/permessi.js. Senza, tutti vedono tutto.
     permessi: leggiPermessi(doc?.permessi),
   }
 }

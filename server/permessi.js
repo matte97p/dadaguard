@@ -5,6 +5,9 @@
 // a ogni richiesta un JWT firmato con l'email. Qui si verifica la FIRMA, e non ci si fida dell'intestazione con
 // l'email in chiaro: chi raggiunge il container senza passare dal login se la scriverebbe da se'.
 //
+// Un'area si apre a un permesso AWS (`aws: <permission set>`, vedi permessiAws.js), a un'email o a un dominio. Il
+// permesso e' la strada giusta quando c'e' Identity Center: le persone stanno gia' li', e si tolgono da li'.
+//
 // Senza la sezione `permessi:` della config non cambia niente: tutti vedono tutto. Con la sezione, un'area
 // elencata si apre solo a chi c'e' scritto, e se non si sa chi e' (nessun login davanti, firma sbagliata,
 // chiavi non lette) resta CHIUSA.
@@ -18,6 +21,9 @@ export const ROTTE = {
 }
 export const AREE = Object.keys(ROTTE)
 
+const voci = (v) => (Array.isArray(v) ? v : v == null ? [] : [v])
+// `{ aws: nome }`, e niente altro dentro: una chiave in piu' sarebbe una condizione che nessuno applica.
+const permessoAws = (v) => (v && typeof v === 'object' && Object.keys(v).length === 1 && typeof v.aws === 'string' && v.aws.trim()) || null
 const elenco = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).map((x) => String(x).trim()).filter(Boolean)
 
 // Una sezione scritta male FERMA la config invece di passare: `soldii:` ignorato in silenzio lascerebbe Soldi
@@ -30,13 +36,20 @@ export function leggiPermessi(doc) {
   if (typeof aree !== 'object' || Array.isArray(aree)) throw male('aree deve essere una mappa area → elenco di email')
   for (const k of Object.keys(aree)) if (!AREE.includes(k)) throw male(`aree.${k} non esiste (${AREE.join(', ')})`)
   for (const [k, v] of Object.entries(aree)) {
-    for (const chi of elenco(v)) if (!/^[^@\s]*@[^@\s]+$/.test(chi)) throw male(`aree.${k}: «${chi}» non e' un'email ne' un dominio (@example.com)`)
+    for (const voce of voci(v)) {
+      if (permessoAws(voce)) continue
+      const chi = typeof voce === 'object' ? voce : String(voce).trim()
+      if (chi === '') continue
+      if (chi && typeof chi === 'object') throw male(`aree.${k}: ${JSON.stringify(chi)} non si capisce (aws: <nome del permission set>)`)
+      if (!/^[^@\s]*@[^@\s]+$/.test(chi)) throw male(`aree.${k}: «${chi}» non e' un'email, un dominio (@example.com) o un permesso (aws: <nome>)`)
+    }
   }
+  const perArea = (f) => Object.fromEntries(Object.entries(aree).map(([k, v]) => [k, f(v)]))
   const team = String(doc.cloudflareAccess?.team ?? '').trim().toLowerCase()
   const aud = elenco(doc.cloudflareAccess?.aud)
   if (!/^[a-z0-9-]+$/.test(team)) throw male('cloudflareAccess.team manca (il nome in <team>.cloudflareaccess.com)')
   if (!aud.length) throw male("cloudflareAccess.aud manca (l'Application Audience Tag dell'applicazione)")
-  return { emittente: `https://${team}.cloudflareaccess.com`, aud, aree: Object.fromEntries(Object.entries(aree).map(([k, v]) => [k, elenco(v).map((x) => x.toLowerCase())])) }
+  return { emittente: `https://${team}.cloudflareaccess.com`, aud, aree: perArea((v) => elenco(voci(v).filter((x) => !permessoAws(x))).map((x) => x.toLowerCase())), aws: perArea((v) => voci(v).map(permessoAws).filter(Boolean)) }
 }
 
 const daBase64 = (s) => JSON.parse(Buffer.from(s, 'base64url').toString('utf8'))
@@ -111,12 +124,27 @@ const chiaviCondivise = (emittente) => deposito.get(emittente) ?? deposito.set(e
 
 const inElenco = (email, voci) => voci.some((v) => (v.startsWith('@') ? email.endsWith(v) : v === email))
 
-// Cosa vede chi sta chiedendo: `{ email, aree: { soldi, accessi }, motivo }`.
-export async function chiSei(headers, permessi, { chiavi } = {}) {
-  if (!permessi) return { email: null, aree: Object.fromEntries(AREE.map((a) => [a, true])), motivo: null }
+// Cosa vede chi sta chiedendo: `{ email, aree: { soldi, accessi }, motivo, serve }`. `serve` dice, per ogni area
+// chiusa, quali permessi AWS la aprono: e' quello che la persona deve chiedere. `conPermesso(nomi)` rende la
+// mappa permesso → email; se non si riesce a leggere, chi non entra per email resta fuori e il motivo lo dice.
+export async function chiSei(headers, permessi, { chiavi, conPermesso } = {}) {
+  if (!permessi) return { email: null, aree: Object.fromEntries(AREE.map((a) => [a, true])), motivo: null, serve: {} }
   const { email, motivo } = await verificaLogin(headers['cf-access-jwt-assertion'], { ...permessi, chiavi: chiavi ?? chiaviCondivise(permessi.emittente) })
-  const aree = Object.fromEntries(AREE.map((a) => [a, !permessi.aree[a] || Boolean(email && inElenco(email, permessi.aree[a]))]))
-  return { email, aree, motivo: motivo ?? (Object.values(aree).every(Boolean) ? null : 'nonInElenco') }
+  const nomi = [...new Set(Object.values(permessi.aws).flat())]
+  const daAws = AREE.some((a) => permessi.aws[a]?.length && email && !inElenco(email, permessi.aree[a]))
+  let mappa = new Map()
+  let nonLetti = false
+  if (daAws) {
+    try {
+      mappa = await conPermesso(nomi)
+    } catch {
+      nonLetti = true
+    }
+  }
+  const aperta = (a) => !permessi.aree[a] || Boolean(email && (inElenco(email, permessi.aree[a]) || permessi.aws[a].some((n) => mappa.get(n)?.has(email))))
+  const aree = Object.fromEntries(AREE.map((a) => [a, aperta(a)]))
+  const serve = Object.fromEntries(AREE.filter((a) => email && !aree[a] && permessi.aws[a].length).map((a) => [a, permessi.aws[a]]))
+  return { email, aree, motivo: motivo ?? (Object.values(aree).every(Boolean) ? null : nonLetti ? 'permessiNonLetti' : 'nonInElenco'), serve }
 }
 
 // Mette la guardia davanti alle rotte delle aree. Va chiamata PRIMA di dichiararle.
