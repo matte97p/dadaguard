@@ -124,6 +124,8 @@ All notable changes to Dadaguard are documented here. Format based on
   partire, Dadaguard provava un minuto alla volta, anche per settimane. Con molti cron teneva occupato il server, e chi
   apriva una pagina in quel momento aspettava. Ora va per ore e salta i giorni in cui il cron non può partire: stesse
   risposte, cambio dell'ora compreso.
+- **Un cron fallito dice sempre da quando** (29/12/2026). In «Adesso» alcune righe dicevano «Il cron è fallito» senza il
+  tempo, perché il server lo sapeva e non lo mandava.
 - **Un servizio non è più «a posto» in una pagina e «da guardare» in un'altra** (29/12/2026). «Adesso» contava anche
   deploy falliti, cron saltati e richieste in errore, l'elenco dei Servizi solo i controlli. Ora elenco, conteggi, filtro
   «Solo problemi» e pagina del servizio usano lo stesso giudizio: il più grave fra i due.
